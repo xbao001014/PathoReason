@@ -1,3 +1,5 @@
+2026-11-12：配图规划 v0.3.0 增加正文、图注、来源和可见 SVG 箭头的确定性核验。OpenCode 重跑 MIL、竞争风险预后和 CESC，证据见 [图件自动核验](docs/p5/PATHOLOGY_FIGURE_PLANNING.md#2026-11-12-图件自动核验)。
+
 2026-11-12：病理论文配图规划 v0.2.0 接入开发稿件蓝图、初稿出图和实质图件修订。59 项工程回归和 14 个原生目录核对通过，OpenCode + DeepSeek V4 Pro 在四个合成样例实际生成主图及补图计划，验收边界及证据见 [病理论文配图规划](docs/p5/PATHOLOGY_FIGURE_PLANNING.md)。
 
 2026-11-12：按用户要求将交付版 CESC 成果解读独立复制到 dev，保留 24 项成果、6 条历史对话/6 回合、120 单元及四图展示。开发目录与原生会话独立；源案例和双方模型配置不变。迁移证据见 `/data/bxn/PathoReason-dev/acceptance/cesc-copy-20261112/`，操作说明见 docs/p5/CLIENT_DELIVERY.md 的开发案例副本节。

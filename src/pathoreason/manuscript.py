@@ -6,6 +6,7 @@ from pydantic import BaseModel,ConfigDict,Field,model_validator
 from .contracts import Identifier,canonical_digest
 from .persistence import Conflict,Missing,encoded,now
 from .legacy import read_verified_file
+from .manuscript_figures import check_figures
 from .presentation_revision import PresentationChange,validate_presentation,instructions as presentation_instructions
 
 Gate=Literal['blueprint','draft','review','scientific','delivery']
@@ -123,11 +124,35 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             if m['role']=='pdf' and not data.startswith(b'%PDF-'):raise ValueError('manuscript_pdf_invalid')
             out.append({**m,'sha256':hashlib.sha256(data).hexdigest(),'media_type':art['media_type'],'size':len(data)})
         return out
+    def figure_validation(self,pid,request,materials):
+        if request['gate'] not in ('draft','scientific') or request['audit_status']!='passed':
+            return None
+        from .study_io import workspace
+        root=workspace(pid,self.s.config,self.s.store)
+        def read(role):
+            candidates=[m for m in materials if m['role']==role]
+            if len(candidates)!=1:raise ValueError(f'figure_validation_requires_one_{role}')
+            art,data=self.material_bytes(pid,candidates[0])
+            return art['source_ref']['resource_id'],data
+        draft_path,draft=read('manuscript')
+        _,manifest=read('figure_manifest')
+        registered={}
+        for m in materials:
+            if m['role']=='figure':
+                art=self.s.store.artifact(m['artifact_id'],pid)
+                registered[m['artifact_id']]=(art['source_ref']['resource_id'],m['sha256'])
+        return check_figures(root,draft_path,draft,json.loads(manifest),registered)
     def verify(self,pid,packet):
         if canonical_digest({k:v for k,v in packet.items() if k!='digest'})!=packet['digest']:raise Conflict('manuscript_review_changed')
         try:current=self.checked(pid,packet['request'])
         except (ValueError,OSError,Missing) as exc:raise Conflict('manuscript_evidence_changed') from exc
         if current!=packet['materials']:raise Conflict('manuscript_evidence_changed')
+        if packet.get('figure_validation'):
+            try:
+                report=self.figure_validation(pid,packet['request'],current)
+            except (ValueError,OSError,Missing) as exc:
+                raise Conflict('manuscript_figure_evidence_changed') from exc
+            if report!=packet['figure_validation']:raise Conflict('manuscript_figure_evidence_changed')
         for m in packet['materials']:
             try:archived=(self.root/pid/packet['id']/m['artifact_id']).read_bytes()
             except OSError as exc:raise Conflict('manuscript_snapshot_changed') from exc
@@ -174,6 +199,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             hashes={m['sha256'] for m in materials if m['role']=='manuscript'}
             if hashes!={req.audited_manuscript_sha256}:raise Conflict('manuscript_audit_version_mismatch')
         if req.gate=='delivery' and req.scientific_basis_digest!=w['approved'][3]['digest']:raise Conflict('manuscript_scientific_basis_changed')
+        self.figure_validation(row['project_id'],req.model_dump(mode='json'),materials)
         validate_presentation(self,row['project_id'],w,req,materials)
     def settled(self,db,row,goal,checkpoint):
         req=checkpoint.get('manuscript_review')
@@ -184,6 +210,8 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             self.chain(row['project_id'],w)
             materials=self.checked(row['project_id'],req)
             packet={'id':'mrv_'+row['id'],'project_id':row['project_id'],'goal_id':goal['id'],'source_conversation':row['conversation_id'],'source_turn':row['id'],'request':req,'materials':materials,'created_at':now()}
+            report=self.figure_validation(row['project_id'],req,materials)
+            if report is not None:packet['figure_validation']=report
             packet['digest']=canonical_digest(packet)
             directory=self.root/row['project_id']/packet['id'];directory.mkdir(parents=True,exist_ok=True,mode=0o700)
             for m in materials:
@@ -385,5 +413,6 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
         # Keep original author statements across phases and context recovery; never replace them with a model paraphrase.
         statements=[{k:h.get(k) for k in ('at','action','comment','issues','target_gate','question_response')} for h in v['history'] if h['event']=='author_decision']
         if v['gate'] in ('draft','scientific'):
-            v['next_work']+=' 有图时逐一运行 scripts/inspect_figure_text.py，核对图内标签、图注、manifest 与稿件；登记绑定图件哈希的 figure_audit 材料。OCR 仅是辅助证据，无法核验关键标签时必须阻塞完整性审计，不能转嫁给作者。对确定性生成的图表还必须在渲染后验证文字边界完全位于所属面板内、面板互不重叠，并把图件 SHA、尺寸和几何结果纳入 figure_audit；每次返工另存新版本，禁止覆盖已登记源文件。'
+            v['next_work']+=' 位图按需运行 scripts/inspect_figure_text.py 辅助读图；精确 SVG 直接核验可编辑文字、箭头和端点。逐图核对标签、图注、manifest 与稿件；登记绑定图件哈希的 figure_audit 材料。OCR 仅是辅助证据，无法核验关键标签时必须阻塞完整性审计，不能转嫁给作者。对确定性生成的图表还必须在渲染后验证文字边界完全位于所属面板内、面板互不重叠，并把图件 SHA、尺寸和几何结果纳入 figure_audit；每次返工另存新版本，禁止覆盖已登记源文件。'
+            v['next_work']+=' 提交前运行 scripts/manuscript_figures.py check --project PROJECT --manuscript PATH --manifest PATH；修复逐图错误后再提交。新版非空清单使用 pathoreason.figure-manifest/2；图件须有独立的相对 Markdown 图片段落和紧邻编号图注，登记文件和来源绑定 SHA-256。精确结构图用该工具的 diagram 子命令生成可编辑 SVG，每条连接从实际流程证据提取并注明来源。平台按同一规则复算，失败的包不能声明通过。'
         return '\nMANUSCRIPT AUTHOR WORKFLOW: '+encoded({k:v[k] for k in ('revision','gate','label','status','required_roles','next_work','author_content_approved','delivery_approved')})+'\nAUTHOR STATEMENTS (retain scope, resolve conflicts explicitly): '+encoded(statements)+'\nUse method-results-to-manuscript, peer-review and manuscript-to-latex skills for the applicable work. This is five author review nodes inside stage 5, not five new conversations. You may prepare routine drafts/checks within authority, but cannot advance or approve an author gate. When current materials are ready, register actual artifacts and checkpoint outcome=needs_input with manuscript_review={gate,expected_revision,summary,changes:[plain-language version changes],key_findings:[claims the author should verify],key_limitations:[material limitations that remain],materials:[{role,label,artifact_id}],issues:[{id,finding,location,blocking,resolved}],author_questions,audit_status,audited_manuscript_sha256,scientific_basis_digest}. Include every material artifact ID in checkpoint evidence. For every node after blueprint, provide non-empty changes, key_findings and key_limitations so the review bar can present the decision without forcing the author to reconstruct it from a file list. Preserve versions; never overwrite approved artifacts. Required roles are listed above. Draft review requires the actual bibliography and a fresh cross-material integrity report bound by audited_manuscript_sha256 to the exact manuscript bytes; compare manuscript, references, citation report, author checklist, figure manifest, figure labels/captions and declared block structure. Resolve routine inconsistencies before requesting approval, or declare concrete blocking issues. Draft and scientific figure_manifest is a registered JSON artifact {artifact_ids:[figure artifact IDs],no_figures_reason:optional}; include those actual images/PDFs as role=figure in the same review packet. An empty list needs an explicit honest reason, not a placeholder image. Changed scientific figures require renewed author review. Source snapshots and review decisions are platform-owned. Do not create author signatures, gate receipts or declarations yourself. For draft/review/scientific/delivery provide a fresh integrity or PDF QA report with audit_status passed/blocked. Draft and scientific audits bind the exact manuscript SHA-256; the review audit binds the SHA-256 of the approved draft. If pre-review integrity is blocked, submit the integrity material and blocking issues rather than a fabricated peer review; requesting changes reopens the draft and revokes its approval. Use the current author workflow below as the host authority; do not run legacy workflow stores or write approval receipts. Create pipeline files beneath manuscript/ so publish_artifact can register them. For delivery use the approved scientific packet digest from GET /api/v2/conversations/'+cid+'/manuscript-review. Check references, figures and PDF pages, not merely compilation. No external or independent peer-review claim for model reviews. Write every review request for a busy author: summary leads with what is ready, the recommended choice and what happens after approval, in plain language; put technical inventories and verification details in materials/issues. Ask only unresolved decisions that change the current scope or necessary facts, group closely related decisions, and reuse prior instructions. Optional future directions must not block this gate: retain them as non-blocking notes with no new commitment unless the user requests one. Blueprint approval may include a platform-recorded question_response: apply that original answer while preparing the draft, do not request the same confirmation again, and preserve the unchanged scope and budgets. If an answer conflicts with evidence or requires materially changing approved scope, explain that concrete conflict instead of inventing a resolution. Later content approval still binds exact reviewed bytes; feedback requiring content changes creates a new version. Missing author facts go in author_questions only if necessary to decide THIS gate; submission-only missing facts remain in a clearly marked checklist and do not block earlier drafting. Citation verification, factual integrity and declared blocking issues cannot be waived by approval. Before asking for facts check all author statements; null fields and generic approval do not erase earlier facts. User comments can clarify or request changes but ordinary continue, tool auto-approval and a model report cannot approve these gates. Respect per-issue accept/modify/reject/defer decisions and preserve deferred limitations. Rework invalidates affected approvals and requires fresh review. After all gates approved, submit the existing manuscript stage_handoff; stage completion does not authorize submission.\n'

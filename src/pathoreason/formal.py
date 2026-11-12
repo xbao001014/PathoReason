@@ -103,7 +103,7 @@ def project_skills(server):
         ('pathology-manuscript-figure-planning','病理论文配图规划','根据研究主张、终点和已有证据规划主图与补图，记录面板证据和缺口。','论文主张、研究设计与可用证据'),
     ]
     result=[]
-    versions={'benchmark-design':'0.5.0','pathology-manuscript-figure-planning':'0.2.0'}
+    versions={'benchmark-design':'0.5.0','pathology-manuscript-figure-planning':'0.3.0'}
     for name,title,description,required in definitions:
         base=ROOT/'skills'/name
         refs=[str(p.relative_to(ROOT))+'#sha256='+hashlib.sha256(p.read_bytes()).hexdigest()

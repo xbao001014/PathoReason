@@ -29,3 +29,19 @@ OpenCode 1.18.33 + DeepSeek V4 Pro（官方连接）。四个新合成样例通�
 - 59 项相关工程测试通过。开发应用 8526 健康检查通过。使用既有维护命令刷新空闲原生实例后，14 个绑定目录的 Skill 发现路径和正文核对通过。OpenCode 进程保持原 PID。交付环境独立运行。
 - 运行证据在 `/data/bxn/PathoReason-dev/acceptance/pathology-figure-planning-20261112T072401Z/`，包含四例输入、请求、原生工具轨迹、原始计划、预算和 `verified-plans.json`。前序尝试保留在同目录层级的 `071450Z`、`071743Z`、`072025Z` 批次。原生目录核对回执为 `/data/bxn/PathoReason-dev/runtime/control/native-refresh-1794469264958396844.jsonl`。
 - 若需回退，在开发分支回退本次代码提交。核对活动任务后，使用 `scripts/service.py` 的 `stop-app`、`refresh-native`、`start`、`check-native` 恢复开发端代码与原生 Skill 缓存。合成样例、运行回执和数据库历史可用于复核。
+
+## 2026-11-12 图件自动核验
+
+配图 Skill 升至 v0.3.0。初稿及科学修订提交 `audit_status=passed` 时，平台从登记文件重算图件核验并绑定到审阅包。提交、结算和作者确认都会检查当前字节。历史审阅包按原契约读取。新有图稿件采用 [figure-manifest/2](../../skills/pathology-manuscript-figure-planning/references/figure-validation.md)，检查实际 Markdown 图片段落、相邻编号图注、登记文件及来源的 SHA-256。CLI 与平台使用同一验证逻辑。
+
+精确结构图用图 JSON 和 `manuscript_figures.py diagram` 生成可编辑 SVG。每条边关联源文件及 locator。平台复算可见箭杆、箭头、节点与端点，拒绝仅带 ID 的透明辅助线及修改过的 SVG 几何。使用紧凑布局时自动压缩空列并按标签宽度分配空间。图件布局可用 Matplotlib 的实际显示坐标测量在险计数和标题、图例、分面标题的间距。
+
+在开发环境使用 OpenCode 和 DeepSeek V4 Pro 重跑，验收记录位于 `/data/bxn/PathoReason-dev/acceptance/pathology-figure-automation-20261112/`。工程测试、模型行为及待审状态分别记录。
+
+| 样例 | 最终状态 | 核验 |
+| --- | --- | --- |
+| 合成 MIL | `mrv_turn_02d03522835f49b18043a30ce97d3da5` 初稿待审 | 3 个图件及来源，方法图 6 条可见连线，两个独立预测头与分数 |
+| 合成竞争风险预后 | `mrv_turn_163132007d81400ab0721c248ed9fc80` 初稿待审 | 2 个图件及来源，6 列在险人数与共用刻度中心偏差 0 px，补图标题和图例无相交 |
+| CESC 历史过程产物 | `turn_8db8cbca3739431eba74a032c92ba8f6` 生成并登记独立方法图候选 | 17 个节点，21 条可见连线和端点与执行代码逐条对应，唯一 Add 与单一连续纯度输出 |
+
+MIL 首次达到运行输出上限。CESC 首次被验收权限脚本拦下。重新运行保留了失败记录。MIL 经比较分支复核后由模型重出；CESC 的宽幅候选由模型使用紧凑布局再出。开发者维护通用工具与规则，未修改最终图件、证据数据或模型提交的图 JSON。CESC 原历史稿没有换图。

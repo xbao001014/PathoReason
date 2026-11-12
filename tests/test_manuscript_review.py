@@ -369,3 +369,50 @@ def test_project_archive_blocks_review_and_explicit_cleanup_owns_review_snapshot
                 assert db.execute('SELECT COUNT(*) FROM '+table+' WHERE project_id=?',(v.project_id,)).fetchone()[0]==0
         await s.close()
     asyncio.run(case())
+
+
+
+def test_draft_checkpoint_enforces_figure_binding_and_rechecks_sources_on_approval(fixture):
+    from pathoreason.manuscript_figures import SCHEMA
+
+    async def case():
+        s,r,v,cid,tid,_=await setup(fixture)
+        request_review(s,v,cid,tid);await finish(s,r,tid)
+        await s.manuscripts.decide(cid,decision(s,cid));await s.goals.tick()
+        tid=s.store.turns(cid)[-1]['id'];await accepted(s,tid)
+        checkpoint=s.goals.checkpoint
+        s.goals.checkpoint=lambda _:None
+        request=request_review(s,v,cid,tid)
+        s.goals.checkpoint=checkpoint
+        root=Path(v.workspace)
+        def material(role,relative,blob):
+            (root/relative).write_bytes(blob)
+            artifact=publish_artifact(s,v.project_id,relative,role)
+            item=ReviewMaterial(role=role,label=role,artifact_id=artifact.id)
+            req=request.manuscript_review
+            req.materials=[m for m in req.materials if m.role!=role]+[item]
+            request.evidence.artifact_ids=[m.artifact_id for m in req.materials]
+            return artifact
+        source=root/'outputs/measurements.csv'
+        source.write_bytes(b'x,y\n0,1\n')
+        image=material('figure','outputs/plot.png',b'\x89PNG\r\n\x1a\nsynthetic')
+        caption='Figure 1. Synthetic point.'
+        manifest={'schema_version':SCHEMA,'artifact_ids':[image.id],'figures':[{
+            'artifact_id':image.id,'figure_number':'1','file':'outputs/plot.png','kind':'plot',
+            'caption':caption,'sha256':image.sha256,
+            'sources':[{'path':'outputs/measurements.csv','sha256':hashlib.sha256(source.read_bytes()).hexdigest()}],
+        }]}
+        material('figure_manifest','outputs/manifest-test.json',json.dumps(manifest).encode())
+        material('figure_audit','outputs/figure-audit-test.json',b'{}')
+        draft=material('manuscript','outputs/draft-without-image.md',caption.encode())
+        request.manuscript_review.audited_manuscript_sha256=draft.sha256
+        with pytest.raises(ValueError,match='figure_image_link_count'):checkpoint(request)
+        draft=material('manuscript','outputs/draft-with-image.md',f'![Point](plot.png)\n\n{caption}\n'.encode())
+        request.manuscript_review.audited_manuscript_sha256=draft.sha256
+        checkpoint(request);await finish(s,r,tid)
+        assert s.manuscripts.view(cid)['pending']['figure_validation']['status']=='passed'
+        source.write_bytes(b'x,y\n0,2\n')
+        with pytest.raises(Conflict,match='manuscript_figure_evidence_changed'):
+            await s.manuscripts.decide(cid,decision(s,cid))
+        await s.close()
+    asyncio.run(case())
