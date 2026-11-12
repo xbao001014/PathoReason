@@ -100,13 +100,15 @@ def project_skills(server):
         ('innovation-experiments','创新实验管理','自主适配候选，核验方法实现和成本，按独立训练预算准备与接续。','已选候选、任务源码、真实回执与授权范围'),
         ('innovation-checkpoint','创新复盘与接续','恢复创新目标和真实证据，检查方法、失败与预算，衔接下一有效节点。','当前目标、候选版本、实验回执与预算'),
         ('baseline-comparison-writing','基线对比写作','从已有实验写清比较对象、可比条件、定量结果与领域定位，区分消融和文献对照并记录版本核查。','当前稿件、基线结果、评价协议与文献证据'),
+        ('pathology-manuscript-figure-planning','病理论文配图规划','根据研究主张、终点和已有证据规划主图与补图，记录面板证据和缺口。','论文主张、研究设计与可用证据'),
     ]
     result=[]
+    versions={'benchmark-design':'0.5.0','pathology-manuscript-figure-planning':'0.2.0'}
     for name,title,description,required in definitions:
         base=ROOT/'skills'/name
         refs=[str(p.relative_to(ROOT))+'#sha256='+hashlib.sha256(p.read_bytes()).hexdigest()
               for p in sorted(base.rglob('*')) if p.is_file() and p.suffix in {'.md','.py'}]
-        raw={'schema_version':'pathoreason/1','id':name,'version':'0.5.0' if name=='benchmark-design' else '0.1.0',
+        raw={'schema_version':'pathoreason/1','id':name,'version':versions.get(name,'0.1.0'),
              'title':title,'description':description,
              'input_schema_ref':'urn:pathoreason:study:1','output_schema_ref':'urn:pathoreason:artifact:3',
              'instruction_refs':refs,'capability_refs':['pathoreason:formal_study'],

@@ -64,6 +64,9 @@ def test_five_author_gates_then_stage_delivery_preserve_budget_history_and_versi
         s,r,v,cid,tid,body=await setup(fixture);gid=s.goals.view(cid).id;limits=s.formal.view(v.project_id).budget.model_dump()
         for index,(gate,_,_,_) in enumerate(GATES):
             assert s.manuscripts.view(cid)['gate']==gate
+            assert ('pathology-manuscript-figure-planning' in r.calls[-1][3]) == (
+                gate in ('blueprint','draft','scientific')
+            )
             request_review(s,v,cid,tid);await finish(s,r,tid)
             w=s.manuscripts.view(cid);assert w['status']=='awaiting_review'
             assert s.goals.view(cid).reason=='manuscript_review_pending'

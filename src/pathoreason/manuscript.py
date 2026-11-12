@@ -358,6 +358,19 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
     def prompt(self,cid):
         v=self.view(cid)
         if v['gate'] in ('blueprint','draft','scientific'):
+            figure_skill=Path(__file__).resolve().parents[2]/'skills/pathology-manuscript-figure-planning'
+            v['next_work']+=f' 病理配图 Skill 的参考文件位于 {figure_skill}/references/；在 Skill 目录解析引用。'
+        if v['gate']=='blueprint':
+            v['next_work']+=(
+                ' 病理稿件先显式加载 pathology-manuscript-figure-planning 并读取适用参考，再完成现有 figure_plan。'
+                ' 按核心主张、研究设计、终点和已有证据逐面板选择主图或补图，记录来源、分析单位、分母及证据或实现缺口。'
+            )
+        elif v['gate'] in ('draft','scientific'):
+            v['next_work']+=(
+                ' 病理稿件出图或实质调整图件前，显式加载 pathology-manuscript-figure-planning，读取适用参考并核对蓝图 figure_plan 与当前主张、证据。'
+                ' 使用现有图件生成和登记路径，按实际执行在 skill_usage 和图件审计记录证据。'
+            )
+        if v['gate'] in ('blueprint','draft','scientific'):
             v['next_work']+=' 对预测模型/比较研究显式调用 baseline-comparison-writing，完整读取 references/paper-patterns.md。blueprint 将比较目的和基线角色纳入 argument；draft/scientific 核对基线选择理由、实际公平条件、宿主/检查点/阈值各自的选择依据，展示主指标及已有不确定性，分开同条件实验、文献定位、消融和稳定性检验。提交绑定确切正文 SHA 的 baseline_comparison_review.json，作为 baseline_review 登记、纳入 checkpoint evidence 与 skill_usage，并由 integrity 引用。阴性结果同样适用；缺少额外实验可收窄论断，不新增训练或额度，不伪造显著性或将跨任务指标直接排名。适用性及未解决问题由研究 Agent 据实际证据判断；报告不是作者批准。'
         elif v['gate']=='review':
             v['next_work']+=' 对模型比较内容显式调用 baseline-comparison-writing，核对 draft 的 baseline_review 与稿件/结果版本，定位基线选择、可比性、选择偏倚、数值及领域定位缺口，纳入现有审稿裁定。缺失记录是待核查事项，不能推断实验未做；不新增作者节点。'
