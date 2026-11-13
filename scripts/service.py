@@ -58,6 +58,9 @@ def start(name):
         env["OPENCODE_DISABLE_PROJECT_CONFIG"]="true"
         env["OPENCODE_DISABLE_EXTERNAL_SKILLS"]="true"
         env["OPENCODE_DISABLE_AUTOUPDATE"]="true"
+        # Allow our explicit local compatibility hook; keep default plugins off.
+        env.pop('OPENCODE_PURE',None)
+        env['OPENCODE_DISABLE_DEFAULT_PLUGINS']='true'
         env["OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"]="65536"  # Ceiling only; base profiles still request 8192.
         env["OPENCODE_ENABLE_EXA"]="1"  # Native search for non-Zen providers; permission still applies.
         if cfg.get('provider_profiles_enabled'):
@@ -65,7 +68,7 @@ def start(name):
                 env.pop(variable,None)
             env['PATHOREASON_PROVIDER_API_KEY']=credential()
         else:env["DEEPSEEK_API_KEY"]=credential()
-        command=[cfg["opencode_binary"],"serve","--pure","--hostname","127.0.0.1","--port",str(port)]
+        command=[cfg["opencode_binary"],"serve","--hostname","127.0.0.1","--port",str(port)]
         cwd=data/"projects/runtime";cwd.mkdir(exist_ok=True)
     else:
         command=[str(ROOT/".venv/bin/python"),"-m","pathoreason.server"]

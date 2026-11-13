@@ -234,7 +234,8 @@ For pathology API data acquisition, load the native pathology-data-api skill and
     async def pending(self,cid):
         conv=self.mode(cid)
         if not conv['native_session']:return []
-        rows=await self.s.runtime.call('GET','/permission',conv['directory'])
+        from .runtime import permission_requests
+        rows=await permission_requests(self.s.runtime,conv['directory'])
         return [NativePermission(id=r['id'],permission=r['permission'],patterns=r.get('patterns',[]),command=r.get('metadata',{}).get('command'),always=r.get('always',[])) for r in rows if r.get('sessionID')==conv['native_session']]
     async def reply(self,cid,rid,reply):
         conv=self.mode(cid);active=[r for r in self.s.store.active() if r['conversation_id']==cid]

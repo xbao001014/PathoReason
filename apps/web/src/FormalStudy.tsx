@@ -1,12 +1,22 @@
 import {useEffect,useState} from 'react';
 import type {StudyView,EntryStatus,NativePermission} from './generated';
 import {Info} from './BusinessPanel';
-export async function formalApi<T>(path:string,options?:RequestInit):Promise<T>{const r=await fetch('/api/v2'+path,{...options,headers:{'Content-Type':'application/json'}});const body=await r.json();if(!r.ok)throw new Error(typeof body.detail==='string'?body.detail:'请求未完成');return body;}
+import {apiResponse} from './apiResponse';
+export async function formalApi<T>(path:string,options?:RequestInit):Promise<T>{return apiResponse<T>(await fetch('/api/v2'+path,{...options,headers:{'Content-Type':'application/json'}}));}
 export function EntryStatusPanel(){const [entry,setEntry]=useState<EntryStatus|null>(null);useEffect(()=>{formalApi<EntryStatus>('/formal-entry').then(setEntry).catch(()=>{});},[]);if(!entry?.available)return null;return <section className="formal-entry"><div className="section-heading"><h3>正式试验入口</h3><Info text="数据接口和 Seedream 沿用旧仓库配置；尚未在正式试验中验证。新项目单独记录模型预算，训练与生图按具体方案确认。"/></div><dl><dt>数据接口</dt><dd>已配置</dd><dt>Seedream</dt><dd>{entry.seedream_credential_present?'凭据已配置':'待配置凭据'}</dd><dt>迁移 Skill</dt><dd>{entry.migrated_skills}</dd></dl></section>;}
 export function StudySummary({study}:{study:StudyView}){return <section className="formal-summary"><div className="section-heading"><h3>正式研究</h3><Info text={'独立工作区：'+study.workspace+'。新回合按总历时扣除已记录的工具执行/等待区间计时；未记录区间仍计入。历史回合保留旧墙钟计费，不重置预算。训练预算及科学审核独立；停止生成不会停止已启动的后台训练。'}/></div><dl><dt>模型回合</dt><dd>{study.used_turns} / {study.budget.max_turns}</dd><dt>预算计时</dt><dd>{Math.round(study.used_budget_seconds??study.used_wall_seconds)} / {study.budget.max_wall_seconds} 秒</dd><dt>总历时</dt><dd>{Math.round(study.used_wall_seconds)} 秒</dd>{Boolean(study.excluded_tool_seconds)&&<><dt>工具／等待</dt><dd>{Math.round(study.excluded_tool_seconds!)} 秒（不计入新回合预算）</dd></>}<dt>端到端验收</dt><dd className="status-text status-warning">待开展</dd></dl></section>;}
 export function NativePermissions({cid,active}:{cid:string;active:boolean}){
  const [requests,setRequests]=useState<NativePermission[]>([]),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- useEffect(()=>{let live=true;setRequests([]);setError('');if(!active)return;async function refresh(){try{const rows=await formalApi<NativePermission[]>('/conversations/'+cid+'/permissions');if(live)setRequests(rows);}catch(e){if(live)setError(String(e));}}refresh();const timer=setInterval(refresh,1800);return()=>{live=false;clearInterval(timer);};},[cid,active]);
+ useEffect(()=>{
+  let live=true,timer:ReturnType<typeof setTimeout>|undefined,failures=0;
+  setRequests([]);setError('');if(!active)return;
+  async function refresh(){
+   try{const rows=await formalApi<NativePermission[]>('/conversations/'+cid+'/permissions');if(live){setRequests(rows);setError('');failures=0;}}
+   catch(e){if(live){setRequests([]);setError(e instanceof Error?e.message:'审批服务暂不可用。');failures++;}}
+   if(live)timer=setTimeout(refresh,failures?Math.min(30000,5000*2**Math.min(failures-1,3)):1800);
+  }
+  refresh();return()=>{live=false;clearTimeout(timer);};
+ },[cid,active]);
  async function reply(id:string,value:'once'|'always'|'reject'){setBusy(true);setError('');try{await formalApi('/conversations/'+cid+'/permissions/'+id,{method:'POST',body:JSON.stringify({reply:value})});setRequests(rows=>rows.filter(r=>r.id!==id));}catch(e){setError(String(e));}finally{setBusy(false);}}
  if(!requests.length&&!error)return null;
  return <section className="native-permissions" aria-label="待确认操作">{requests.map(r=><article key={r.id}><header className="native-permission-heading"><h3>确认本次操作</h3><span className="status-badge status-warning">待审核</span></header><pre className="native-permission-command" tabIndex={0} aria-label="待审核操作内容">{r.command||r.patterns.join('\n')||r.permission}</pre><p>允许后会执行所列操作，可能读取数据、修改文件、启动训练或产生费用。请核对具体方案和预算。</p>{Boolean(r.always?.length)&&<details className="permission-patterns"><summary>本会话同类操作范围</summary><pre>{r.always!.join('\n')}</pre></details>}<div className="native-permission-actions">{Boolean(r.always?.length)&&<button className="outline-button native-permission-always" disabled={busy} onClick={()=>reply(r.id,'always')}>本会话同类操作</button>}<button className="outline-button" disabled={busy} onClick={()=>reply(r.id,'reject')}>拒绝</button><button className="primary-button" disabled={busy} onClick={()=>reply(r.id,'once')}>仅允许本次</button></div></article>)}{error&&<p role="alert" className="status-text status-danger">{error}</p>}</section>;
