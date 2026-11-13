@@ -111,3 +111,9 @@
 .status-panel-resize:focus-visible{box-shadow:inset 0 0 0 2px var(--color-control-border)}
 .goal-body[data-resized]>.goal-module-panel:not([hidden]){flex:1}
 @media(pointer:coarse){.status-panel-resize{flex-basis:28px;min-height:28px}}
+
+/* Keep the pending decision visible before the longer progress summary. */
+.goal-reply{display:grid;gap:var(--spacing-12);min-width:0}
+.goal-reply>p{margin:0;font-size:var(--text-caption);color:var(--color-text-secondary);line-height:1.6}
+.goal-reply .dialogue-guidance{margin:0;padding:0;border:0;background:transparent}
+.goal-reply .dialogue-guidance h3{font-size:var(--text-body-lg)}

@@ -1,3 +1,5 @@
+import {Guidance} from './Guidance';
+import type {TurnView,GuidanceView,Choice} from './generated';
 import {budgetLabels} from './BudgetSettings';
 import type {BudgetSettingsView} from './generated';
 import {StatusPanelResize} from './StatusPanelResize';
@@ -14,11 +16,11 @@ import {TrainingPanel,type TrainingSection} from './TrainingPanel';
 type PanelModule='review'|'goal'|TrainingSection;
 const moduleLabels:Record<PanelModule,[string,string]>={review:['稿件审核','审核'],goal:['任务进度','任务'],plan:['训练方案','方案'],budget:['训练预算','预算'],history:['执行记录','记录']};
 
-const labels:Record<string,string>={active:'持续推进',paused:'已暂停',blocked:'遇到阻塞',waiting_input:'需要选择',waiting:'等待作业',completed:'Agent 已报告完成',budget_exhausted:'额度已用完',cancelled:'目标已取消'};
+const labels:Record<string,string>={active:'持续推进',paused:'已暂停',blocked:'遇到阻塞',waiting_input:'待你回复',waiting:'等待作业',completed:'Agent 已报告完成',budget_exhausted:'额度已用完',cancelled:'目标已取消'};
 const contextReasons=new Set(['context_window_requires_compaction_or_handoff','context_operation_unresolved','context_budget_exhausted','context_usage_unverified','context_recovery_failed','context_recovery_running']);
 const reasons:Record<string,string>={manuscript_review_pending:'稿件材料已就绪，请切换到本栏“稿件审核”处理当前版本。',manuscript_author_review_required:'稿件阶段仍需完成作者审核。',manuscript_evidence_changed:'稿件审核材料发生变化，请核对版本并重新提交审核。',manuscript_review_changed:'稿件审核状态已更新，请查看当前节点。',stage_handoff_ready:'本阶段已交付，请在研究阶段栏切换并进入下一阶段会话。',stage_workflow_completed:'五阶段交付完成；科学审核与作者批准仍独立记录。',stage_changed:'阶段状态已更新，请核对当前阶段后重新提交交接。',stage_training_not_terminal:'后台训练仍需完成或核对，暂不能结束当前阶段。',runtime_output_limit:'模型达到单次输出上限。已保留已有成果和消耗，自动接续已停止；可调整输出上限或思考强度后恢复。',training_budget_exhausted:'训练预算或单元尝试次数已达到上限，请在训练设置中核对并调整；已有消耗保留。',training_stopped:'训练已停止，可在训练设置中查看记录并决定是否恢复。',training_needs_reconciliation:'训练控制进程已退出，需在训练设置中核对日志和产物；未知尝试的预留消耗保留。',training_cancelled:'实验已取消，已有结果和消耗保留。',goal_permissions_updated:'工具权限已更新。旧权限阻塞需按新设置重新核对，点击“核对权限并继续”推进。',budget_updated:'额度已更新，可以继续推进。',context_window_requires_compaction_or_handoff:'上下文不足以容纳下一轮，目标和已完成进展已保留。请压缩后继续，或在同一项目换窗接续。',context_operation_unresolved:'上次压缩结果尚未确认。先核对原生结果；不会重复提交压缩。',context_usage_unverified:'摘要已返回，但压缩后的上下文尚未核验。可重新核对或同项目换窗。',context_budget_exhausted:'本项目压缩次数已用完，可在同项目换窗接续；原消耗保持不变。',context_recovery_failed:'压缩未完成，可在剩余额度内重试，或同项目换窗接续。',context_recovery_running:'正在压缩并核验上下文，目标推进已暂缓。',goal_continued_elsewhere:'本目标已在同项目的新对话接续，历史和已用额度保留。',goal_turn_limit:'达到当前目标的独立回合上限，可追加回合或改为共用项目额度后继续。',acceptance_budget_exhausted:'项目预算已耗尽，自动推进已停止。',goal_scope_blocked:'本轮范围仅允许对话，检查点未能保存，自动接续已停止。',goal_no_progress:'连续两轮没有可核验的新进展，自动推进已停止。',goal_evidence_changed:'已记录的成果发生变化，需要核对版本。',goal_turn_failed:'上一轮未成功结束，请先核对执行状态。',goal_wait_run_changed:'等待中的作业绑定发生变化，需要核对。',goal_wait_timeout:'等待作业超时，已停止自动接续。',single_turn_selected:'已切换为单步执行。'};
 
-export function GoalPanel({cid,readOnly,running,onChange,onError,onNavigate,onBudget,budgetRefresh,onOutputSettings}:{cid:string;readOnly:boolean;running:boolean;onChange:()=>void;onError:(e:unknown)=>void;onNavigate:(cid:string)=>void;onBudget:()=>void;budgetRefresh:number;onOutputSettings:(model:string,effort:ReasoningEffort,limit:number)=>void}){
+export function GoalPanel({cid,readOnly,running,onChange,onError,onNavigate,onBudget,budgetRefresh,onOutputSettings,latestTurn,replyDisabled,onReply,onChooseGuidance}:{latestTurn?:TurnView;replyDisabled:boolean;onReply:(text?:string)=>void;onChooseGuidance:(guidance:GuidanceView,option:Choice)=>void;cid:string;readOnly:boolean;running:boolean;onChange:()=>void;onError:(e:unknown)=>void;onNavigate:(cid:string)=>void;onBudget:()=>void;budgetRefresh:number;onOutputSettings:(model:string,effort:ReasoningEffort,limit:number)=>void}){
  const {value:stage,loaded:stageLoaded,updateReview}=useResearchStage();
  const manuscript=stage?.stage_id==='manuscript'&&stage.conversation_id===cid;
  const showTraining=stageLoaded&&!manuscript;
@@ -37,7 +39,10 @@ export function GoalPanel({cid,readOnly,running,onChange,onError,onNavigate,onBu
  useEffect(()=>{let live=true;setBudgetState(null);if(!goal||!['paused','blocked','budget_exhausted'].includes(goal.state))return;async function refresh(){try{const v=await formalApi<BudgetSettingsView>('/conversations/'+cid+'/budget-settings');if(live)setBudgetState(v);}catch{}}void refresh();const timer=setInterval(refresh,5000);return()=>{live=false;clearInterval(timer);};},[cid,goal?.state,budgetRefresh]);
  const exhausted=budgetState?.exhausted??[];
  const needsContext=contextReasons.has(goal?.reason||'');
- const needsAttention=needsContext||goal?.state==='blocked'||goal?.state==='budget_exhausted';
+ const awaitingReply=goal?.state==='waiting_input'&&['agent_needs_input','goal_user_choice'].includes(goal.reason||'')&&!goal.continued_in&&!goal.scope_recovery&&!review?.pending&&stage?.status!=='ready';
+ const replyReady=awaitingReply&&latestTurn?.turn.conversation_id===cid&&latestTurn.turn.id===goal?.last_turn_id&&latestTurn.turn.status==='completed';
+ const guidance=replyReady&&latestTurn.guidance?.source_turn_id===goal?.last_turn_id&&latestTurn.guidance.status==='available'&&latestTurn.guidance.options.length?latestTurn.guidance:null;
+ const needsAttention=awaitingReply||needsContext||goal?.state==='blocked'||goal?.state==='budget_exhausted';
  useEffect(()=>{if(needsAttention){setExpanded(true);setModule('goal');}else if(review?.pending){setExpanded(true);setModule('review');}},[needsAttention,review?.pending?.id]);
  useEffect(()=>{if(manuscript){setTrainingStatus('');setModule(needsAttention?'goal':'review');moduleChosen.current=false;}},[manuscript]);
  useEffect(()=>{const open=(event:Event)=>{if((event as CustomEvent).detail!==cid||!review)return;setExpanded(true);setModule('review');requestAnimationFrame(()=>{reviewTab.current?.focus({preventScroll:true});if(reviewPanel.current)reviewPanel.current.scrollTop=0;});};window.addEventListener('pathoreason:open-manuscript-review',open);return()=>window.removeEventListener('pathoreason:open-manuscript-review',open);},[cid,Boolean(review)]);
@@ -69,7 +74,7 @@ export function GoalPanel({cid,readOnly,running,onChange,onError,onNavigate,onBu
  const projectExhausted=context?.project_turns_remaining===0||context?.project_agent_seconds_remaining===0;
  const pendingContext=goal?.reason==='context_recovery_running'||context?.operations?.some(o=>o.status==='running');
  const reconcile=context?.operations?.some(o=>o.status==='recovery_required')||context?.source==='post_compaction_bytes_estimate'||goal?.reason==='context_usage_unverified'||goal?.reason==='context_operation_unresolved';
- const statusLabel=goal?.reason==='goal_permissions_updated'?'权限待复核':goal?.continued_in?'已换窗接续':needsContext?(pendingContext?'正在恢复上下文':'上下文待恢复'):goal?.completion_scope==='answer_only'?'已回答':labels[goal?.state||''];
+ const statusLabel=guidance?(guidance.kind==='clarification'?'需要选择':'待你确认'):goal?.reason==='goal_permissions_updated'?'权限待复核':goal?.continued_in?'已换窗接续':needsContext?(pendingContext?'正在恢复上下文':'上下文待恢复'):goal?.state==='completed'&&goal.completion_scope==='answer_only'?'已回答':labels[goal?.state||''];
  const compactStatus=goal?.state==='completed'&&goal?.completion_scope!=='answer_only'?'报告完成':goal?.state==='cancelled'?'已取消':goal?.state==='budget_exhausted'?'额度用完':statusLabel;
  const modules:PanelModule[]=[...(review?['review' as const]:[]),...(goal?['goal' as const]:[]),...(showTraining&&trainingStatus?['plan' as const,'budget' as const,'history' as const]:[])];
  const selectedModule=modules.includes(module)?module:modules[0]||'goal';
@@ -86,7 +91,13 @@ export function GoalPanel({cid,readOnly,running,onChange,onError,onNavigate,onBu
    </div>}
    <div className="goal-module-panel" role="tabpanel" id={bodyId+'-goal'} aria-labelledby={bodyId+'-tab-goal'} hidden={selectedModule!=='goal'}>
    {goal&&<div className="goal-progress-details">
-   <p className="goal-summary">{summary}</p>{exhausted.length>0&&<p role="status">{exhausted.map(k=>budgetLabels[k]||k).join("、")}已用完，可在额度设置中追加。</p>}
+   {replyReady&&<div className="goal-reply" aria-label="回复当前任务">
+    {guidance?<Guidance value={guidance} disabled={readOnly||replyDisabled||busy||running} onChoose={option=>onChooseGuidance(guidance,option)} onWrite={()=>{setExpanded(false);onReply();}}/>:<>
+     <div className="goal-actions"><button disabled={readOnly||replyDisabled||busy||running} onClick={()=>{setExpanded(false);onReply('请在当前会话继续已有目标，先核对当前额度与已完成进展，完成已明确且已授权的下一步；如仍缺少关键选择或输入，请明确列出具体问题和可选项。');}}>填写继续指令</button><button disabled={readOnly||replyDisabled||busy||running} onClick={()=>{setExpanded(false);onReply();}}>补充要求</button></div>
+     <p>继续指令会填入输入框，查看或修改后发送。</p>
+    </>}
+   </div>}
+   {awaitingReply?<details className="goal-details"><summary>当前进展</summary><p>{summary}</p></details>:<p className="goal-summary">{summary}</p>}{exhausted.length>0&&<p role="status">{exhausted.map(k=>budgetLabels[k]||k).join("、")}已用完，可在额度设置中追加。</p>}
    {goal.turn_window&&goal.turn_limit_mode!=='project'&&<p>本次审核反馈后已用 {windowUsed} / {goal.max_turns} 回合 · 本目标累计 {goal.turns_used} 回合</p>}
    {goal.state==='blocked'&&!goal.scope_recovery&&goal.blocker&&goal.reason!=='goal_permissions_updated'&&<p role="status">{{platform:'平台能力待接通',permission:'工具权限不足',input:'需要补充输入',resource:'资源条件不足'}[goal.blocker.kind]}：{goal.blocker.required_action}</p>}
    {!readOnly&&needsContext&&<div className="goal-recovery" aria-label="上下文恢复"><div className="goal-actions"><button disabled={busy||running||projectExhausted||Boolean(pendingContext)||!context||(!reconcile&&(context.compaction_remaining??0)<=0)} onClick={()=>recover(reconcile?'reconcile':'compact')}>{busy||pendingContext?'正在核验…':reconcile?'核对压缩并继续':'压缩并继续'}</button><button disabled={busy||running||projectExhausted||Boolean(pendingContext)} onClick={()=>recover('new_conversation')}>同项目换窗并继续</button></div><p>{projectExhausted?'项目额度已用完，需先补充项目预算；压缩或换窗均不会增加额度。':'压缩会调用模型；两种方式均保留目标和原额度，核验后接续。'}</p></div>}
