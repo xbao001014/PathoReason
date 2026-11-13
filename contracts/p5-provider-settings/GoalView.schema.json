@@ -257,6 +257,15 @@
       "title": "Max Turns",
       "type": "integer"
     },
+    "turn_limit_mode": {
+      "default": "fixed",
+      "enum": [
+        "project",
+        "fixed"
+      ],
+      "title": "Turn Limit Mode",
+      "type": "string"
+    },
     "turn_window": {
       "anyOf": [
         {

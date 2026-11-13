@@ -5762,7 +5762,7 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 40.0,
+                "maximum": 1000.0,
                 "minimum": 1.0
               },
               {
@@ -5840,18 +5840,39 @@
             "title": "Expected Revision"
           },
           "max_turns": {
-            "type": "integer",
-            "maximum": 40.0,
-            "minimum": 1.0,
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Max Turns"
+          },
+          "turn_limit_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "project",
+                  "fixed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Limit Mode"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "goal_id",
-          "expected_revision",
-          "max_turns"
+          "expected_revision"
         ],
         "title": "GoalLimitChange"
       },
@@ -6074,6 +6095,15 @@
             "type": "integer",
             "title": "Max Turns",
             "default": 8
+          },
+          "turn_limit_mode": {
+            "type": "string",
+            "enum": [
+              "project",
+              "fixed"
+            ],
+            "title": "Turn Limit Mode",
+            "default": "fixed"
           },
           "turn_window": {
             "anyOf": [

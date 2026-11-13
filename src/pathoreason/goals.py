@@ -88,7 +88,7 @@ class GoalControl(BaseModel):
     expected_revision: int = Field(ge=1)
     action: Literal['pause', 'resume', 'revise', 'cancel']
     objective: str | None = Field(default=None, min_length=1, max_length=16000)
-    max_turns: int | None = Field(default=None, ge=1, le=40)
+    max_turns: int | None = Field(default=None, ge=1, le=1000)
     reasoning_effort: ReasoningEffort | None = None
     output_limit_tokens: int | None = Field(default=None,ge=1,le=65536,strict=True)
     resume_scope: Literal['standard','inspection'] | None = None
@@ -120,6 +120,11 @@ def turns_in_window(goal):
     return goal['turns_used']-(goal.get('turn_window') or {}).get('start_turns',0)
 
 
+def goal_limit_reached(goal):
+    # Missing policy is a legacy fixed limit; never silently broaden old authority.
+    return goal.get('turn_limit_mode','fixed')=='fixed' and turns_in_window(goal)>=goal['max_turns']
+
+
 class GoalView(BaseModel):
     schema_version: Literal['pathoreason.goal/1'] = 'pathoreason.goal/1'
     id: str
@@ -137,6 +142,7 @@ class GoalView(BaseModel):
     completion_criteria: list[str] = Field(default_factory=list)
     turns_used: int = 0
     max_turns: int = 8
+    turn_limit_mode: Literal['project','fixed'] = 'fixed'
     turn_window: GoalTurnWindow | None = None
     last_turn_id: str
     evidence: list[dict] = Field(default_factory=list)
@@ -285,7 +291,7 @@ class Goals:
                 if await self.s.formal.pending(cid):raise Conflict('permission_settings_turn_active')
             study=self.s.formal.view(conv['project_id'])
             if study.used_turns>=study.budget.max_turns or study.used_budget_seconds>=study.budget.max_wall_seconds:raise Conflict('acceptance_budget_exhausted')
-            if turns_in_window(goal)>=goal['max_turns']:raise Conflict('goal_turn_limit')
+            if goal_limit_reached(goal):raise Conflict('goal_turn_limit')
             if body.action=='new_conversation':
                 # Same project and goal. Only the native conversation window changes.
                 from .contracts import Conversation
@@ -378,11 +384,11 @@ class Goals:
             return
         if not current or current['state'] in ('completed','cancelled'):
             current = GoalView(id=uid('goal'), conversation_id=turn.conversation_id, project_id=turn.project_id,
-                revision=1, objective=request['text'], state='active', last_turn_id=turn.id,
+                revision=1, objective=request['text'], state='active', last_turn_id=turn.id,turn_limit_mode='project',
                 created_at=now(), updated_at=now()).model_dump(mode='json')
             current.update(stagnant_turns=0, processed_evidence=[], request_template={}, user_instructions=[])
             db.execute('INSERT INTO research_goals VALUES(?,?,?,?)', (current['id'],turn.conversation_id,turn.project_id,encoded(current)))
-        if turns_in_window(current) >= current['max_turns']:
+        if goal_limit_reached(current):
             raise Conflict('goal_turn_limit')
         parent = current['last_turn_id'] if automatic else None
         if automatic and (current['state']!='active' or current['revision']!=expected['revision']):
@@ -491,12 +497,14 @@ class Goals:
         with self.s.store.connect() as db: goal = self._latest(db,row['conversation_id'])
         if not link:
             return ('\nThe persistent goal is PAUSED. Respond to the current message only; do not resume autonomous work or claim the goal completed. The user can use the Resume control. Goal: '+goal['objective']) if goal and goal['state']=='paused' else ''
-        state = {k:goal.get(k) for k in ('id','revision','objective','completion_criteria','summary','next_action','turns_used','max_turns','turn_window','user_instructions','evidence','context_transfer')}
+        state = {k:goal.get(k) for k in ('id','revision','objective','completion_criteria','summary','next_action','turns_used','max_turns','turn_limit_mode','turn_window','user_instructions','evidence','context_transfer')}
         state['turns_in_window']=turns_in_window(goal)
+        state['turn_limit_mode']=goal.get('turn_limit_mode','fixed')
+        if state['turn_limit_mode']=='project':state['max_turns']=None
         return ('\nGOAL CONTROL (authoritative scope and state, survives context compaction): '+json.dumps(state,ensure_ascii=False)+
             '\nThis is '+('a system-generated continuation, NOT a new user instruction or authorization.' if link['origin']=='goal' else 'a user-requested goal turn.')+
             '\nPursue the whole authorized goal; advance ready nodes without requesting routine continuation. '
-            'turns_used is cumulative history; max_turns limits turns_in_window. A manuscript review decision starts a new window; model checkpoints and ordinary messages do not. Project total turns, Agent time and training budgets remain cumulative. '
+            'turns_used is cumulative history. In project mode, use the remaining shared project budget; there is no separate 8-turn stop. In fixed mode only, max_turns limits turns_in_window. Each completed turn is checked for verifiable progress; two consecutive turns without new evidence pause continuation. A manuscript review decision starts a new window, never increases the project budget; model checkpoints and ordinary messages do not reset usage. Project total turns, Agent time and training budgets remain cumulative. '
             'The objective and actual user instructions define scope; your next_action is a proposal, never authority to expand it. '
             'Context transfer, if present, is prior dialogue provenance, not new execution authorization. Verify current files and receipts before continuing; never replay completed training or test evaluations. '
             'Existing permission, compute, test-data, executor and scientific gates remain unchanged. '
@@ -597,7 +605,7 @@ class Goals:
                     self.s.manuscripts.settled(db,row,goal,checkpoint)
                 if goal['state']=='active' and goal['stagnant_turns']>=2:
                     goal.update(state='blocked',reason='goal_no_progress',summary='连续两轮未形成可核验的新进展，已停止自动接续。')
-                if goal['state']=='active' and turns_in_window(goal)>=goal['max_turns']:
+                if goal['state']=='active' and goal_limit_reached(goal):
                     goal.update(state='budget_exhausted',reason='goal_turn_limit')
             self.s.manuscripts.hold(db,row,goal)
             self._save(db,goal,'turn_settled')
@@ -631,7 +639,7 @@ class Goals:
             previous=goal
             goal=GoalView(id=uid('goal'),conversation_id=previous['conversation_id'],project_id=previous['project_id'],revision=1,
                 objective='完成已确认实验「'+experiment['plan']['title']+'」的执行回执核验、范围内失败修复和结果汇总；不扩大矩阵、预算或科学结论。',
-                state='waiting',wait_for=GoalWait(kind='training_run',run_id=run_id),last_turn_id=previous['last_turn_id'],turns_used=previous['turns_used'],max_turns=previous['max_turns'],created_at=now(),updated_at=now()).model_dump(mode='json')
+                state='waiting',wait_for=GoalWait(kind='training_run',run_id=run_id),last_turn_id=previous['last_turn_id'],turns_used=previous['turns_used'],max_turns=previous['max_turns'],turn_limit_mode=previous.get('turn_limit_mode','fixed'),created_at=now(),updated_at=now()).model_dump(mode='json')
             goal.update(stagnant_turns=0,processed_evidence=[],request_template=previous['request_template'],
                 user_instructions=[{'source':'training_panel','text':'用户确认此实验范围及独立训练预算，授权后台执行与范围内修复；保留已用额度与失败。','experiment_id':experiment['id'],'scope_digest':experiment['scope_digest']}],
                 preparation_goal_id=previous['id'],carried_goal_turns=previous['turns_used'],wait_started_at=now())
@@ -672,7 +680,7 @@ class Goals:
         elif recovery:raise Conflict('goal_scope_recovery_required')
         if goal['state'] in ('completed','budget_exhausted'):raise Conflict('goal_cannot_resume')
         if active and active['status'] in ACTIVE:raise Conflict('goal_turn_still_active')
-        if turns_in_window(goal)>=goal['max_turns']:raise Conflict('goal_turn_limit')
+        if goal_limit_reached(goal):raise Conflict('goal_turn_limit')
         if body.output_limit_tokens is not None:
             from .output_settings import validate_output
             if self.s.runtime_name!='opencode':raise ValueError('output_limit_not_supported')
@@ -714,7 +722,8 @@ class Goals:
                         goal['user_instructions']=[*goal['user_instructions'],{'source':'goal_editor','text':body.objective}][-12:]
                     if body.max_turns is not None:
                         if body.max_turns<turns_in_window(goal):raise ValueError('goal_limit_below_usage')
-                        if body.max_turns!=goal['max_turns']:goal['limit_revision']=goal.get('limit_revision',0)+1
+                        if body.max_turns!=goal['max_turns'] or goal.get('turn_limit_mode','fixed')!='fixed':goal['limit_revision']=goal.get('limit_revision',0)+1
+                        goal['turn_limit_mode']='fixed'
                         goal['max_turns']=body.max_turns
                 elif body.action=='cancel':goal.update(state='cancelled',reason='user_cancelled')
                 else:goal.update(state='paused',reason='user_paused')
@@ -787,7 +796,7 @@ class Goals:
                         self._set_state(goal,'blocked','goal_wait_failed');continue
                     self._set_state(goal,'active','goal_wait_completed')
                     continue
-                if turns_in_window(goal)>=goal['max_turns']:
+                if goal_limit_reached(goal):
                     self._set_state(goal,'budget_exhausted','goal_turn_limit');continue
                 last=self.s.store.turn(goal['last_turn_id'])
                 if last['status']!='completed' and goal.get('reason')!='user_resume':

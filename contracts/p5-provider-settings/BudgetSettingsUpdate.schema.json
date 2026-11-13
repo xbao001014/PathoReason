@@ -39,16 +39,39 @@
           "type": "integer"
         },
         "max_turns": {
-          "maximum": 40,
-          "minimum": 1,
-          "title": "Max Turns",
-          "type": "integer"
+          "anyOf": [
+            {
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Turns"
+        },
+        "turn_limit_mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "project",
+                "fixed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Limit Mode"
         }
       },
       "required": [
         "goal_id",
-        "expected_revision",
-        "max_turns"
+        "expected_revision"
       ],
       "title": "GoalLimitChange",
       "type": "object"

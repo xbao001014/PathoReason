@@ -33,7 +33,7 @@
     "max_turns": {
       "anyOf": [
         {
-          "maximum": 40,
+          "maximum": 1000,
           "minimum": 1,
           "type": "integer"
         },
