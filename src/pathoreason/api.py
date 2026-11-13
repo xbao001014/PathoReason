@@ -170,6 +170,10 @@ async def gone(_,exc):return JSONResponse({'detail':str(exc)},status_code=410)
 async def conflict(_,exc):return JSONResponse({'detail':str(exc)},status_code=409)
 @app.exception_handler(NotReady)
 async def not_ready(_,exc):return JSONResponse({'detail':str(exc)},status_code=503)
+from .runtime import RuntimePermissionsUnavailable
+@app.exception_handler(RuntimePermissionsUnavailable)
+async def permissions_unavailable(_,exc):
+    return JSONResponse({'detail':'runtime_permissions_unavailable','message':'审批服务异常，暂时无法读取待确认操作。请停止本轮，或在服务恢复后核对并恢复。'},status_code=503)
 @app.exception_handler(ValueError)
 async def bad_input(_,exc):return JSONResponse({'detail':str(exc)},status_code=422)
 
@@ -332,7 +336,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.45-p5-legacy-workbench'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.46-p5-permission-resilience'}
 @app.get('/api/v1/research-projects',response_model=list[ManagedProject])
 async def projects(include_archived:bool=False):return service().projects.list(include_archived)
 @app.get('/api/v1/research-projects/{pid}/lifecycle',response_model=ProjectLifecycleView)

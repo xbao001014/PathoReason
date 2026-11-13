@@ -2,6 +2,24 @@ from __future__ import annotations
 import httpx,json
 from pathlib import Path
 
+class RuntimePermissionsUnavailable(Exception):
+    """Safe public error: never expose native response bodies or credentials."""
+    def __init__(self):super().__init__('runtime_permissions_unavailable')
+
+
+async def permission_requests(runtime, directory):
+    try:
+        rows=await runtime.call('GET','/permission',directory)
+        if not isinstance(rows,list):raise ValueError('invalid permission list')
+        for row in rows:
+            if not isinstance(row,dict) or any(not isinstance(row.get(k),str) for k in ('id','sessionID','permission')):
+                raise ValueError('invalid permission request')
+            if not isinstance(row.get('metadata',{}),dict):raise ValueError('invalid permission metadata')
+        return rows
+    except (httpx.HTTPError,ValueError,TypeError,ConnectionError,TimeoutError) as exc:
+        raise RuntimePermissionsUnavailable() from exc
+
+
 class OpenCode:
     name="opencode"
     def __init__(self,data_root:Path,port:int,config=None):

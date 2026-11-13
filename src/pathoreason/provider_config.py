@@ -111,6 +111,9 @@ def native_config(config=None):
         config=settings()
     base=Path(config.get('opencode_config_file',ROOT/'config/opencode.json'))
     result=json.loads(base.read_text())
+    # Deployment-local compatibility hook; the shared native binary is untouched.
+    plugin=(ROOT/'plugins/websearch-permission.mjs').as_uri()
+    result['plugin']=list(dict.fromkeys([*result.get('plugin',[]),plugin]))
     current=state(config)
     if not current:return result
     pid=current['active'];profile=current['profiles'][pid]

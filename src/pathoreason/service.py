@@ -4,12 +4,13 @@ from pathlib import Path
 from datetime import datetime
 from . import contracts as c
 from .persistence import Store, ACTIVE, Conflict, Missing, encoded, now, uid
-from .runtime import OpenCode, visible_response
+from .runtime import OpenCode, visible_response, permission_requests, RuntimePermissionsUnavailable
 from .legacy import read_verified_file
 from .settings import ROOT, settings, credential
 from .provider_config import native_config
 
 class NotReady(Exception):pass
+PERMISSION_POLL_SECONDS=5
 
 class Service:
     def __init__(self,store=None,runtime=None,config=None):
@@ -332,7 +333,7 @@ class Service:
                 self.store.update(tid,dispatch_state='accepted')
                 if self.store.turn(tid)['status']!='interrupt_requested':self.state(tid,'running')
             # On restart, reconcile native message identity, never resend a dispatching/accepted turn.
-            absent=0;network_failures=0
+            absent=0;network_failures=0;permission_failures=0;permission_checked=0.
             while not self.stopping:
                 row=self.store.turn(tid)
                 if row['status'] not in ACTIVE:return
@@ -352,6 +353,21 @@ class Service:
                 text=self.business.redact(text,cid)
                 if self.formal.record(row['project_id']):text=text.replace(self.guidance.grant(tid),'[redacted]')
                 self.store.update(tid,text=text,tools=encoded(visible['tools']),usage=encoded(usage))
+                # A healthy/busy engine can still have a broken approval channel.
+                # Observe only: never approve, abort or redispatch on a read failure.
+                if (row['status']!='interrupt_requested' and status['type']=='busy'
+                    and self.formal.record(row['project_id']) and hasattr(self.runtime,'call')
+                    and time.monotonic()-permission_checked>=PERMISSION_POLL_SECONDS):
+                    permission_checked=time.monotonic()
+                    try:
+                        await permission_requests(self.runtime,directory)
+                        permission_failures=0
+                    except RuntimePermissionsUnavailable:
+                        permission_failures+=1
+                        if permission_failures>=3:
+                            self.state(tid,'recovery_required','runtime_permissions_unavailable')
+                            self.goals.process(tid)
+                            return
                 if row['status']=='interrupt_requested':
                     if status['type']=='idle':self.state(tid,'interrupted');return
                     await self.runtime.abort(sid,directory)
@@ -369,7 +385,7 @@ class Service:
                     if absent>=8:self.state(tid,'failed','runtime_interrupted_without_completion');return
                 else:
                     absent=0
-                    if row['status']=='recovery_required':self.state(tid,'running')
+                    if row['status']=='recovery_required' and not permission_failures:self.state(tid,'running')
                 with self.store.connect() as db:
                     records=self.store.budget_rows(db,row['project_id'] if self.formal.record(row['project_id']) else None)
                 from .timing import totals

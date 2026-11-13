@@ -529,7 +529,17 @@ class Goals:
         row = self.s.store.turn(tid)
         if row['status']=='recovery_required':
             with self.s.store.connect() as db: goal=self._latest(db,row['conversation_id'])
-            if goal and goal['state']=='active':self._set_state(goal,'blocked','dispatch_outcome_unknown')
+            permission_error=json.loads(row['document']).get('error_code')=='runtime_permissions_unavailable'
+            if goal and goal['state']=='active':self._set_state(goal,'blocked',
+                'runtime_permissions_unavailable' if permission_error else 'dispatch_outcome_unknown',
+                '审批服务异常，本轮仍等待原生状态核对；停止本轮或在服务恢复后核对并恢复。' if permission_error else None)
+        else:
+            with self.s.store.connect() as db: goal=self._latest(db,row['conversation_id'])
+            if (goal and goal['last_turn_id']==tid and goal['state']=='blocked'
+                and goal['reason']=='runtime_permissions_unavailable'):
+                # Explicit turn reconciliation resumes observation of the same dispatch.
+                # A user pause/cancel has a different reason and is never undone here.
+                self._set_state(goal,'active','runtime_permissions_recovered')
         if row['status'] in ACTIVE:return
         link = self.link(tid)
         if not link or link['processed']:return
