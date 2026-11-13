@@ -1,5 +1,28 @@
 {
   "$defs": {
+    "BudgetResume": {
+      "additionalProperties": false,
+      "properties": {
+        "goal_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Goal Id",
+          "type": "string"
+        },
+        "expected_revision": {
+          "minimum": 1,
+          "title": "Expected Revision",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "goal_id",
+        "expected_revision"
+      ],
+      "title": "BudgetResume",
+      "type": "object"
+    },
     "GoalLimitChange": {
       "additionalProperties": false,
       "properties": {
@@ -84,6 +107,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/GoalLimitChange"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "resume": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BudgetResume"
         },
         {
           "type": "null"

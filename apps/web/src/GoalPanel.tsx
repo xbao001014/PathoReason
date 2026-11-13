@@ -1,3 +1,5 @@
+import {budgetLabels} from './BudgetSettings';
+import type {BudgetSettingsView} from './generated';
 import {StatusPanelResize} from './StatusPanelResize';
 import {useResearchStage} from './ResearchStageContext';
 import {ManuscriptReview,type ManuscriptView} from './ManuscriptReview';
@@ -31,6 +33,9 @@ export function GoalPanel({cid,readOnly,running,onChange,onError,onNavigate,onBu
  useEffect(()=>{let live=true;setGoal(null);setEditing(false);async function refresh(){try{const v=await formalApi<GoalView|null>('/conversations/'+cid+'/goal');if(live)setGoal(v);}catch{/* Conversation removal is handled by the parent. */}}refresh();const timer=setInterval(refresh,2000);return()=>{live=false;clearInterval(timer);};},[cid,budgetRefresh]);
  useEffect(()=>{setExpanded(false);setModule('goal');moduleChosen.current=false;},[cid]);
  useEffect(()=>{setEditing(false);},[cid,goal?.id]);
+ const [budgetState,setBudgetState]=useState<BudgetSettingsView|null>(null);
+ useEffect(()=>{let live=true;setBudgetState(null);if(!goal||!['paused','blocked','budget_exhausted'].includes(goal.state))return;async function refresh(){try{const v=await formalApi<BudgetSettingsView>('/conversations/'+cid+'/budget-settings');if(live)setBudgetState(v);}catch{}}void refresh();const timer=setInterval(refresh,5000);return()=>{live=false;clearInterval(timer);};},[cid,goal?.state,budgetRefresh]);
+ const exhausted=budgetState?.exhausted??[];
  const needsContext=contextReasons.has(goal?.reason||'');
  const needsAttention=needsContext||goal?.state==='blocked'||goal?.state==='budget_exhausted';
  useEffect(()=>{if(needsAttention){setExpanded(true);setModule('goal');}else if(review?.pending){setExpanded(true);setModule('review');}},[needsAttention,review?.pending?.id]);
@@ -60,7 +65,7 @@ export function GoalPanel({cid,readOnly,running,onChange,onError,onNavigate,onBu
  }
  const trainingBlocked=goal?.state==='blocked'&&['training_budget_exhausted','training_stopped','training_needs_reconciliation','training_cancelled'].includes(goal?.reason||'');
  const platformBlocked=goal?.blocker?.capability==='training_execution';
- const progressing=['active','waiting'].includes(goal?.state||''),canResume=['paused','blocked'].includes(goal?.state||'')&&!needsContext&&!goal?.continued_in&&!platformBlocked&&!trainingBlocked;
+ const progressing=['active','waiting'].includes(goal?.state||''),canResume=['paused','blocked'].includes(goal?.state||'')&&!needsContext&&!goal?.continued_in&&!platformBlocked&&!trainingBlocked&&!exhausted.length;
  const projectExhausted=context?.project_turns_remaining===0||context?.project_agent_seconds_remaining===0;
  const pendingContext=goal?.reason==='context_recovery_running'||context?.operations?.some(o=>o.status==='running');
  const reconcile=context?.operations?.some(o=>o.status==='recovery_required')||context?.source==='post_compaction_bytes_estimate'||goal?.reason==='context_usage_unverified'||goal?.reason==='context_operation_unresolved';
@@ -81,11 +86,11 @@ export function GoalPanel({cid,readOnly,running,onChange,onError,onNavigate,onBu
    </div>}
    <div className="goal-module-panel" role="tabpanel" id={bodyId+'-goal'} aria-labelledby={bodyId+'-tab-goal'} hidden={selectedModule!=='goal'}>
    {goal&&<div className="goal-progress-details">
-   <p className="goal-summary">{summary}</p>
+   <p className="goal-summary">{summary}</p>{exhausted.length>0&&<p role="status">{exhausted.map(k=>budgetLabels[k]||k).join("、")}已用完，可在额度设置中追加。</p>}
    {goal.turn_window&&<p>本次审核反馈后已用 {windowUsed} / {goal.max_turns} 回合 · 本目标累计 {goal.turns_used} 回合</p>}
    {goal.state==='blocked'&&!goal.scope_recovery&&goal.blocker&&goal.reason!=='goal_permissions_updated'&&<p role="status">{{platform:'平台能力待接通',permission:'工具权限不足',input:'需要补充输入',resource:'资源条件不足'}[goal.blocker.kind]}：{goal.blocker.required_action}</p>}
    {!readOnly&&needsContext&&<div className="goal-recovery" aria-label="上下文恢复"><div className="goal-actions"><button disabled={busy||running||projectExhausted||Boolean(pendingContext)||!context||(!reconcile&&(context.compaction_remaining??0)<=0)} onClick={()=>recover(reconcile?'reconcile':'compact')}>{busy||pendingContext?'正在核验…':reconcile?'核对压缩并继续':'压缩并继续'}</button><button disabled={busy||running||projectExhausted||Boolean(pendingContext)} onClick={()=>recover('new_conversation')}>同项目换窗并继续</button></div><p>{projectExhausted?'项目额度已用完，需先补充项目预算；压缩或换窗均不会增加额度。':'压缩会调用模型；两种方式均保留目标和原额度，核验后接续。'}</p></div>}
-   <div className="goal-actions">{!readOnly&&(projectExhausted||goal.state==='budget_exhausted')&&<button onClick={onBudget}>额度设置</button>}{!readOnly&&progressing&&<button disabled={busy} title="暂停 Agent 推进；已提交的外部作业需单独停止" onClick={()=>control('pause')}>暂停</button>}{!readOnly&&canResume&&goal.reason!=='runtime_output_limit'&&!goal.scope_recovery&&<button disabled={busy||running} onClick={()=>control('resume',goal.suggested_reasoning_effort||undefined)}>{goal.reason==='goal_permissions_updated'?'核对权限并继续':goal.suggested_reasoning_effort==='none'?'关闭思考重试':goal.suggested_reasoning_effort==='low'?'低思考强度重试':'继续推进'}</button>}{!readOnly&&!goal.continued_in&&!['completed','cancelled'].includes(goal.state)&&<button disabled={busy} aria-expanded={editing} onClick={()=>{setObjective(goal.objective);setEditing(!editing);}}>调整目标</button>}</div>
+   <div className="goal-actions">{!readOnly&&(projectExhausted||goal.state==='budget_exhausted'||exhausted.length>0)&&<button onClick={onBudget}>追加额度</button>}{!readOnly&&progressing&&<button disabled={busy} title="暂停 Agent 推进；已提交的外部作业需单独停止" onClick={()=>control('pause')}>暂停</button>}{!readOnly&&canResume&&goal.reason!=='runtime_output_limit'&&!goal.scope_recovery&&<button disabled={busy||running} onClick={()=>control('resume',goal.suggested_reasoning_effort||undefined)}>{goal.reason==='goal_permissions_updated'?'核对权限并继续':goal.suggested_reasoning_effort==='none'?'关闭思考重试':goal.suggested_reasoning_effort==='low'?'低思考强度重试':'继续推进'}</button>}{!readOnly&&!goal.continued_in&&!['completed','cancelled'].includes(goal.state)&&<button disabled={busy} aria-expanded={editing} onClick={()=>{setObjective(goal.objective);setEditing(!editing);}}>调整目标</button>}</div>
 
    {goal.scope_recovery&&<div className="goal-scope-recovery"><p>沿用此前任务范围与最新要求；保留当前权限、已用额度和独立训练门禁。</p>{!readOnly&&canResume&&goal.reason!=='runtime_output_limit'&&<div className="goal-actions"><button disabled={busy||running} onClick={()=>control('resume',undefined,undefined,undefined,goal.scope_recovery?.execution_scope)}>{goal.scope_recovery.execution_scope==='inspection'?'按原只读范围继续':'按原任务范围继续'}</button></div>}</div>}
    {goal.reason==='runtime_output_limit'&&<OutputRecovery key={goal.last_turn_id} turnId={goal.last_turn_id} busy={busy||running} readOnly={readOnly||!canResume} onResume={(effort,limit,model)=>control('resume',effort,limit,model,goal.scope_recovery?.execution_scope)}/>}

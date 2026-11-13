@@ -6,41 +6,53 @@ import type {BudgetSettingsView,BudgetSettingsUpdate,StudyView} from './generate
 import './permissions.css';
 import './budget-settings.css';
 
-const errors:Record<string,string>={budget_revision_conflict:'项目额度已在其他窗口更新，请重新读取后修改。',goal_limit_revision_conflict:'目标或上限已变化，请重新读取后修改。',budget_below_usage:'项目上限不能低于已用量，请重新读取最新消耗。',goal_limit_below_usage:'目标回合上限不能低于已用回合，请重新读取。',goal_already_terminal:'目标已结束，请重新读取。',conversation_archived:'对话已归档，请恢复后修改。',idempotency_key_conflict:'保存请求已变化，请重新读取后修改。'};
+const errors:Record<string,string>={budget_revision_conflict:'额度已在其他窗口更新，请重新读取。',goal_limit_revision_conflict:'目标额度已变化，请重新读取。',goal_changed:'任务状态已变化，请重新读取后操作。',budget_below_usage:'总上限不能低于已用量。',goal_limit_below_usage:'目标上限不能低于已用回合。',goal_already_terminal:'目标已结束。',conversation_archived:'对话已归档。',idempotency_key_conflict:'请求已变化，请重新读取。',budget_resume_blocked:'还有其他阻塞，请先在任务卡处理。',acceptance_budget_exhausted:'项目额度仍不足，请同时补充已用完的项目额度。',goal_turn_limit:'目标额度仍不足，请同时补充目标回合。'};
+export const budgetLabels:Record<string,string>={agent_time:'Agent 工作时间',project_turns:'项目回合',goal_turns:'目标回合'};
 
 export function BudgetSettings({cid,open,onOpen,readOnly,running,onSaved}:{cid:string;open:boolean;onOpen:(open:boolean)=>void;readOnly:boolean;running:boolean;onSaved:(v:StudyView)=>void}){
- const [value,setValue]=useState<BudgetSettingsView|null>(null),[turns,setTurns]=useState(''),[minutes,setMinutes]=useState(''),[goalTurns,setGoalTurns]=useState('');
+ const [value,setValue]=useState<BudgetSettingsView|null>(null),[turns,setTurns]=useState('0'),[minutes,setMinutes]=useState('30'),[goalTurns,setGoalTurns]=useState('0'),[totalMode,setTotalMode]=useState(false);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[stale,setStale]=useState(false);
- const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null),requestKey=useRef(requestId()),generation=useRef(0);
- async function reload(){const epoch=++generation.current;setValue(null);setError('');setStale(false);try{const v=await formalApi<BudgetSettingsView>('/conversations/'+cid+'/budget-settings');if(epoch!==generation.current)return;setValue(v);setTurns(String(v.project.budget.max_turns));setMinutes(String(v.project.budget.max_wall_seconds/60));setGoalTurns(String(v.goal?.max_turns??8));requestKey.current=requestId();}catch(e){if(epoch===generation.current)setError(e instanceof Error?e.message:String(e));}}
+ const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLButtonElement>(null),generation=useRef(0),inFlight=useRef(false);
+ const request=useRef({key:requestId(),payload:''});
+ async function reload(){const epoch=++generation.current;setValue(null);setError('');setStale(false);setTotalMode(false);try{const v=await formalApi<BudgetSettingsView>('/conversations/'+cid+'/budget-settings');if(epoch!==generation.current)return;setValue(v);setTurns(v.exhausted?.includes('project_turns')?'8':'0');setMinutes(v.exhausted?.length&&!v.exhausted.includes('agent_time')?'0':'30');setGoalTurns(v.exhausted?.includes('goal_turns')?'8':'0');request.current={key:requestId(),payload:''};}catch(e){if(epoch===generation.current)setError(e instanceof Error?e.message:String(e));}}
  useEffect(()=>{if(open){dialog.current?.showModal();void reload();}return()=>{generation.current++;dialog.current?.close();};},[open,cid]);
- function close(){if(busy)return;dialog.current?.close();onOpen(false);trigger.current?.focus();}
- function edit(set:(v:string)=>void,v:string){set(v);requestKey.current=requestId();}
+ function close(){if(inFlight.current)return;dialog.current?.close();onOpen(false);trigger.current?.focus();}
  const goal=value?.goal,editableGoal=Boolean(goal&&!goal.continued_in&&!['completed','cancelled'].includes(goal.state));
  const windowUsed=goal?(goal.turns_used??0)-(goal.turn_window?.start_turns??0):0;
- const projectChanged=Boolean(value&&(Number(turns)!==value.project.budget.max_turns||Number(minutes)!==value.project.budget.max_wall_seconds/60));
- const goalChanged=Boolean(editableGoal&&Number(goalTurns)!==goal?.max_turns);
- async function save(){if(!value||busy||stale||readOnly)return;setBusy(true);setError('');const epoch=generation.current;
-  const body:BudgetSettingsUpdate={request_key:requestKey.current,...(projectChanged?{project:{expected_revision:value.project.budget_revision??0,max_turns:Number(turns),max_wall_seconds:Number(minutes)===value.project.budget.max_wall_seconds/60?value.project.budget.max_wall_seconds:Math.round(Number(minutes)*60)}}:{}),...(goalChanged&&goal?{goal:{goal_id:goal.id,expected_revision:goal.limit_revision??0,max_turns:Number(goalTurns)}}:{})};
-  try{const v=await formalApi<BudgetSettingsView>('/conversations/'+cid+'/budget-settings',{method:'PUT',body:JSON.stringify(body)});if(epoch!==generation.current)return;onSaved(v.project);dialog.current?.close();onOpen(false);trigger.current?.focus();}
+ const newTurns=Number(turns)+(totalMode?0:value?.project.budget.max_turns??0),newSeconds=Math.round(Number(minutes)*60)+(totalMode?0:value?.project.budget.max_wall_seconds??0),newGoalTurns=Number(goalTurns)+(totalMode?0:goal?.max_turns??0);
+ const projectChanged=Boolean(value&&(newTurns!==value.project.budget.max_turns||newSeconds!==value.project.budget.max_wall_seconds));
+ const goalChanged=Boolean(editableGoal&&newGoalTurns!==goal?.max_turns);
+ const valid=Boolean(value&&turns!==''&&minutes!==''&&(!editableGoal||goalTurns!=='')&&Number.isInteger(newTurns)&&newTurns>=Math.max(1,value.project.used_turns)&&newTurns<=1000&&newSeconds>=Math.max(60,value.project.used_budget_seconds??0)&&newSeconds<=86400&&(!editableGoal||(Number.isInteger(newGoalTurns)&&newGoalTurns>=Math.max(1,windowUsed)&&newGoalTurns<=40)));
+ const enough=Boolean(value&&newTurns>value.project.used_turns&&newSeconds>(value.project.used_budget_seconds??0)&&(!goal||newGoalTurns>windowUsed));
+ function switchMode(){if(!value)return;setTurns(String(totalMode?Math.max(0,newTurns-value.project.budget.max_turns):newTurns));setMinutes(String((totalMode?Math.max(0,newSeconds-value.project.budget.max_wall_seconds):newSeconds)/60));setGoalTurns(String(totalMode?Math.max(0,newGoalTurns-(goal?.max_turns??0)):newGoalTurns));setTotalMode(!totalMode);}
+ async function save(resume:boolean){if(!value||inFlight.current||stale||readOnly||!valid)return;inFlight.current=true;setBusy(true);setError('');const epoch=generation.current;
+  const changes={...(projectChanged?{project:{expected_revision:value.project.budget_revision??0,max_turns:newTurns,max_wall_seconds:newSeconds}}:{}),...(goalChanged&&goal?{goal:{goal_id:goal.id,expected_revision:goal.limit_revision??0,max_turns:newGoalTurns}}:{}),...(resume&&goal?{resume:{goal_id:goal.id,expected_revision:goal.revision}}:{})};
+  const payload=JSON.stringify(changes);if(request.current.payload!==payload)request.current={key:requestId(),payload};
+  const body:BudgetSettingsUpdate={request_key:request.current.key,...changes};
+  try{const v=await formalApi<BudgetSettingsView>('/conversations/'+cid+'/budget-settings',{method:'PUT',body:JSON.stringify(body)});if(epoch!==generation.current)return;onSaved(v.project);onOpen(false);trigger.current?.focus();}
   catch(e){if(epoch!==generation.current)return;const message=e instanceof Error?e.message:String(e);setError(errors[message]||message);if(errors[message])setStale(true);}
-  finally{setBusy(false);}
+  finally{inFlight.current=false;setBusy(false);}
  }
+ const disabled=!value||busy||stale||readOnly||!valid||(!projectChanged&&!goalChanged);
  return <>
   <button ref={trigger} type="button" className="permission-trigger composer-setting-trigger" aria-label="额度设置" aria-haspopup="dialog" aria-expanded={open} onClick={()=>onOpen(true)}><ComposerSettingIcon name="budget"/><span>额度</span></button>
   {open&&<dialog ref={dialog} className="permission-dialog budget-dialog" aria-labelledby="budget-settings-title" onCancel={e=>{e.preventDefault();close();}} onClick={e=>{if(e.target===dialog.current)close();}}>
-   <header><h2 id="budget-settings-title">额度设置</h2><button type="button" className="icon-button" aria-label="关闭额度设置" disabled={busy} onClick={close}>×</button></header>
-   <form className="dialog-body" onSubmit={e=>{e.preventDefault();void save();}}><div className="budget-scroll">
+   <header><h2 id="budget-settings-title">{totalMode?'调整额度上限':'追加额度'}</h2><button type="button" className="icon-button" aria-label="关闭额度设置" disabled={busy} onClick={close}>×</button></header>
+   <form className="dialog-body" onSubmit={e=>{e.preventDefault();void save(Boolean(value?.resume_available&&enough&&!running));}}><div className="budget-scroll">
     {!value&&!error&&<p role="status">正在读取额度…</p>}
     {value&&<>
-     <fieldset disabled={busy||readOnly||stale}><legend>项目 Agent 额度</legend><p>项目内所有对话共用，填写调整后的总上限。后台训练使用独立训练预算。</p><div className="budget-fields"><label>项目回合总上限<input type="number" required min={Math.max(1,value.project.used_turns)} max={1000} step={1} value={turns} onChange={e=>edit(setTurns,e.target.value)}/><span>已用 {value.project.used_turns} 回合 · 当前上限 {value.project.budget.max_turns}</span></label><label>Agent 时间总上限（分钟）<input type="number" required min={1} max={1440} step="any" value={minutes} onChange={e=>edit(setMinutes,e.target.value)}/><span>已用 {((value.project.used_budget_seconds??0)/60).toFixed(1)} 分钟 · 当前上限 {(value.project.budget.max_wall_seconds/60).toFixed(1)}</span></label></div></fieldset>
-     <fieldset disabled={busy||readOnly||stale||!editableGoal}><legend>当前目标</legend>{goal?<><label>{goal.turn_window?'每次审核后的回合上限':'目标回合上限'}<input type="number" required min={Math.max(1,windowUsed)} max={40} step={1} value={goalTurns} onChange={e=>edit(setGoalTurns,e.target.value)}/><span className="budget-meta">{goal.turn_window?'本节点已用':'已用'} {windowUsed} 回合 · 当前上限 {goal.max_turns}{goal.turn_window?` · 本目标累计 ${goal.turns_used} 回合`:''}</span></label><p>{goal.continued_in?'该目标已换窗，请在接续对话调整。':!editableGoal?'目标已结束。':goal.turn_window?'审核反馈保存后重新计数；项目总回合和已用时间不清零。每次最多 40 回合。':'目标回合也计入项目总额度，最多可设为 40 回合。'}</p></>:<p>尚无持续目标。首次发送持续任务后可调整，默认 8 回合。</p>}</fieldset>
-     <p>{running?'本回合继续按启动时的额度执行；修改对后续回合生效。':'已用量和历史记录保留。'} 已暂停或因额度停止的目标，保存后需点击“继续推进”。</p>
-     {(value.history??[]).length>0&&<details><summary>最近修改记录</summary><ol className="budget-history">{(value.history??[]).map((item,i)=><li key={i}>{String(item.at).replace('T',' ').slice(0,19)} · 项目 {(item.project_after as {max_turns:number}).max_turns} 回合 / {((item.project_after as {max_wall_seconds:number}).max_wall_seconds/60).toFixed(1)} 分钟{item.goal_after?` · 目标 ${(item.goal_after as {max_turns:number}).max_turns} 回合`:''}</li>)}</ol></details>}
+     {!!value.exhausted?.length&&<p role="status" className="status-text status-warning">{value.exhausted.map(k=>budgetLabels[k]||k).join('、')}已用完</p>}
+     <fieldset disabled={busy||readOnly||stale}><legend>项目 Agent 额度</legend><p>剩余 {Math.max(0,(value.project.budget.max_wall_seconds-(value.project.used_budget_seconds??0))/60).toFixed(1)} 分钟 · {Math.max(0,value.project.budget.max_turns-value.project.used_turns)} 回合</p>
+      {!totalMode&&<div className="budget-presets" aria-label="追加工作时间">{[15,30,60].map(n=><button type="button" key={n} aria-pressed={Number(minutes)===n} onClick={()=>setMinutes(String(n))}>+{n} 分钟</button>)}</div>}
+      <div className="budget-fields"><label>{totalMode?'工作时间总上限（分钟）':'追加工作时间（分钟）'}<input type="number" required min={totalMode?1:0} max={1440} step="any" value={minutes} onChange={e=>setMinutes(e.target.value)}/></label><label>{totalMode?'项目回合总上限':'追加项目回合'}<input type="number" required min={totalMode?Math.max(1,value.project.used_turns):0} max={1000} step={1} value={turns} onChange={e=>setTurns(e.target.value)}/></label></div>
+      <p>调整后：{Number.isFinite(newSeconds)?(newSeconds/60).toFixed(1):'—'} 分钟 / {newTurns} 回合。项目内所有对话共用。</p>
+     </fieldset>
+     {editableGoal&&goal&&<fieldset disabled={busy||readOnly||stale}><legend>{goal.turn_window?'当前审核节点':'当前目标'}</legend><label>{totalMode?'回合总上限':'追加目标回合'}<input type="number" required min={totalMode?Math.max(1,windowUsed):0} max={40} step={1} value={goalTurns} onChange={e=>setGoalTurns(e.target.value)}/><span className="budget-meta">已用 {windowUsed} 回合 · 调整后上限 {newGoalTurns} 回合</span></label></fieldset>}
+     {value.resume_blocker&&goal&&<p>{value.resume_blocker} 可仅调整额度。</p>}
+     <details><summary>计量与高级设置</summary><p>工作时间扣除已记录的工具执行与等待时间，不代表费用或完成倒计时。训练预算独立计算。已用量和历史记录保留；调整对后续回合生效。</p><button type="button" disabled={busy} onClick={switchMode}>{totalMode?'改为追加额度':'直接设置总上限'}</button>{(value.history??[]).length>0&&<ol className="budget-history">{value.history?.map((item,i)=><li key={i}>{String(item.at).replace('T',' ').slice(0,19)} · 项目 {(item.project_after as {max_turns:number}).max_turns} 回合 / {((item.project_after as {max_wall_seconds:number}).max_wall_seconds/60).toFixed(1)} 分钟</li>)}</ol>}</details>
     </>}
-    {readOnly&&<p>对话已归档，仅可查看。</p>}
     {error&&<div role="alert"><p className="status-text status-danger">{error}</p><button type="button" disabled={busy} onClick={()=>void reload()}>重新读取</button></div>}
-    </div><footer><button type="button" disabled={busy} onClick={close}>取消</button><button className="primary-button" disabled={!value||busy||stale||readOnly||(!projectChanged&&!goalChanged)}>{busy?'正在保存…':'保存额度'}</button></footer>
+    </div><footer><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" disabled={disabled} onClick={()=>void save(false)}>仅调整额度</button>{value?.resume_available&&!running&&<button type="submit" className="primary-button" disabled={disabled||!enough}>{busy?'正在处理…':totalMode?'调整并继续':'追加并继续'}</button>}</footer>
    </form>
   </dialog>}
  </>;
