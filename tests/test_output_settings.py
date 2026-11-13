@@ -43,7 +43,7 @@ def test_output_choice_freezes_dispatches_and_does_not_raise_budget(fixture,limi
 
 def test_defaults_and_invalid_request_do_not_raise_limits(fixture):
     s,c,request,r=fixture;capture(r)
-    assert all(o.default==8192 and o.choices==[8192,32768,65536] for o in configured_options())
+    assert all(o.default==32768 and o.choices==[8192,32768,65536] for o in configured_options())
     for value in [True,'32768',0,65537,1.5]:
         with pytest.raises(ValidationError):TurnInput(**request,output_limit_tokens=value)
     with pytest.raises(ValueError,match='output_limit_not_supported'):
@@ -51,7 +51,7 @@ def test_defaults_and_invalid_request_do_not_raise_limits(fixture):
     assert not s.store.turns(c['id'])
     async def case():
         v=await s.submit(c['id'],request);await settled(s,v['turn']['id'])
-        assert r.last_output_limit is None and v['turn']['model']['output_limit_tokens']==8192
+        assert r.last_output_limit is None and v['turn']['model']['output_limit_tokens']==32768
         await s.close()
     asyncio.run(case())
 
@@ -92,13 +92,14 @@ def test_last_response_tokens_are_not_aggregate_and_no_reasoning_leaks():
 def test_legacy_diagnostic_reads_native_without_rewriting_history(fixture):
     async def case():
         s,r,study,cid,tid,body=await start(fixture)
+        # The frozen default of newly created turns is now 32K; native legacy usage remains 8K.
         s.state(tid,'failed','runtime_output_limit')
         s.store.update(tid,usage=json.dumps({'output_tokens':0}))
         original=dict(s.store.turn(tid));native_parent=original['native_message_id']
         async def messages(*args):return [message(parent=native_parent),message(parent='other')]
         r.messages=messages
         v=await turn_output(s,tid)
-        assert v.reasoning_tokens==8192 and v.output_tokens==0 and v.output_limit_tokens==8192
+        assert v.reasoning_tokens==8192 and v.output_tokens==0 and v.output_limit_tokens==32768
         assert v.source=='native_read_only' and 'PRIVATE' not in v.model_dump_json()
         assert dict(s.store.turn(tid))==original
         async def unavailable(*args):raise OSError('offline')
@@ -140,7 +141,7 @@ def test_http_output_options_and_diagnostics_are_read_only(fixture,monkeypatch):
     original=api.settings();monkeypatch.setattr(api,'settings',lambda:{**original,'data_root':str(s.data)})
     with TestClient(api.app) as client:
         options=client.get('/api/v2/models/output');assert options.status_code==200
-        assert all(v['default']==8192 for v in options.json())
+        assert all(v['default']==32768 for v in options.json())
         result=client.get('/api/v2/turns/'+tid+'/output');assert result.status_code==200
         assert result.json()['reasoning_tokens']==4 and result.json()['output_tokens']==20
         assert client.get('/api/v2/turns/turn_missing/output').status_code==404

@@ -127,10 +127,10 @@ def native_config(config=None):
             if model=='deepseek-v4.1-flash':variants['low']={'enable_thinking':True,'reasoningEffort':'low'}
             item={'name':model,'tool_call':True,'reasoning':True,'interleaved':{'field':'reasoning_content'},
                   'variants':variants,'options':{'enable_thinking':True},
-                  'limit':{'context':1000000,'input':991808,'output':8192}}
+                  'limit':{'context':1000000,'input':967232,'output':32768}}
             if model=='deepseek-v4.1-flash':item.update(attachment=True,modalities={'input':['text','image'],'output':['text']})
             models[model]=item
-            for limit in [32768,65536]:
+            for limit in [8192,32768,65536]:
                 models[f'pathoreason-output-{limit}-{model}']={**copy.deepcopy(item),'id':model,
                     'limit':{'context':1000000,'input':1000000-limit,'output':limit}}
         provider={'npm':'@ai-sdk/openai-compatible','name':PROVIDERS[pid]['title'],'options':{},'models':models}

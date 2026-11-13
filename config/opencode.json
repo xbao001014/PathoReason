@@ -21,8 +21,8 @@
           "name": "DeepSeek V4 Pro",
           "limit": {
             "context": 1000000,
-            "input": 991808,
-            "output": 8192
+            "input": 967232,
+            "output": 32768
           },
           "tool_call": true,
           "reasoning": true,
@@ -48,8 +48,8 @@
           "name": "DeepSeek V4.1 Flash (Vision)",
           "limit": {
             "context": 1048576,
-            "input": 1040384,
-            "output": 8192
+            "input": 1015808,
+            "output": 32768
           },
           "tool_call": true,
           "attachment": true,
@@ -181,6 +181,72 @@
             "context": 1048576,
             "input": 983040,
             "output": 65536
+          },
+          "tool_call": true,
+          "attachment": true,
+          "reasoning": true,
+          "interleaved": {
+            "field": "reasoning_content"
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "variants": {
+            "none": {
+              "reasoningEffort": "none"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "max": {
+              "reasoningEffort": "max"
+            }
+          },
+          "id": "deepseek-flash"
+        },
+        "pathoreason-output-8192-deepseek-v4-pro": {
+          "name": "DeepSeek V4 Pro / output 8192",
+          "limit": {
+            "context": 1000000,
+            "input": 991808,
+            "output": 8192
+          },
+          "tool_call": true,
+          "reasoning": true,
+          "interleaved": {
+            "field": "reasoning_content"
+          },
+          "variants": {
+            "none": {
+              "reasoningEffort": "none"
+            },
+            "low": {
+              "reasoningEffort": "low"
+            },
+            "high": {
+              "reasoningEffort": "high"
+            },
+            "max": {
+              "reasoningEffort": "max"
+            }
+          },
+          "id": "deepseek-v4-pro"
+        },
+        "pathoreason-output-8192-deepseek-flash": {
+          "name": "DeepSeek V4.1 Flash (Vision) / output 8192",
+          "limit": {
+            "context": 1048576,
+            "input": 1040384,
+            "output": 8192
           },
           "tool_call": true,
           "attachment": true,

@@ -108,7 +108,7 @@ def test_dashscope_capabilities_and_request_snapshots_contain_no_key(managed):
     assert p['models']['deepseek-v4-pro']['variants']['none']=={'enable_thinking':False}
     assert {v['model']:v['efforts'] for v in reasoning(config)}=={
         'deepseek-v4-pro':['none','high','max'],'deepseek-v4.1-flash':['none','low','high','max']}
-    assert all(o.choices==[8192,32768,65536] for o in outputs(s.config))
+    assert all(o.default==32768 and o.choices==[8192,32768,65536] for o in outputs(s.config))
     assert {m['provider'] for m in s.models()}=={'dashscope-deepseek'}
     assert all(m['availability']=='catalog_only' for m in s.models())
 

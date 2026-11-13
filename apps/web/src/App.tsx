@@ -72,7 +72,7 @@ export function App(){
  const [draft,setDraft]=useState(''),[selectedSkill,setSelectedSkill]=useState<string|null>(null),[selectedArtifacts,setSelectedArtifacts]=useState<string[]>([]),[model,setModel]=useState('deepseek-v4-pro');
  const effortKey='reasoning:'+cid+':'+model,effort=effortChoices[effortKey]??remembered(effortKey,'high');
  const outputKey='output:'+cid+':'+model,outputOption=outputOptions.find(o=>o.model===model);
- const savedOutput=outputChoices[outputKey]??Number(remembered(outputKey,String(outputOption?.default||8192)));
+ const savedOutput=outputChoices[outputKey]??Number(remembered(outputKey,String(outputOption?.default||32768)));
  const outputLimit=outputOption?.choices.includes(savedOutput)?savedOutput:outputOption?.default;
  const reasoning=reasoningOptions.find(o=>o.model===model),effectiveEffort=reasoning?.efforts.find(v=>v===effort)||reasoning?.default;
  const [panel,setPanel]=useState<'settings'|'new-project'|'context'|null>(null),[preview,setPreview]=useState<ArtifactIndex|null>(null),[mobile,setMobile]=useState(false),[notice,setNotice]=useState(''),[search,setSearch]=useState(''),[busy,setBusy]=useState(false);
