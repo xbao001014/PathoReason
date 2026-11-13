@@ -61,7 +61,7 @@ def start(name):
         # Allow our explicit local compatibility hook; keep default plugins off.
         env.pop('OPENCODE_PURE',None)
         env['OPENCODE_DISABLE_DEFAULT_PLUGINS']='true'
-        env["OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"]="65536"  # Ceiling only; base profiles still request 8192.
+        env["OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"]="65536"  # Ceiling only; base profiles request 32768.
         env["OPENCODE_ENABLE_EXA"]="1"  # Native search for non-Zen providers; permission still applies.
         if cfg.get('provider_profiles_enabled'):
             for variable in ['DEEPSEEK_API_KEY','DASHSCOPE_API_KEY','OPENAI_API_KEY','OPENAI_API_BASE','OPENAI_BASE_URL','PATHOREASON_PROVIDER_API_KEY']:
