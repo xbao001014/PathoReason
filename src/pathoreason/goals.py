@@ -659,6 +659,38 @@ class Goals:
             permission_update={'revision':revision,'before':previous,'effective_actions':effective})
         self._save(db,goal,'permission_settings_updated')
 
+    def resume_in_transaction(self, db, goal, body):
+        active = db.execute('SELECT id,status FROM turns WHERE id=?',(goal['last_turn_id'],)).fetchone()
+        manuscript=self.s.manuscripts.get(db,goal['project_id'])
+        if manuscript['pending']:raise Conflict('manuscript_review_pending')
+        if (goal.get('blocker') or {}).get('capability')=='training_execution' and not self.s.task_code.execution_readiness()['available']:
+            raise Conflict('goal_training_backend_not_ready')
+        if goal.get('reason') in CONTEXT_BLOCKERS:raise Conflict('goal_context_recovery_required')
+        recovery=self.scope_recovery(db,goal)
+        if body.resume_scope is not None:
+            if not recovery or body.resume_scope!=recovery['execution_scope']:raise Conflict('goal_scope_recovery_not_available')
+        elif recovery:raise Conflict('goal_scope_recovery_required')
+        if goal['state'] in ('completed','budget_exhausted'):raise Conflict('goal_cannot_resume')
+        if active and active['status'] in ACTIVE:raise Conflict('goal_turn_still_active')
+        if turns_in_window(goal)>=goal['max_turns']:raise Conflict('goal_turn_limit')
+        if body.output_limit_tokens is not None:
+            from .output_settings import validate_output
+            if self.s.runtime_name!='opencode':raise ValueError('output_limit_not_supported')
+            validate_output(goal['request_template']['model'],body.output_limit_tokens)
+            goal['request_template']['output_limit_tokens']=body.output_limit_tokens
+        if body.reasoning_effort is not None:
+            model=goal['request_template']['model']
+            if not any(o['model']==model and body.reasoning_effort in o['efforts'] for o in self.s.reasoning_options()):
+                raise ValueError('reasoning_effort_not_supported')
+            goal['request_template']['reasoning_effort']=body.reasoning_effort
+        if body.resume_scope is not None:
+            goal['scope_resume']={**recovery,'parent_turn_id':goal['last_turn_id'],'approved_revision':goal['revision']}
+            goal['user_instructions']=[*goal['user_instructions'],{'source':'scope_recovery','text':'用户选择按此前同一目标范围继续；保留最近任务要求、当前工具权限、数据与独立训练预算门禁，不新增训练授权。'}][-12:]
+            goal['blocker']=None
+        goal.update(state='waiting' if goal.get('wait_for') else 'active',reason='user_resume',stagnant_turns=0)
+        if active and active['status']!='completed':
+            goal['next_action']='先核对上一轮失败或中断的实际执行状态，再修复并推进；不得重复派发状态未知的操作。'
+
     async def control(self, cid, body):
         abort = None
         async with self.s.lock:
@@ -672,35 +704,7 @@ class Goals:
                     raise Conflict('goal_already_terminal')
                 active = db.execute('SELECT id,status FROM turns WHERE id=?',(goal['last_turn_id'],)).fetchone()
                 if body.action=='resume':
-                    manuscript=self.s.manuscripts.get(db,goal['project_id'])
-                    if manuscript['pending']:raise Conflict('manuscript_review_pending')
-                    if (goal.get('blocker') or {}).get('capability')=='training_execution' and not self.s.task_code.execution_readiness()['available']:
-                        raise Conflict('goal_training_backend_not_ready')
-                    if goal.get('reason') in CONTEXT_BLOCKERS:raise Conflict('goal_context_recovery_required')
-                    recovery=self.scope_recovery(db,goal)
-                    if body.resume_scope is not None:
-                        if not recovery or body.resume_scope!=recovery['execution_scope']:raise Conflict('goal_scope_recovery_not_available')
-                    elif recovery:raise Conflict('goal_scope_recovery_required')
-                    if goal['state'] in ('completed','budget_exhausted'):raise Conflict('goal_cannot_resume')
-                    if active and active['status'] in ACTIVE:raise Conflict('goal_turn_still_active')
-                    if turns_in_window(goal)>=goal['max_turns']:raise Conflict('goal_turn_limit')
-                    if body.output_limit_tokens is not None:
-                        from .output_settings import validate_output
-                        if self.s.runtime_name!='opencode':raise ValueError('output_limit_not_supported')
-                        validate_output(goal['request_template']['model'],body.output_limit_tokens)
-                        goal['request_template']['output_limit_tokens']=body.output_limit_tokens
-                    if body.reasoning_effort is not None:
-                        model=goal['request_template']['model']
-                        if not any(o['model']==model and body.reasoning_effort in o['efforts'] for o in self.s.reasoning_options()):
-                            raise ValueError('reasoning_effort_not_supported')
-                        goal['request_template']['reasoning_effort']=body.reasoning_effort
-                    if body.resume_scope is not None:
-                        goal['scope_resume']={**recovery,'parent_turn_id':goal['last_turn_id'],'approved_revision':goal['revision']}
-                        goal['user_instructions']=[*goal['user_instructions'],{'source':'scope_recovery','text':'用户选择按此前同一目标范围继续；保留最近任务要求、当前工具权限、数据与独立训练预算门禁，不新增训练授权。'}][-12:]
-                        goal['blocker']=None
-                    goal.update(state='waiting' if goal.get('wait_for') else 'active',reason='user_resume',stagnant_turns=0)
-                    if active and active['status']!='completed':
-                        goal['next_action']='先核对上一轮失败或中断的实际执行状态，再修复并推进；不得重复派发状态未知的操作。'
+                    self.resume_in_transaction(db,goal,body)
                 elif body.action=='revise':
                     if not body.objective and body.max_turns is None:raise ValueError('goal_revision_required')
                     if goal['state']=='completed':raise Conflict('goal_cannot_revise_completed')

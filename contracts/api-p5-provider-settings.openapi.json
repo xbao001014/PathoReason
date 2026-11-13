@@ -3961,6 +3961,29 @@
         ],
         "title": "BudgetQuantity"
       },
+      "BudgetResume": {
+        "properties": {
+          "goal_id": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "title": "Goal Id"
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expected Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "goal_id",
+          "expected_revision"
+        ],
+        "title": "BudgetResume"
+      },
       "BudgetSettingsUpdate": {
         "properties": {
           "request_key": {
@@ -3984,6 +4007,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/GoalLimitChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resume": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BudgetResume"
               },
               {
                 "type": "null"
@@ -4020,6 +4053,29 @@
             },
             "type": "array",
             "title": "History"
+          },
+          "exhausted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exhausted"
+          },
+          "resume_available": {
+            "type": "boolean",
+            "title": "Resume Available",
+            "default": false
+          },
+          "resume_blocker": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resume Blocker"
           }
         },
         "type": "object",

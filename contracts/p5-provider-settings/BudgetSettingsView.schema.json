@@ -486,6 +486,30 @@
       },
       "title": "History",
       "type": "array"
+    },
+    "exhausted": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Exhausted",
+      "type": "array"
+    },
+    "resume_available": {
+      "default": false,
+      "title": "Resume Available",
+      "type": "boolean"
+    },
+    "resume_blocker": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Resume Blocker"
     }
   },
   "required": [

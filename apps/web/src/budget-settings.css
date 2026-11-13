@@ -12,3 +12,7 @@ dialog[open].budget-dialog {display:flex;flex-direction:column;max-height:90dvh;
 .budget-dialog .dialog-body {padding:0;gap:0;min-height:0;overflow:hidden}
 .budget-dialog .budget-scroll {padding:var(--card-padding);display:flex;flex-direction:column;gap:var(--spacing-24);min-height:0;overflow:auto}
 .budget-dialog .dialog-body footer {flex-shrink:0;padding:var(--spacing-16) var(--card-padding);border-top:1px solid var(--color-hairline)}
+.budget-presets {display:flex;flex-wrap:wrap;gap:var(--spacing-8)}
+.budget-presets button[aria-pressed="true"] {border-color:var(--color-ink);font-weight:600}
+.budget-dialog .dialog-body footer {display:flex;flex-wrap:wrap;gap:var(--spacing-8)}
+.budget-dialog .dialog-body details>button {margin-top:var(--spacing-8)}
