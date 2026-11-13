@@ -1,9 +1,10 @@
 """User-controlled limits with append-only receipts; never reset consumption."""
 import json
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .contracts import Identifier, canonical_digest
 from .formal import StudyView, StudyBudget
-from .goals import GoalView, GoalControl, turns_in_window
+from .goals import GoalView, GoalControl, turns_in_window, goal_limit_reached
 from .persistence import Conflict, encoded, now
 from .timing import totals
 
@@ -19,7 +20,13 @@ class GoalLimitChange(BaseModel):
     model_config=ConfigDict(extra='forbid')
     goal_id:Identifier
     expected_revision:int=Field(ge=0)
-    max_turns:int=Field(ge=1,le=40)
+    max_turns:int|None=Field(default=None,ge=1,le=1000)
+    turn_limit_mode:Literal['project','fixed']|None=None
+
+    @model_validator(mode='after')
+    def has_limit_change(self):
+        if self.max_turns is None and self.turn_limit_mode is None:raise ValueError('goal_limit_change_required')
+        return self
 
 
 class BudgetResume(BaseModel):
@@ -64,7 +71,7 @@ class BudgetSettings:
         exhausted=[]
         if project.used_turns>=project.budget.max_turns:exhausted.append('project_turns')
         if project.used_budget_seconds>=project.budget.max_wall_seconds:exhausted.append('agent_time')
-        if goal and turns_in_window(goal.model_dump())>=goal.max_turns:exhausted.append('goal_turns')
+        if goal and goal_limit_reached(goal.model_dump()):exhausted.append('goal_turns')
         with self.s.store.connect() as db:
             blocker=self.resume_blocker(db,goal.model_dump() if goal else None)
         return BudgetSettingsView(project=project,goal=goal,history=history,exhausted=exhausted,
@@ -112,10 +119,12 @@ class BudgetSettings:
                     if body.goal:
                         if not goal or goal['id']!=body.goal.goal_id or goal.get('limit_revision',0)!=body.goal.expected_revision:raise Conflict('goal_limit_revision_conflict')
                         if goal['state'] in ('completed','cancelled'):raise Conflict('goal_already_terminal')
-                        if body.goal.max_turns<turns_in_window(goal):raise Conflict('goal_limit_below_usage')
-                        goal_before={'id':goal['id'],'max_turns':goal['max_turns'],'limit_revision':goal.get('limit_revision',0),'turns_used':goal['turns_used'],'turn_window':goal.get('turn_window')}
-                        if goal['max_turns']!=body.goal.max_turns:
-                            goal.update(max_turns=body.goal.max_turns,limit_revision=goal.get('limit_revision',0)+1,updated_at=now())
+                        next_mode=body.goal.turn_limit_mode or ('fixed' if body.goal.max_turns is not None else goal.get('turn_limit_mode','fixed'))
+                        next_limit=body.goal.max_turns if body.goal.max_turns is not None else goal['max_turns']
+                        if next_mode=='fixed' and next_limit<turns_in_window(goal):raise Conflict('goal_limit_below_usage')
+                        goal_before={'turn_limit_mode':goal.get('turn_limit_mode','fixed'),'id':goal['id'],'max_turns':goal['max_turns'],'limit_revision':goal.get('limit_revision',0),'turns_used':goal['turns_used'],'turn_window':goal.get('turn_window')}
+                        if goal['max_turns']!=next_limit or goal.get('turn_limit_mode','fixed')!=next_mode:
+                            goal.update(max_turns=next_limit,turn_limit_mode=next_mode,limit_revision=goal.get('limit_revision',0)+1,updated_at=now())
                             # Execution revision/grants remain valid for the in-flight turn.
                             db.execute('UPDATE research_goals SET document=? WHERE id=?',(encoded(goal),goal['id']))
                             db.execute('INSERT INTO goal_events(goal_id,document) VALUES(?,?)',(goal['id'],encoded({'at':now(),'event':'user_budget_limit','revision':goal['revision'],'snapshot':goal})))
@@ -126,17 +135,17 @@ class BudgetSettings:
                     if budget!=before or body.goal:
                         for row in db.execute('SELECT document FROM research_goals WHERE project_id=?',(pid,)).fetchall():
                             candidate=json.loads(row[0])
-                            if candidate['state']=='budget_exhausted' and turns_in_window(candidate)<candidate['max_turns'] and len(rows)<budget['max_turns'] and usage['budget_seconds']<budget['max_wall_seconds']:
+                            if candidate['state']=='budget_exhausted' and not goal_limit_reached(candidate) and len(rows)<budget['max_turns'] and usage['budget_seconds']<budget['max_wall_seconds']:
                                 candidate.update(state='paused',reason='budget_updated')
                                 self.s.goals._save(db,candidate,'budget_available')
                     if body.resume:
                         goal=self.s.goals._latest(db,cid)
                         if len(rows)>=budget['max_turns'] or usage['budget_seconds']>=budget['max_wall_seconds']:raise Conflict('acceptance_budget_exhausted')
-                        if turns_in_window(goal)>=goal['max_turns']:raise Conflict('goal_turn_limit')
+                        if goal_limit_reached(goal):raise Conflict('goal_turn_limit')
                         if goal['state']=='budget_exhausted':goal.update(state='paused',reason='budget_updated')
                         self.s.goals.resume_in_transaction(db,goal,GoalControl(expected_revision=goal['revision'],action='resume'))
                         self.s.goals._save(db,goal,'budget_add_and_resume')
-                    receipt={'resume_requested':body.resume.model_dump() if body.resume else None,'at':now(),'conversation_id':cid,'project_before':before,'project_after':budget,'budget_revision':revision,'used_turns':len(rows),'used_budget_seconds':usage['budget_seconds'],'goal_before':goal_before,'goal_after':({'id':goal['id'],'max_turns':goal['max_turns'],'limit_revision':goal.get('limit_revision',0),'turn_window':goal.get('turn_window')} if body.goal else None)}
+                    receipt={'resume_requested':body.resume.model_dump() if body.resume else None,'at':now(),'conversation_id':cid,'project_before':before,'project_after':budget,'budget_revision':revision,'used_turns':len(rows),'used_budget_seconds':usage['budget_seconds'],'goal_before':goal_before,'goal_after':({'turn_limit_mode':goal.get('turn_limit_mode','fixed'),'id':goal['id'],'max_turns':goal['max_turns'],'limit_revision':goal.get('limit_revision',0),'turn_window':goal.get('turn_window')} if body.goal else None)}
                     db.execute('INSERT INTO budget_changes VALUES(?,?,?,?)',(pid,body.request_key,digest,encoded(receipt)))
             if body.resume:self.s.goals.start()
             return self.view(cid)
