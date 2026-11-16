@@ -9,7 +9,8 @@
     "provider_id": {
       "enum": [
         "deepseek-direct",
-        "dashscope-deepseek"
+        "dashscope-deepseek",
+        "gzfxyl-unified"
       ],
       "title": "Provider Id",
       "type": "string"

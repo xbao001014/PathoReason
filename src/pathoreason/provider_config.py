@@ -8,12 +8,31 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
+UNIFIED_PROVIDER = 'gzfxyl-unified'
+# Upstream model capabilities; the relay's actual availability requires its own key.
+UNIFIED_MODELS = {
+    'deepseek-v4.1-flash-1017': {'context':1000000,'output':393216,'efforts':['none','low','high','max']},
+    'glm-5.3-flashx': {'context':1000000,'output':131072,'efforts':['low','high','max']},
+}
+
+
+def unified_variants(model):
+    result={}
+    for effort in UNIFIED_MODELS[model]['efforts']:
+        thinking={'type':'disabled' if effort=='none' else 'enabled'}
+        if model=='glm-5.3-flashx':thinking['clear_thinking']=False
+        result[effort]={'thinking':thinking,**({'reasoningEffort':effort} if effort!='none' else {})}
+    return result
+
+
 PROVIDERS = {
     'deepseek-direct': {'title':'DeepSeek 官方', 'key_env':'DEEPSEEK_API_KEY',
         'base_url':'https://api.deepseek.com/v1', 'models':['deepseek-v4-pro','deepseek-flash']},
     'dashscope-deepseek': {'title':'阿里云百炼 · DeepSeek', 'key_env':'DASHSCOPE_API_KEY',
         'base_url':'https://dashscope.aliyuncs.com/compatible-mode/v1',
         'models':['deepseek-v4-pro','deepseek-v4.1-flash']},
+    UNIFIED_PROVIDER: {'title':'统一 API 平台', 'key_env':'GZFXYL_API_KEY',
+        'base_url':'https://ai-api.gzfxyl.cn/v1', 'models':list(UNIFIED_MODELS)},
 }
 
 
@@ -43,8 +62,12 @@ def state(config):
     value=json.loads((private_directory(config)/'profiles.json').read_text())
     if value.get('active') not in PROVIDERS or type(value.get('revision')) is not int:
         raise ValueError('provider_configuration_invalid')
+    profiles=value.get('profiles')
+    if not isinstance(profiles,dict) or value['active'] not in profiles:raise ValueError('provider_configuration_invalid')
+    # Expand older catalogs in memory. Reading settings must not rewrite stored profiles or revisions.
     for pid,spec in PROVIDERS.items():
-        p=value['profiles'][pid]
+        p=profiles.setdefault(pid,{'base_url':spec['base_url'],'model':spec['models'][0]})
+        if not isinstance(p,dict) or 'base_url' not in p or 'model' not in p:raise ValueError('provider_configuration_invalid')
         validate_endpoint(pid,p['base_url'])
         if p['model'] not in spec['models']:raise ValueError('model_not_configured')
     return value
@@ -64,6 +87,8 @@ def validate_endpoint(pid, endpoint):
         valid=(host in {'dashscope.aliyuncs.com','dashscope-intl.aliyuncs.com','dashscope-us.aliyuncs.com','cn-hongkong.dashscope.aliyuncs.com'}
             or re.fullmatch(r'[a-zA-Z0-9-]+\.(?:cn-beijing|ap-southeast-1|us-east-1|eu-central-1|ap-northeast-1|cn-hongkong)\.maas\.aliyuncs\.com',host))
         valid=bool(valid) and u.path.rstrip('/')=='/compatible-mode/v1'
+    elif pid==UNIFIED_PROVIDER:
+        valid=u.hostname=='ai-api.gzfxyl.cn' and u.path.rstrip('/')=='/v1'
     else:valid=False
     if not valid:raise ValueError('provider_endpoint_invalid')
     return endpoint.rstrip('/')
@@ -91,7 +116,8 @@ def initialize(config, legacy_key):
     if config.get('provider',{}).get('model') in PROVIDERS['deepseek-direct']['models']:
         profiles['deepseek-direct']['model']=config['provider']['model']
     atomic_private(directory/'deepseek-direct.env',('DEEPSEEK_API_KEY='+legacy_key+'\n').encode())
-    atomic_private(directory/'dashscope-deepseek.env',b'DASHSCOPE_API_KEY=\n')
+    for pid,spec in PROVIDERS.items():
+        if pid!='deepseek-direct':atomic_private(directory/(pid+'.env'),(spec['key_env']+'=\n').encode())
     atomic_private(directory/'profiles.json',(json.dumps({'revision':1,'active':'deepseek-direct','profiles':profiles},indent=2)+'\n').encode())
 
 
@@ -119,6 +145,19 @@ def native_config(config=None):
     pid=current['active'];profile=current['profiles'][pid]
     if pid=='deepseek-direct':
         provider=copy.deepcopy(json.loads((ROOT/'config/opencode.json').read_text())['provider']['deepseek-direct'])
+    elif pid==UNIFIED_PROVIDER:
+        models={}
+        for model,spec in UNIFIED_MODELS.items():
+            item={'name':model,'tool_call':True,'reasoning':True,'interleaved':{'field':'reasoning_content'},
+                  'attachment':True,'modalities':{'input':['text','image'],'output':['text']},
+                  'variants':unified_variants(model),
+                  'limit':{'context':spec['context'],'input':spec['context']-32768,'output':32768}}
+            if model=='glm-5.3-flashx':item['options']={'tool_stream':True}
+            models[model]=item
+            for limit in [8192,32768,65536]:
+                models[f'pathoreason-output-{limit}-{model}']={**copy.deepcopy(item),'id':model,
+                    'limit':{'context':spec['context'],'input':spec['context']-limit,'output':limit}}
+        provider={'npm':'@ai-sdk/openai-compatible','name':PROVIDERS[pid]['title'],'options':{},'models':models}
     else:
         models={}
         for model in PROVIDERS[pid]['models']:

@@ -29,6 +29,10 @@ def configured_options(config=None):
     if 'dashscope-deepseek' in native:
         configured={'models':{m:{'provider':'dashscope-deepseek','capability_max_tokens':393216,'choices':[8192,32768,65536]}
             for m in native['dashscope-deepseek']['models'] if not m.startswith(PROFILE_PREFIX)}}
+    if 'gzfxyl-unified' in native:
+        from .provider_config import UNIFIED_MODELS
+        configured={'models':{m:{'provider':'gzfxyl-unified','capability_max_tokens':spec['output'],'choices':[8192,32768,65536]}
+            for m,spec in UNIFIED_MODELS.items()}}
     result=[]
     for model,entry in configured['models'].items():
         models=native.get(entry['provider'],{}).get('models',{})
