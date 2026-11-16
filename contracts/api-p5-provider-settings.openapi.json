@@ -2521,6 +2521,60 @@
         }
       }
     },
+    "/api/v1/settings/model": {
+      "get": {
+        "summary": "Model Selection",
+        "operationId": "model_selection_api_v1_settings_model_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSelectionView"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Update Model Selection",
+        "operationId": "update_model_selection_api_v1_settings_model_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelSelectionUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelSelectionView"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/providers": {
       "get": {
         "summary": "Provider Settings",
@@ -5801,6 +5855,19 @@
             ],
             "title": "Output Limit Tokens"
           },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
           "resume_scope": {
             "anyOf": [
               {
@@ -7242,6 +7309,129 @@
         ],
         "title": "ModelDescriptor"
       },
+      "ModelSelectionUpdate": {
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Revision"
+          },
+          "provider_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Provider Revision"
+          },
+          "provider_id": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Provider Id"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Model"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "low",
+                  "high",
+                  "max"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "output_limit_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65536.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Limit Tokens"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision",
+          "provider_revision",
+          "provider_id",
+          "model"
+        ],
+        "title": "ModelSelectionUpdate"
+      },
+      "ModelSelectionView": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "provider_revision": {
+            "type": "integer",
+            "title": "Provider Revision"
+          },
+          "provider_id": {
+            "type": "string",
+            "title": "Provider Id"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "reasoning_effort": {
+            "type": "string",
+            "enum": [
+              "none",
+              "low",
+              "high",
+              "max"
+            ],
+            "title": "Reasoning Effort"
+          },
+          "output_limit_tokens": {
+            "type": "integer",
+            "title": "Output Limit Tokens"
+          },
+          "reasoning_options": {
+            "items": {
+              "$ref": "#/components/schemas/ReasoningOptions"
+            },
+            "type": "array",
+            "title": "Reasoning Options"
+          },
+          "output_options": {
+            "items": {
+              "$ref": "#/components/schemas/OutputOptions"
+            },
+            "type": "array",
+            "title": "Output Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision",
+          "provider_revision",
+          "provider_id",
+          "model",
+          "reasoning_effort",
+          "output_limit_tokens",
+          "reasoning_options",
+          "output_options"
+        ],
+        "title": "ModelSelectionView"
+      },
       "NativePermission": {
         "properties": {
           "id": {
@@ -7868,6 +8058,18 @@
             "minimum": 1.0,
             "title": "Expected Revision"
           },
+          "expected_selection_revision": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Selection Revision"
+          },
           "provider_id": {
             "type": "string",
             "enum": [
@@ -7917,6 +8119,11 @@
           "revision": {
             "type": "integer",
             "title": "Revision"
+          },
+          "selection_revision": {
+            "type": "integer",
+            "title": "Selection Revision",
+            "default": 0
           },
           "active": {
             "type": "string",

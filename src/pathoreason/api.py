@@ -336,7 +336,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.52-p5-unified-api'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.53-p5-model-sync'}
 @app.get('/api/v1/research-projects',response_model=list[ManagedProject])
 async def projects(include_archived:bool=False):return service().projects.list(include_archived)
 @app.get('/api/v1/research-projects/{pid}/lifecycle',response_model=ProjectLifecycleView)
@@ -490,6 +490,14 @@ async def reload_provider():
         await asyncio.wait_for(process.wait(),15)
         if process.returncode:raise NotReady('runtime_restart_failed')
         return {'status':'reloading'}
+
+from .model_selection import ModelSelection,ModelSelectionView,ModelSelectionUpdate
+
+@app.get('/api/v1/settings/model',response_model=ModelSelectionView)
+async def model_selection():return ModelSelection(service()).view()
+
+@app.put('/api/v1/settings/model',response_model=ModelSelectionView)
+async def update_model_selection(body:ModelSelectionUpdate):return await ModelSelection(service()).update(body)
 
 @app.get('/api/v1/settings/providers',response_model=ProviderSettingsView)
 async def provider_settings():return ProviderSettings(service()).view()

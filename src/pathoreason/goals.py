@@ -92,10 +92,12 @@ class GoalControl(BaseModel):
     max_turns: int | None = Field(default=None, ge=1, le=1000)
     reasoning_effort: ReasoningEffort | None = None
     output_limit_tokens: int | None = Field(default=None,ge=1,le=65536,strict=True)
+    model: str | None = Field(default=None,min_length=1,max_length=100)
     resume_scope: Literal['standard','inspection'] | None = None
 
     @model_validator(mode='after')
     def resume_settings(self):
+        if self.model is not None and self.action!='resume':raise ValueError('goal_model_requires_resume')
         if self.resume_scope is not None and self.action!='resume':raise ValueError('goal_scope_requires_resume')
         if self.output_limit_tokens is not None and self.action!='resume':raise ValueError('goal_output_requires_resume')
         if self.reasoning_effort is not None and self.action!='resume':
@@ -293,6 +295,7 @@ class Goals:
             study=self.s.formal.view(conv['project_id'])
             if study.used_turns>=study.budget.max_turns or study.used_budget_seconds>=study.budget.max_wall_seconds:raise Conflict('acceptance_budget_exhausted')
             if goal_limit_reached(goal):raise Conflict('goal_turn_limit')
+            template=self.selected_template(goal)
             if body.action=='new_conversation':
                 # Same project and goal. Only the native conversation window changes.
                 from .contracts import Conversation
@@ -308,16 +311,16 @@ class Goals:
                     receipt={'conversation_id':dest.id,'source_goal':dict(goal)}
                     if goal.get('context_transfer',{}).get('stage_handoff'):transfer['stage_handoff']=goal['context_transfer']['stage_handoff']
                     self.s.stages.rebind_context(db,conv['project_id'],cid,dest.id)
-                    goal.update(conversation_id=dest.id,continued_from=cid,state='active',reason='context_new_conversation',context_transfer=transfer)
+                    goal.update(request_template=template,conversation_id=dest.id,continued_from=cid,state='active',reason='context_new_conversation',context_transfer=transfer)
                     db.execute('UPDATE research_goals SET conversation_id=? WHERE id=?',(dest.id,goal['id']))
                     self._save(db,goal,'context_new_conversation')
                     db.execute('INSERT INTO goal_context_recoveries VALUES(?,?,?,?,?)',(cid,goal['id'],body.expected_revision,body.action,encoded(receipt)))
                 self.start()
                 return self.view(dest.id)
-            model=goal['request_template']['model']
+            model=template['model']
             key='goal_context_'+goal['id']+'_'+str(body.expected_revision)
             with self.s.store.connect(True) as db:
-                goal.update(state='paused',reason='context_recovery_running')
+                goal.update(request_template=template,state='paused',reason='context_recovery_running')
                 self._save(db,goal,'context_'+body.action+'_requested')
                 db.execute('INSERT INTO goal_context_recoveries VALUES(?,?,?,?,?)',(cid,goal['id'],body.expected_revision,body.action,encoded({'conversation_id':cid})))
             revision=goal['revision']
@@ -669,6 +672,14 @@ class Goals:
             permission_update={'revision':revision,'before':previous,'effective_actions':effective})
         self._save(db,goal,'permission_settings_updated')
 
+    def selected_template(self, goal):
+        template=dict(goal['request_template'])
+        if self.s.runtime_name=='opencode' and self.s.config.get('provider_profiles_enabled'):
+            from .model_selection import ModelSelection
+            selected=ModelSelection(self.s).view()
+            template.update(model=selected.model,reasoning_effort=selected.reasoning_effort,output_limit_tokens=selected.output_limit_tokens)
+        return template
+
     def resume_in_transaction(self, db, goal, body):
         active = db.execute('SELECT id,status FROM turns WHERE id=?',(goal['last_turn_id'],)).fetchone()
         manuscript=self.s.manuscripts.get(db,goal['project_id'])
@@ -683,16 +694,20 @@ class Goals:
         if goal['state'] in ('completed','budget_exhausted'):raise Conflict('goal_cannot_resume')
         if active and active['status'] in ACTIVE:raise Conflict('goal_turn_still_active')
         if goal_limit_reached(goal):raise Conflict('goal_turn_limit')
-        if body.output_limit_tokens is not None:
-            from .output_settings import validate_output
-            if self.s.runtime_name!='opencode':raise ValueError('output_limit_not_supported')
-            validate_output(goal['request_template']['model'],body.output_limit_tokens)
-            goal['request_template']['output_limit_tokens']=body.output_limit_tokens
-        if body.reasoning_effort is not None:
-            model=goal['request_template']['model']
-            if not any(o['model']==model and body.reasoning_effort in o['efforts'] for o in self.s.reasoning_options()):
+        template=self.selected_template(goal)
+        if body.model is not None:
+            if not any(o['model']==body.model for o in self.s.models()):raise ValueError('model_not_configured')
+            template['model']=body.model
+        if body.output_limit_tokens is not None:template['output_limit_tokens']=body.output_limit_tokens
+        if body.reasoning_effort is not None:template['reasoning_effort']=body.reasoning_effort
+        if body.model is not None or body.output_limit_tokens is not None or body.reasoning_effort is not None:
+            if template.get('output_limit_tokens') is not None:
+                from .output_settings import validate_output
+                if self.s.runtime_name!='opencode':raise ValueError('output_limit_not_supported')
+                validate_output(template['model'],template['output_limit_tokens'],self.s.config)
+            if template.get('reasoning_effort') is not None and not any(o['model']==template['model'] and template['reasoning_effort'] in o['efforts'] for o in self.s.reasoning_options()):
                 raise ValueError('reasoning_effort_not_supported')
-            goal['request_template']['reasoning_effort']=body.reasoning_effort
+        goal['request_template']=template
         if body.resume_scope is not None:
             goal['scope_resume']={**recovery,'parent_turn_id':goal['last_turn_id'],'approved_revision':goal['revision']}
             goal['user_instructions']=[*goal['user_instructions'],{'source':'scope_recovery','text':'用户选择按此前同一目标范围继续；保留最近任务要求、当前工具权限、数据与独立训练预算门禁，不新增训练授权。'}][-12:]

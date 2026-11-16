@@ -28,7 +28,7 @@ def managed(fixture,monkeypatch):
 
 
 def update(manager,**overrides):
-    body=dict(expected_revision=manager.view().revision,provider_id='dashscope-deepseek',
+    body=dict(expected_revision=manager.view().revision,expected_selection_revision=manager.view().selection_revision,provider_id='dashscope-deepseek',
         base_url='https://dashscope.aliyuncs.com/compatible-mode/v1',model='deepseek-v4-pro',api_key='dash-fixture-key')
     return asyncio.run(manager.update(ProviderSettingsUpdate(**{**body,**overrides})))
 
