@@ -123,7 +123,7 @@ class Service:
             frozen=db.execute('SELECT document FROM runtime_configs WHERE digest=?',(turn['config_digest'],)).fetchone()
         effort=json.loads(frozen[0]).get('reasoning_effort') if frozen else None
         link=self.goals.link(turn['id'])
-        return {'origin':link['origin'] if link else 'user','goal_id':link['goal_id'] if link else None,'timing':self.store.timing(turn['id']),'reasoning_effort':effort,'turn':turn,'user_text':row['user_text'],'text':row['text'],'tools':self.store.process_tools(row),'usage':usage,'artifact_ids':json.loads(row['artifact_ids']),'report_id':row['report_id'],'guidance':self.guidance.view(row['id'])}
+        return {'origin':link['origin'] if link else 'user','goal_id':link['goal_id'] if link else None,'timing':self.store.timing(turn['id']),'reasoning_effort':effort,'turn':turn,'user_text':row['user_text'],'text':self.store.public_answer(row),'tools':self.store.process_tools(row),'usage':usage,'artifact_ids':json.loads(row['artifact_ids']),'report_id':row['report_id'],'guidance':self.guidance.view(row['id'])}
     async def submit(self,cid,request,*,_goal_auto=None):
         request=dict(request)
         if request.get('goal_mode')=='single':request.pop('goal_mode')
@@ -261,7 +261,11 @@ class Service:
             evidence.append(item)
         return evidence
     def prompt(self,row):
-        return self._prompt(row)+self.titles.prompt(row)
+        return self._prompt(row)+self.titles.prompt(row)+(
+            '\nPublic reply policy: Keep reasoning and deliberation out of public text. '
+            'Use tools directly without narrating plans, self-talk or step-by-step analysis. '
+            'In your final reply, concisely state verified results, limitations, artifact links and the next action or a necessary question, in Chinese. '
+            'Do not claim success without tool evidence. Preserve required structured checkpoints and approvals.\n')
     def _prompt(self,row):
         if self.formal.record(row['project_id']):
             with self.store.connect() as db:frozen=json.loads(db.execute('SELECT document FROM runtime_configs WHERE digest=?',(json.loads(row['document'])['config_digest'],)).fetchone()[0])
@@ -317,7 +321,8 @@ class Service:
                 binding=Binding(id=json.loads(conv['document'])['active_runtime_binding_id'],project_id=conv['project_id'],conversation_id=cid,runtime=self.runtime_name,runtime_version=getattr(self.runtime,'version','1.18.33'),native_session_id=native['id'],state='bound',storage_namespace=conv['project_id'],workspace_id=conv['project_id'],auth_ref='local_codex_login' if self.runtime_name=='codex' else 'server_provider_credential',created_at=now())
                 self.store.bind(cid,binding);conv=self.store.conversation(cid)
             sid=conv['native_session'];directory=conv['directory']
-            if row['dispatch_state']=='pending' and hasattr(self.runtime,'public_text_updates'):
+            # OpenCode text deltas are not final-answer events: a later tool call can reclassify the message.
+            if row['dispatch_state']=='pending' and self.runtime_name!='opencode' and hasattr(self.runtime,'public_text_updates'):
                 ready=asyncio.Event();observer=asyncio.create_task(self.observe_text(tid,sid,directory,row['native_message_id'],ready))
                 await asyncio.wait_for(ready.wait(),10)
             if row['dispatch_state']=='pending':
@@ -346,11 +351,11 @@ class Service:
                     if network_failures>=30:return
                     await asyncio.sleep(1);continue
                 self.store.observe_timing(tid,messages)
-                visible=visible_response(messages,row['native_message_id'])
+                visible=visible_response(messages,row['native_message_id'],final_text_only=self.runtime_name=='opencode')
                 visible['text']=self.titles.consume(tid,visible['text'])
                 usage=visible['usage'];usage['compaction_observed']=visible['compacted'];usage['context_limit_tokens']=usage.get('context_limit_tokens') or json.loads(row['document'])['model']['context_limit_tokens']
                 latest=self.store.turn(tid)['text']
-                text=visible['text'] if visible['complete'] and visible['text'] else max((visible['text'],latest),key=len)
+                text=visible['text'] if self.runtime_name=='opencode' or (visible['complete'] and visible['text']) else max((visible['text'],latest),key=len)
                 text=self.business.redact(text,cid)
                 if self.formal.record(row['project_id']):text=text.replace(self.guidance.grant(tid),'[redacted]')
                 self.store.update(tid,text=text,tools=encoded(visible['tools']),usage=encoded(usage))

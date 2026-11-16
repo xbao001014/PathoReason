@@ -94,7 +94,8 @@ class ConversationTitles:
         with self.s.store.connect() as db:
             record = db.execute('SELECT conversation_id,document FROM conversation_titles WHERE turn_id=?', (tid,)).fetchone()
         if not record:
-            return text
+            # A model can repeat first-turn metadata later; it must not rename the conversation or appear in the reply.
+            return re.sub(r'(?m)^\s*<pathoreason_title>[^<>\n]*</pathoreason_title>\s*', '', text).strip()
         # Consume only a standalone metadata line, not quoted examples inside a sentence.
         match = re.search(r'(?m)^\s*' + re.escape(OPEN), text)
         if match:

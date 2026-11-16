@@ -23,6 +23,7 @@ class Store:
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript("""
+            CREATE TABLE IF NOT EXISTS turn_answer_projection(turn_id TEXT PRIMARY KEY REFERENCES turns(id), source_sha256 TEXT NOT NULL, document TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS turn_process_projection(turn_id TEXT PRIMARY KEY REFERENCES turns(id), source_sha256 TEXT NOT NULL, document TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS turn_timing(turn_id TEXT PRIMARY KEY REFERENCES turns(id), document TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY);
@@ -120,6 +121,12 @@ class Store:
         has_formal=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='formal_studies'").fetchone()
         if has_formal:return db.execute(fields+' WHERE t.project_id NOT IN (SELECT project_id FROM formal_studies)').fetchall()
         return db.execute(fields).fetchall()
+    def public_answer(self,row):
+        from .answer_projection import source_digest
+        if row['status'] in ACTIVE:return row['text']
+        with self.connect() as db:projection=db.execute('SELECT source_sha256,document FROM turn_answer_projection WHERE turn_id=?',(row['id'],)).fetchone()
+        if projection and projection[0]==source_digest(row):return json.loads(projection[1])['text']
+        return row['text']
     def process_tools(self,row):
         import hashlib
         original=json.loads(row['tools'])
