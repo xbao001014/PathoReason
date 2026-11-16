@@ -13,10 +13,16 @@ def http_failure(exc,fallback='bridge_request_failed'):
     if result['error']=='publish_result_area_required':
         result['next']='Publish a non-sensitive result or summary under outputs/, figures/ or manuscript/. The registered training plan remains available in Training; do not move or overwrite its source to hide this failure.'
     hints={
+        'training_absolute_path_required':'Use an absolute path for input files. plan_path alone also accepts a path relative to the current project workspace.',
+        'training_parent_traversal_forbidden':'Remove parent-directory (..) traversal. Use a regular file inside the current project; do not move files across projects.',
+        'training_path_must_not_traverse_links':'The file or one of its parent directories is a symbolic link. Use independent regular files inside the current project; do not disable path checks.',
+        'training_argument_placeholder_unknown':'Only {inputs}, {output} and {device} are supported in unit args. {inputs} is a JSON manifest containing files, dependencies and parameters, not a config path. Adapt a task-owned entrypoint to read this manifest and apply each unit seed/parameters, then check and freeze a new snapshot. Do not launch through bash to bypass prepare.',
+        'snapshot_not_registered':'Read task-code-workspaces inspect/list or the actual freeze receipt, and copy the complete registered snapshot ID for this task. Do not reconstruct a digest from its prefix or invent an ID. This is a plan reference error, not a missing training backend.',
         'guidance_goal_scope_conflict':'An unfinished goal cannot offer direction-only clarify choices. For a decision that advances authorized work, including summaries or saved reports without training, correct the option to continue (inherits scope), or inspect for read-only work. Never widen user permissions. Record a user-requested pause/cancel with a checkpoint.',
         'goal_outside_turn_scope':'The turn is bound to the goal, but its frozen dialogue scope forbids file/task/run evidence. This is not missing tool approval. Correct the checkpoint in this turn: blocked, blocker kind=input explaining scope, and no out-of-scope evidence. Do not claim completion or repeat the same failing checkpoint. If uncorrected, the controller stops with the scope error.'
     }
-    if result['error'] in hints:result['next']=hints[result['error']]
+    hint=hints.get(result['error'].split(':',1)[0])
+    if hint:result['next']=hint
     return result
 
 

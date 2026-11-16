@@ -7,7 +7,7 @@ from .settings import ROOT
 from .training_account import TrainingAccount
 from .training_contracts import TrainingView,TrainingBudget,TrainingPlan
 from pydantic import ValidationError
-from .training_files import canonical,digest,file_digest,freeze_environment,manifest,relative,atomic,verify_tree,verify_requirements
+from .training_files import canonical,digest,file_digest,freeze_environment,manifest,relative,atomic,verify_tree,verify_requirements,validate_arguments
 from .training_sandbox import availability
 
 
@@ -71,7 +71,9 @@ class Training:
     def load_plan(self,pid,body):
         if not body.plan_path:return body
         if body.operation!='prepare' or body.plan is not None:raise ValueError('training_use_plan_or_plan_path')
-        path=canonical(body.plan_path)
+        project_root=self.s.data/'projects'/pid
+        raw=Path(body.plan_path)
+        path=canonical(raw if raw.is_absolute() else project_root/raw)
         if not path.is_relative_to(self.s.data/'projects'/pid):raise ValueError('training_plan_file_outside_project')
         if path.stat().st_size>32*1024*1024:raise ValueError('training_plan_file_too_large')
         before=file_digest(path)
@@ -134,7 +136,7 @@ class Training:
         return [p for p in dict.fromkeys(candidates) if Path(p).is_file()]
     def prepare(self,pid,cid,body,actor):
         if body.plan is None:raise ValueError('training_plan_required')
-        plan=body.plan.model_dump();task=self.s.task_code.workspaces.get(pid,plan['task_id'])
+        plan=body.plan.model_dump();validate_arguments(plan['units']);task=self.s.task_code.workspaces.get(pid,plan['task_id'])
         snapshot=self.s.task_code.workspaces.verify_snapshot(task,plan['snapshot_id'])
         with self.account.db() as db:
             row=db.execute('SELECT document FROM training_environments WHERE id=? AND project_id=?',(plan['environment_id'],pid)).fetchone()

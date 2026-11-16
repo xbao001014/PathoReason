@@ -8,7 +8,9 @@ def digest(value):return hashlib.sha256(json.dumps(value,sort_keys=True,separato
 
 def canonical(path):
     p=Path(path)
-    if not p.is_absolute() or '..' in p.parts or any(q.is_symlink() for q in (p,*p.parents)):raise ValueError('training_path_must_not_traverse_links')
+    if not p.is_absolute():raise ValueError('training_absolute_path_required')
+    if '..' in p.parts:raise ValueError('training_parent_traversal_forbidden')
+    if any(q.is_symlink() for q in (p,*p.parents)):raise ValueError('training_path_must_not_traverse_links')
     return p
 
 def file_digest(path,check=None):
@@ -130,3 +132,13 @@ def verify_requirements(code,binding):
         if not match:raise ValueError('training_requirement_pin_not_supported:'+line[:100])
         name=re.sub(r'[-_.]+','-',match[1]).lower()
         if binding.get('distributions',{}).get(name)!=match[2]:raise ValueError('training_environment_pin_mismatch:'+name)
+
+
+def validate_arguments(units):
+    """Reject unresolved platform placeholders before any preparation side effects."""
+    for unit in units:
+        for arg in unit['args']:
+            if len(arg)>4096 or '\x00' in arg:raise ValueError('training_argument_invalid')
+            placeholders=re.findall(r'\{[A-Za-z_][^{}]*\}',arg)
+            if any(value not in {'{inputs}','{output}','{device}'} for value in placeholders):
+                raise ValueError('training_argument_placeholder_unknown:'+unit['id'])

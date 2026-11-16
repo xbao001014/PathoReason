@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .provider_errors import provider_error_code
 import asyncio, hashlib, json, time
 from pathlib import Path
 from datetime import datetime
@@ -372,7 +373,7 @@ class Service:
                     if status['type']=='idle':self.state(tid,'interrupted');return
                     await self.runtime.abort(sid,directory)
                 elif status['type']=='retry':
-                    await self.runtime.abort(sid,directory);self.state(tid,'failed','runtime_retry_blocked');return
+                    await self.runtime.abort(sid,directory);self.state(tid,'failed',provider_error_code(status) or (visible['error'] if visible['error'] in ('runtime_provider_quota_exceeded','runtime_provider_rate_limited') else 'runtime_retry_blocked'));return
                 elif visible['error'] and (visible['error'] not in ('runtime_output_limit','runtime_empty_response') or status['type']=='idle'):
                     self.state(tid,'interrupted' if visible['error']=='MessageAbortedError' else 'failed',visible['error']);return
                 elif visible['complete'] and status['type']=='idle':
