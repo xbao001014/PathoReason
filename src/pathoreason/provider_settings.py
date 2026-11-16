@@ -32,7 +32,7 @@ class ProviderSettingsView(BaseModel):
 class ProviderSettingsUpdate(BaseModel):
     model_config=ConfigDict(extra='forbid')
     expected_revision: int=Field(ge=1,strict=True)
-    provider_id: Literal['deepseek-direct','dashscope-deepseek']
+    provider_id: Literal['deepseek-direct','dashscope-deepseek','gzfxyl-unified']
     base_url: str=Field(max_length=300)
     model: str=Field(max_length=100)
     api_key: SecretStr|None=Field(default=None,max_length=512)
@@ -60,7 +60,7 @@ class ProviderSettings:
             if db.execute("SELECT 1 FROM context_operations WHERE status IN ('running','recovery_required') LIMIT 1").fetchone():
                 raise Conflict('provider_switch_busy')
             for row in db.execute('SELECT document FROM research_goals'):
-                if json.loads(row[0]).get('state') not in {'completed','cancelled','blocked','paused'}:
+                if json.loads(row[0]).get('state') not in {'completed','cancelled','blocked','paused','waiting_input','budget_exhausted'}:
                     raise Conflict('provider_switch_busy')
             for row in db.execute('SELECT document FROM training_attempts'):
                 if json.loads(row[0]).get('status') not in {'completed','failed','cancelled','stopped','interrupted'}:
@@ -115,6 +115,7 @@ class ProviderSettings:
                 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 except BlockingIOError:raise Conflict('provider_switch_busy') from None
                 old=self.current()
+                old_profiles_bytes=(directory/'profiles.json').read_bytes()
                 if body.expected_revision!=old['revision']:raise Conflict('provider_settings_stale')
                 pid=body.provider_id
                 endpoint=validate_endpoint(pid,body.base_url)
@@ -133,7 +134,7 @@ class ProviderSettings:
                     await self.restart()
                 except BaseException:
                     # Retain the original exception only as a generic error; never reflect secret-bearing inputs.
-                    atomic_private(directory/'profiles.json',(json.dumps(old,indent=2)+'\n').encode())
+                    atomic_private(directory/'profiles.json',old_profiles_bytes)
                     if old_key is None:key_path.unlink(missing_ok=True)
                     else:atomic_private(key_path,old_key)
                     try:await self.restart()

@@ -4,7 +4,7 @@ import {statusTone} from './status';
 import type {ProviderSettingsView,RuntimeStatus} from './generated';
 import './provider-settings.css';
 
-const messages:Record<string,string>={provider_switch_busy:'有正在执行或等待处理的任务，请先完成或暂停后再切换。',
+const messages:Record<string,string>={provider_switch_busy:'有正在执行的任务或未处理的工具审批，请先完成或暂停任务、处理审批后再切换。',
  provider_settings_stale:'配置已被其他窗口更新，请重新选择后保存。',provider_key_missing:'请填写此接入方式的 API Key。',
  provider_key_invalid:'API Key 格式无效，请检查是否包含空格或换行。',provider_endpoint_invalid:'请填写所选提供商的有效 HTTPS API 地址。',
  provider_configuration_invalid:'请检查配置内容后重试。',provider_switch_failed:'新配置加载失败，已恢复原配置。',
@@ -12,7 +12,7 @@ const messages:Record<string,string>={provider_switch_busy:'有正在执行或�
 
 async function request(init?:RequestInit):Promise<ProviderSettingsView>{
  const r=await fetch('/api/v1/settings/providers',{cache:'no-store',...init,headers:{'Content-Type':'application/json',...init?.headers}});
- const result=await r.json();if(!r.ok)throw new Error(messages[result.detail]||'配置操作失败，请稍后重试。');return result;
+ const result=await r.json().catch(()=>{throw new Error('连接设置服务暂时不可用，请稍后重试。');});if(!r.ok)throw new Error(messages[result.detail]||'配置操作失败，请稍后重试。');return result;
 }
 
 export function ProviderPanel({runtime,onApplied}:{runtime:RuntimeStatus;onApplied:(model:string)=>Promise<void>}){

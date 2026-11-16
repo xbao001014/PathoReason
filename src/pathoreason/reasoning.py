@@ -20,6 +20,10 @@ def configured_options(config):
                 efforts=list(EFFORTS) if all(variants.get(v)=={'reasoningEffort':v} for v in EFFORTS) else []
             elif pid=='dashscope-deepseek':
                 efforts=[v for v in EFFORTS if variants.get(v)==({'enable_thinking':False} if v=='none' else {'enable_thinking':True,'reasoningEffort':v})]
+            elif pid=='gzfxyl-unified':
+                from .provider_config import UNIFIED_MODELS,unified_variants
+                expected=unified_variants(name) if name in UNIFIED_MODELS else {}
+                efforts=[v for v in EFFORTS if v in expected and variants.get(v)==expected[v]]
             else:efforts=[]
             if 'high' in efforts:result.append(ReasoningOptions(model=name,efforts=efforts).model_dump())
     return result

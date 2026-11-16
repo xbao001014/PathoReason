@@ -7872,7 +7872,8 @@
             "type": "string",
             "enum": [
               "deepseek-direct",
-              "dashscope-deepseek"
+              "dashscope-deepseek",
+              "gzfxyl-unified"
             ],
             "title": "Provider Id"
           },
