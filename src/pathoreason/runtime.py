@@ -194,7 +194,7 @@ def compacted_context_estimate(messages, summary_ids):
             'retained_bytes':len(payload),'sha256':hashlib.sha256(payload).hexdigest()}
 
 
-def visible_response(messages,parent_id):
+def visible_response(messages,parent_id,*,final_text_only=True):
     """No reasoning text, raw command arguments, tool output or provider secrets leave this adapter."""
     from .activity import tool_summary, activity_phase
     selected=[m for m in messages if m.get('info',{}).get('role')=='assistant' and m['info'].get('parentID')==parent_id]
@@ -210,7 +210,7 @@ def visible_response(messages,parent_id):
         complete=bool(info.get('time',{}).get('completed')) and info.get('finish')!='tool-calls'
         for part in message.get('parts',[]):
             kind=part.get('type')
-            if kind=='text':text.append(part.get('text',''))
+            if kind=='text' and (not final_text_only or (message is selected[-1] and complete and not info.get('summary') and not info.get('error'))):text.append(part.get('text',''))
             elif kind=='tool':tools.append(tool_summary(part))
             elif kind=='compaction':compacted=True
     usage['activity_phase']=activity_phase(selected)

@@ -159,3 +159,13 @@ def test_http_validation_conflict_and_no_model_calls(fixture,monkeypatch):
         assert client.put(url,json={'title':'旧编辑器','expected_revision':0}).status_code == 409
         assert client.get('/api/v1/research-projects/'+c['project_id']+'/conversations').json()[0]['title'] == '新名称'
         assert not runtime.calls
+
+
+def test_repeated_title_metadata_is_hidden_without_renaming(fixture):
+    s,c,request,r=fixture
+    async def case():
+        result=await s.submit(c['id'],request);await settled(s,result['turn']['id'])
+        before=s.titles.view(c['id'])
+        assert s.titles.consume('unbound_later_turn','当前结果。\n\n<pathoreason_title>重复元数据</pathoreason_title>')=='当前结果。'
+        assert s.titles.view(c['id'])==before
+    asyncio.run(case())

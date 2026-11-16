@@ -1,3 +1,5 @@
+2026-11-16：0.6.51 将 OpenCode 正文限定为最终答复，工具步骤保留在过程面板；历史使用同源展示投影，原消息、成果、消耗和思考设置不改写。见 [公开答复展示修复](docs/p5/PUBLIC_REPLY_PRESENTATION.md)。
+
 # Ui — Style Reference
 > clinical blueprint on frosted paper
 

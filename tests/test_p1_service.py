@@ -91,7 +91,7 @@ def test_credential_failure_has_no_turn_or_dispatch(fixture,monkeypatch):
         assert svc.store.turns(conv['id'])==[] and runtime.calls==[]
     asyncio.run(case())
 
-def test_stop_preserves_partial_response(fixture):
+def test_stop_preserves_tools_without_unclassified_prose(fixture):
     svc,conv,request,runtime=fixture;runtime.hold=True
     async def case():
         turn=await svc.submit(conv['id'],request);tid=turn['turn']['id']
@@ -100,7 +100,8 @@ def test_stop_preserves_partial_response(fixture):
             await asyncio.sleep(.05)
         await svc.interrupt(tid);await settled(svc,tid)
         assert runtime.abort_called and svc.store.turn(tid)['status']=='interrupted'
-        assert svc.store.turn(tid)['text']=='正在解释'
+        assert svc.store.turn(tid)['text']==''
+        assert json.loads(svc.store.turn(tid)['tools'])
         await svc.close()
     asyncio.run(case())
 
@@ -260,7 +261,7 @@ def test_native_public_stream_filters_reasoning_and_duplicate_events(monkeypatch
     asyncio.run(case())
 
 
-def test_live_text_is_kept_when_snapshot_has_not_materialized(fixture):
+def test_opencode_unclassified_live_text_is_not_shown(fixture):
     svc,conv,request,runtime=fixture;runtime.hold=True
     original_messages=runtime.messages
     async def messages(sid,directory):
@@ -281,9 +282,9 @@ def test_live_text_is_kept_when_snapshot_has_not_materialized(fixture):
             if svc.store.turn(tid)['text']:break
             await asyncio.sleep(.02)
         await asyncio.sleep(.6)
-        assert svc.store.turn(tid)['text']=='Incremental public response'
+        assert svc.store.turn(tid)['text']==''
         await svc.interrupt(tid);await settled(svc,tid)
         assert svc.store.turn(tid)['status']=='interrupted'
-        assert svc.store.turn(tid)['text']=='Incremental public response'
+        assert svc.store.turn(tid)['text']==''
         await svc.close()
     asyncio.run(case())
