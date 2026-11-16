@@ -47,6 +47,11 @@
       "title": "Revision",
       "type": "integer"
     },
+    "selection_revision": {
+      "default": 0,
+      "title": "Selection Revision",
+      "type": "integer"
+    },
     "active": {
       "title": "Active",
       "type": "string"

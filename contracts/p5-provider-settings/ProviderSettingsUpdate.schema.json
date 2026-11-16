@@ -6,6 +6,19 @@
       "title": "Expected Revision",
       "type": "integer"
     },
+    "expected_selection_revision": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Selection Revision"
+    },
     "provider_id": {
       "enum": [
         "deepseek-direct",

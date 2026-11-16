@@ -24,6 +24,7 @@ class ProviderProfileView(BaseModel):
 
 class ProviderSettingsView(BaseModel):
     revision: int
+    selection_revision: int = 0
     active: str
     profiles: list[ProviderProfileView]
     scope: Literal['deployment']='deployment'
@@ -32,6 +33,7 @@ class ProviderSettingsView(BaseModel):
 class ProviderSettingsUpdate(BaseModel):
     model_config=ConfigDict(extra='forbid')
     expected_revision: int=Field(ge=1,strict=True)
+    expected_selection_revision: int | None = Field(default=None,ge=0,strict=True)
     provider_id: Literal['deepseek-direct','dashscope-deepseek','gzfxyl-unified']
     base_url: str=Field(max_length=300)
     model: str=Field(max_length=100)
@@ -48,7 +50,7 @@ class ProviderSettings:
 
     def view(self):
         value=self.current()
-        return ProviderSettingsView(revision=value['revision'],active=value['active'],profiles=[
+        return ProviderSettingsView(revision=value['revision'],selection_revision=value.get('selection_revision',0),active=value['active'],profiles=[
             ProviderProfileView(id=pid,title=spec['title'],models=spec['models'],
                 credential_present=bool(key_for(self.s.config,pid)),**value['profiles'][pid])
             for pid,spec in PROVIDERS.items()])
@@ -117,6 +119,8 @@ class ProviderSettings:
                 old=self.current()
                 old_profiles_bytes=(directory/'profiles.json').read_bytes()
                 if body.expected_revision!=old['revision']:raise Conflict('provider_settings_stale')
+                if body.expected_selection_revision!=old.get('selection_revision',0) and (body.expected_selection_revision is not None or old.get('selection_revision',0)):
+                    raise Conflict('provider_settings_stale')
                 pid=body.provider_id
                 endpoint=validate_endpoint(pid,body.base_url)
                 if body.model not in PROVIDERS[pid]['models']:raise ValueError('model_not_configured')
@@ -125,8 +129,8 @@ class ProviderSettings:
                     raise ValueError('provider_key_invalid')
                 if not key and not key_for(self.s.config,pid):raise ValueError('provider_key_missing')
                 await self.idle()
-                new=copy.deepcopy(old);new.update(active=pid,revision=old['revision']+1)
-                new['profiles'][pid]={'base_url':endpoint,'model':body.model}
+                new=copy.deepcopy(old);new.update(active=pid,revision=old['revision']+1,selection_revision=old.get('selection_revision',0)+1)
+                new['profiles'][pid].update(base_url=endpoint,model=body.model)
                 key_path=directory/(pid+'.env');old_key=key_path.read_bytes() if key_path.exists() else None
                 try:
                     if key:atomic_private(key_path,(PROVIDERS[pid]['key_env']+'='+key+'\n').encode())

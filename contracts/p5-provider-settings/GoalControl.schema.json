@@ -76,6 +76,20 @@
       "default": null,
       "title": "Output Limit Tokens"
     },
+    "model": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Model"
+    },
     "resume_scope": {
       "anyOf": [
         {
