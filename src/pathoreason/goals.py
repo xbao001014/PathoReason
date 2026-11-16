@@ -1,5 +1,6 @@
 """Durable, bounded goal continuation. Never interprets prose as a job receipt."""
 from __future__ import annotations
+from .provider_errors import PROVIDER_MESSAGES
 
 import asyncio
 from datetime import datetime, timezone
@@ -572,6 +573,7 @@ class Goals:
                     'turn_time_limit':'项目 Agent 时间预算已用完，自动接续已停止；已有成果和消耗保留。',
                     'runtime_retry_blocked':'模型服务请求失败，自动重试已停止；请核对连接状态后恢复。',
                 }
+                explanations.update(PROVIDER_MESSAGES)
                 goal.update(state='blocked',reason=error if error in explanations else 'goal_turn_failed',
                     summary=explanations.get(error,'本轮未成功结束，需核对原始执行状态后再恢复。'),next_action='',blocker=None)
             elif evidence_error:

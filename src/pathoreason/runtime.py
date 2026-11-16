@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .provider_errors import provider_error_code
 import httpx,json
 from pathlib import Path
 
@@ -205,7 +206,7 @@ def visible_response(messages,parent_id):
         if tokens:
             cache=tokens.get('cache',{});usage['context_tokens']=tokens.get('input',0)+tokens.get('output',0)+tokens.get('reasoning',0)+cache.get('read',0)+cache.get('write',0)
         if info.get('context_usage'):usage.update(info['context_usage'])
-        if info.get('error'):error=info['error'].get('name','runtime_error')
+        if info.get('error'):error=provider_error_code(info['error']) or info['error'].get('name','runtime_error')
         complete=bool(info.get('time',{}).get('completed')) and info.get('finish')!='tool-calls'
         for part in message.get('parts',[]):
             kind=part.get('type')

@@ -363,6 +363,10 @@ def test_compact_receipts_and_project_plan_file_preserve_plan_and_idempotency(fi
         tool=TrainingToolInput(turn_id=tid,grant=s.guidance.grant(tid),operation='prepare',idempotency_key='from_file',plan_path=str(path))
         result=s.training.call(tool);assert result['status']=='draft' and 'plan' not in result and result['unit_count']==1
         assert s.training.call(tool)==result
+        assert s.training.call(tool.model_copy(update={'plan_path':'prepared-plan.json'}))==result
+        for unsafe in ('../other.json',str(Path(v.workspace)/'..'/'other.json')):
+            with pytest.raises(ValueError,match='parent_traversal'):
+                s.training.call(tool.model_copy(update={'plan_path':unsafe,'idempotency_key':'escape'}))
         inspect=tool.model_copy(update={'operation':'inspect','experiment_id':result['id'],'plan_path':None,'include_plan':True})
         full=s.training.call(inspect);assert full['plan']==body.plan.model_dump()
         with s.training.account.db() as db:db.execute('UPDATE training_requests SET result=? WHERE project_id=? AND key=?',(json.dumps(full),v.project_id,'agent:from_file'))
@@ -438,3 +442,13 @@ if spec['phase']=='evaluate':raise ValueError('synthetic evaluation failure')
         assert json.loads(db.execute('SELECT document FROM training_exposure WHERE project_id=? AND subject_id=?',(v.project_id,'test_subject')).fetchone()[0])['count']==23
         assert db.execute("SELECT count(*) FROM training_events WHERE experiment_id=? AND json_extract(document,'$.kind')='user_authorize'",(p.id,)).fetchone()[0]==1
     with pytest.raises(Conflict,match='cannot_be_reset'):s.training.prepare(v.project_id,cid,body.model_copy(update={'experiment_id':None,'expected_revision':None}),{'kind':'fixture'})
+
+
+def test_prepare_rejects_unknown_placeholders_before_registering(fixture,environment):
+    s,_,v,cid,_,_,prepared,body,_=setup_plan(fixture,environment,units=1)
+    invalid=body.model_copy(deep=True)
+    invalid.plan.units[0].args=['--config','{inputs:config}']
+    with pytest.raises(ValueError,match='training_argument_placeholder_unknown:unit_0'):
+        s.training.prepare(v.project_id,cid,invalid,{'kind':'engineering_fixture'})
+    assert len(s.training.list(v.project_id))==1
+    assert not s.training.view(prepared.id).authorized
