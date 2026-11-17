@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 from pydantic import BaseModel,Field
 from .persistence import Missing,now
-from .training_account import boot_id,identity
+from .training_account import boot_id,identity,window_attempts
 
 class TrainingProgressView(BaseModel):
     schema_version:Literal['pathoreason.training-progress/1']='pathoreason.training-progress/1'
@@ -60,7 +60,7 @@ def elapsed(a):
     if a.get('boot_id')==boot_id():return max(0,a.get('observed_seconds',0),time.monotonic()-a['started_monotonic'])
     return max(0,a.get('allowance',0))
 
-ATTEMPT_FIELDS=('id','unit_id','phase','run_id','status','error','started_at','finished_at','plan_digest','scope_digest')
+ATTEMPT_FIELDS=('id','unit_id','phase','run_id','status','error','started_at','finished_at','plan_digest','scope_digest','attempt_window_id')
 def attempt_view(a,scope):
     return {**{k:a.get(k) for k in ATTEMPT_FIELDS},'elapsed_seconds':elapsed(a),'charged':a.get('charged_seconds') is not None,'current_scope':a.get('scope_digest')==scope}
 
@@ -73,7 +73,7 @@ def project_progress(service,pid):
             eligible=[a for a in history if a.get('scope_digest')==scope]
             completed=next((a for a in reversed(eligible) if a['status']=='completed'),None)
             latest=completed or (eligible[-1] if eligible else None)
-            units.append({k:u.get(k) for k in ('id','label','phase','parameters','depends_on')}|{'status':latest['status'] if latest else 'pending','attempt_id':latest['id'] if latest else None,'attempt_count':len(history),'retry_count':max(0,len(history)-1)})
+            units.append({k:u.get(k) for k in ('id','label','phase','parameters','depends_on')}|{'status':latest['status'] if latest else 'pending','attempt_id':latest['id'] if latest else None,'attempt_count':len(history),'retry_count':max(0,len(history)-1),'window_attempt_count':len(window_attempts(d,history))})
         counts={phase:{'total':sum(u['phase']==phase for u in units),'completed':sum(u['phase']==phase and u['status']=='completed' for u in units)} for phase in ('fit','evaluate')}
         controller=d.get('controller');alive=bool(controller and controller.get('boot_id')==boot_id() and identity(controller['pid'])==controller['identity'])
         running=next((a for a in reversed(attempts) if a['status']=='running' and a['run_id']==d.get('run_id')),None)

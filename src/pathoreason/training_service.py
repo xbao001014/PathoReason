@@ -4,7 +4,7 @@ from pathlib import Path
 from .contracts import canonical_digest
 from .persistence import ACTIVE,Conflict,Missing
 from .settings import ROOT
-from .training_account import TrainingAccount
+from .training_account import TrainingAccount,window_attempts
 from .training_contracts import TrainingView,TrainingBudget,TrainingPlan
 from pydantic import ValidationError
 from .training_files import canonical,digest,file_digest,freeze_environment,manifest,relative,atomic,verify_tree,verify_requirements,validate_arguments,InputVerifier,validate_input_references
@@ -64,6 +64,7 @@ class Training:
         value['test_exposure_summary']={'subjects':len(subjects),'unknown_subjects':sum(n is None for n in exposure.values()),'minimum':min(known) if known else None,'maximum':max(known) if known else None}
         plan=value.pop('plan');attempts=value.pop('attempts');events=value.pop('events')
         value.update(plan_summary={k:plan[k] for k in ('title','task_id','snapshot_id','environment_id','protocol','evaluation','gpu_uuid','memory_gib','proposed_budget','input_verification')},
+            attempt_usage=[{'unit_id':u['id'],'current_window':sum(a['unit_id']==u['id'] for a in window_attempts(value,attempts)),'historical':sum(a['unit_id']==u['id'] for a in attempts)} for u in plan['units']],
             input_count=len(plan['inputs']),fit_units=sum(u['phase']=='fit' for u in plan['units']),evaluation_units=sum(u['phase']=='evaluate' for u in plan['units']),
             unit_count=len(plan['units']),attempt_count=len(attempts),recent_attempts=[{**{k:v for k,v in a.items() if k not in ('files','launch_spec')},'output_count':len(a.get('files',{}))} for a in attempts[-3:]],recent_events=events[:3],
             detail_hint='inspect with include_plan=true returns the full registered plan; prepare accepts a project-local plan_path without embedding the plan or saving a grant in that file.')
@@ -227,13 +228,22 @@ class Training:
                 b=body.budget.model_dump();wall,gpu=self.account.usage(db,eid)
                 if b['max_wall_seconds']<wall or b['max_gpu_seconds']<gpu:raise ValueError('training_budget_below_consumption')
                 attempts=self.account.attempts(db,eid)
-                if any(sum(x['unit_id']==a['unit_id'] for x in attempts)>b['max_attempts_per_unit'] for a in attempts):raise ValueError('training_attempt_limit_below_usage')
+                current_attempts=window_attempts(d,attempts)
+                if body.action=='budget' and any(sum(x['unit_id']==a['unit_id'] for x in current_attempts)>b['max_attempts_per_unit'] for a in current_attempts):raise ValueError('training_attempt_limit_below_usage')
                 if d['plan']['gpu_uuid'] and b['max_gpu_seconds']<=0:raise ValueError('training_gpu_budget_required')
                 before=d['budget'];d['budget']=b
                 self.account.event(db,eid,'budget_changed',actor=actor,before=before,after=b,used_wall_seconds=wall,used_gpu_seconds=gpu)
             if body.action=='authorize':
-                if d['status'] not in ('draft','ready','failed'):raise Conflict('training_not_awaiting_approval')
-                d.update(authorized=True,approved_scope=d['scope_digest'],status='ready')
+                if d['status'] not in ('draft','ready','failed','stopped','budget_exhausted','needs_reconciliation'):raise Conflict('training_not_awaiting_approval')
+                if any(a['status']=='running' for a in attempts):raise Conflict('training_attempt_still_active')
+                if any(a['status']=='unknown' for a in attempts) and not body.acknowledge_unknown:raise Conflict('training_unknown_attempt_acknowledgement_required')
+                previous=d.get('attempt_window')
+                # Idempotent requests are handled above; also retain an unused approval
+                # if a launch failed before an attempt began, instead of minting rounds.
+                if not previous or current_attempts or not d['authorized'] or previous['plan_digest']!=d['plan_digest']:
+                    d['attempt_window']={'id':'approval_'+uuid.uuid4().hex,'number':previous['number']+1 if previous else 1,'approved_revision':d['revision'],'approved_at':time.time(),'plan_digest':d['plan_digest']}
+                    self.account.event(db,eid,'attempt_window_opened',actor=actor,window=d['attempt_window'],previous_window_id=previous['id'] if previous else None,historical_attempt_count=len(attempts))
+                d.update(authorized=True,approved_scope=d['scope_digest'],status='ready',error=None)
             elif body.action=='stop':d['status']='stopping' if d['status'] in ('running','waiting_resource') else 'stopped'
             elif body.action=='cancel':d.update(status='cancelled',authorized=False)
             elif body.action=='resume':
@@ -277,5 +287,5 @@ class Training:
         except Exception as exc:self.account.state(eid,run_id,'failed','training_spawn_failed:'+type(exc).__name__);raise
         return self.view(eid,pid)
     def prompt(self,pid):
-        rows=[{'id':v.id,'title':v.plan.title,'status':v.status,'revision':v.revision,'run_id':v.run_id,'authorized':v.authorized,'budget':v.budget.model_dump() if v.budget else None,'used_wall_seconds':v.used_wall_seconds,'used_gpu_seconds':v.used_gpu_seconds,'error':v.error} for v in self.list(pid)]
-        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. Prepare internally on the same experiment; the user reviews one concrete plan, input verification policy and training budget in the Training panel. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'
+        rows=[{'id':v.id,'title':v.plan.title,'status':v.status,'revision':v.revision,'run_id':v.run_id,'authorized':v.authorized,'budget':v.budget.model_dump() if v.budget else None,'used_wall_seconds':v.used_wall_seconds,'used_gpu_seconds':v.used_gpu_seconds,'error':v.error,'attempt_window':v.attempt_window.model_dump() if v.attempt_window else None} for v in self.list(pid)]
+        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. Prepare internally on the same experiment; the user reviews one concrete plan, input verification policy and training budget in the Training panel. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'
