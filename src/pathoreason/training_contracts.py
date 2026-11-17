@@ -42,6 +42,7 @@ class TrainingPlan(Strict):
     environment_id:str=Field(pattern=r'^[a-f0-9]{64}$')
     protocol:str=Field(min_length=1,max_length=4000)
     evaluation:Literal['development_only','previously_exposed','independent_holdout']='development_only'
+    input_verification:Literal['sha256_each_use','sha256_per_run']='sha256_each_use'
     inputs:list[TrainingInput]=Field(default_factory=list,max_length=100000)
     units:list[TrainingUnit]=Field(min_length=1,max_length=1000)
     memory_gib:int=Field(default=16,ge=1,le=512)

@@ -1,7 +1,7 @@
 """One disposable Python unit under the existing Landlock/seccomp policy."""
 import ctypes,hashlib,json,os,resource,shutil,signal,subprocess,sys,time
 from pathlib import Path
-from .training_files import canonical,file_digest,manifest,verify_tree
+from .training_files import canonical,file_digest,manifest,verify_tree,atomic
 
 
 def availability():
@@ -19,6 +19,8 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
     if not running:raise InterruptedError('training_stop_requested')
     if remaining<=0:raise TimeoutError('training_budget_or_unit_deadline')
     allowance=min(allowance,remaining)
+    inputs=canonical(inputs)
+    policy=inputs/'read-access.json';atomic(policy,{'files':shared_files})
     output=canonical(output);(output/'tmp').mkdir();(output/'home').mkdir()
     root=Path(environment['path'])/'runtime';binding=environment['binding'];python=root/binding['python']
     env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','HOME':str(output/'home'),'TMPDIR':str(output/'tmp'),'PYTHONDONTWRITEBYTECODE':'1','CUDA_VISIBLE_DEVICES':gpu['uuid'] if gpu else '',
@@ -35,7 +37,7 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
         f'namespace=runpy.run_path({restriction!r})',
         'resource.setrlimit(resource.RLIMIT_CORE,(0,0))',
         # A unit cannot raise limits after restrictions install.
-        f'receipt=namespace["restrict"](code={str(code)!r},inputs={str(inputs)!r},output={str(output)!r},gpu_minor={gpu["minor"] if gpu else None!r},parent_network_namespace={os.readlink("/proc/self/ns/net")!r},shared_read_files={shared_files!r})',
+        f'receipt=namespace["restrict"](code={str(code)!r},inputs={str(inputs)!r},output={str(output)!r},gpu_minor={gpu["minor"] if gpu else None!r},parent_network_namespace={os.readlink("/proc/self/ns/net")!r},shared_read_files=json.load(open({str(policy)!r}))["files"])',
         f'with open({str(output/"isolation.json")!r},"x") as f:json.dump(receipt,f)',
         f'sys.path[:0]={[str(code),*[str(root/p) for p in binding["extra_paths"]],str(root/binding["site"]) ]!r}',
         f'sys.argv={[str(code/entrypoint),*args]!r}',
@@ -54,6 +56,7 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
             'environment':env,'inherits_parent_environment':False,
             'entrypoint_sha256':file_digest(code/entrypoint),'controller_sha256':file_digest(Path(__file__)),
             'input_manifest':{'path':str(inputs/'manifest.json'),'sha256':file_digest(inputs/'manifest.json')},
+            'read_access_manifest':{'path':str(policy),'sha256':file_digest(policy),'file_count':len(shared_files)},
             'limits':{'memory_gib':memory_gib,'allowance_seconds':allowance,'gpu':gpu},
             'task_runtime_observed':False})
     with open(output/'worker.log','xb') as log:
@@ -73,6 +76,10 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
         running,remaining=check_limits()
         if not running:raise InterruptedError('training_stop_requested')
         if remaining<=0 or time.monotonic()-started>=allowance:raise TimeoutError('training_budget_or_unit_deadline')
+        # Keep the raw log, but surface actionable classes instead of only an exit code.
+        with open(output/'worker.log','rb') as failed_log:
+            failed_log.seek(0,2);failed_log.seek(max(0,failed_log.tell()-16384));tail=failed_log.read().decode('utf-8',errors='replace')
+        if 'PermissionError: [Errno 13]' in tail:raise RuntimeError('training_file_access_denied')
         raise RuntimeError('training_worker_exit_'+str(p.returncode))
     receipt=json.loads((output/'isolation.json').read_text())
     if receipt.get('backend')!='landlock_seccomp_v1':raise ValueError('training_isolation_receipt_missing')

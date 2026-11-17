@@ -10,7 +10,7 @@ import {ComposerSelect} from './ComposerSelect';
 export type TrainingSection='plan'|'budget'|'history';
 
 const labels:Record<string,string>={draft:'待确认方案与预算',ready:'可以启动',queued:'排队中',running:'训练中',waiting_resource:'等待计算资源',stopping:'正在停止',stopped:'已停止',failed:'需要修复',budget_exhausted:'训练预算耗尽',needs_reconciliation:'执行结果待核对',completed:'矩阵已完成',cancelled:'已取消'};
-const errors:Record<string,string>={training_preparation_turn_active:'Agent 正在完成方案准备，请等待本轮结束。',training_revision_conflict:'实验已更新，请载入最新方案后核对。',training_budget_below_consumption:'总上限不能低于已用量。',training_attempt_limit_below_usage:'尝试次数上限不能低于已发生的尝试。',training_budget_exhausted:'训练预算已耗尽，请先保存新的总上限。',training_gpu_budget_required:'使用 GPU 时需要设置 GPU 时长上限。',training_unknown_attempt_acknowledgement_required:'请先核对未知尝试；重新尝试会保留原预留消耗并创建新记录。'};
+const errors:Record<string,string>={training_file_access_denied:'训练进程的文件访问被拒绝。请让 Agent 核对 worker.log：读取需登记为本单元输入，写入需放在本次输出目录；工具自动批准不会扩大训练沙箱权限。',training_input_reference_not_declared:'训练清单引用了未登记的文件。请让 Agent 将这些文件加入本单元的输入清单后重新准备方案。',training_input_changed:'输入文件与已确认的版本不一致，请核对变更并重新准备方案。',training_input_changed_after_execution:'执行期间输入文件发生变化，本次结果未标记为成功，请核对数据来源。',training_unit_attempt_limit:'同一训练单元的尝试次数已用完。请先修复原因，再在训练预算中增加允许重试次数并保存；已有失败和消耗会保留。',training_preparation_turn_active:'Agent 正在完成方案准备，请等待本轮结束。',training_revision_conflict:'实验已更新，请载入最新方案后核对。',training_budget_below_consumption:'总上限不能低于已用量。',training_attempt_limit_below_usage:'尝试次数上限不能低于已发生的尝试。',training_budget_exhausted:'训练预算已耗尽，请先保存新的总上限。',training_gpu_budget_required:'使用 GPU 时需要设置 GPU 时长上限。',training_unknown_attempt_acknowledgement_required:'请先核对未知尝试；重新尝试会保留原预留消耗并创建新记录。'};
 const hours=(s:number)=>Number((s/3600).toFixed(4));
 export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{cid:string;readOnly:boolean;onStatus:(status:string)=>void;section:TrainingSection;onSectionChange:(section:TrainingSection)=>void}){
  const [items,setItems]=useState<TrainingView[]>([]),[selected,setSelected]=useState(''),[draft,setDraft]=useState<TrainingView|null>(null);
@@ -48,7 +48,7 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
    <header className="training-summary">{items.length===1&&<h3>{draft.plan.title}</h3>}<div className="training-summary-meta"><span role="status" className={'status-text status-'+statusTone(current.status)}>{labels[current.status]||current.status}</span><span>{fit} 个训练 · {evaluate} 个评估</span></div></header>
    <div className="training-module" hidden={section!=='plan'}>
     <div className="training-plan-grid">
-     <section className="training-card"><h4>执行范围</h4><dl><div><dt>方式</dt><dd>{draft.plan.gpu_uuid?'单 GPU 顺序执行':'CPU 顺序执行'}</dd></div><div><dt>内存上限</dt><dd>{draft.plan.memory_gib??16} GiB</dd></div><div><dt>开发输入</dt><dd>{draft.plan.inputs?.filter(f=>f.role==='development').length||0} 份</dd></div><div><dt>封存输入</dt><dd>{draft.plan.inputs?.filter(f=>f.role==='sealed').length||0} 份</dd></div></dl></section>
+     <section className="training-card"><h4>执行范围</h4><dl><div><dt>方式</dt><dd>{draft.plan.gpu_uuid?'单 GPU 顺序执行':'CPU 顺序执行'}</dd></div><div><dt>输入校验</dt><dd>{draft.plan.input_verification==='sha256_per_run'?'每次运行 SHA-256 + 单元前后文件变更监测':'每单元前后 SHA-256'}</dd></div><div><dt>内存上限</dt><dd>{draft.plan.memory_gib??16} GiB</dd></div><div><dt>开发输入</dt><dd>{draft.plan.inputs?.filter(f=>f.role==='development').length||0} 份</dd></div><div><dt>封存输入</dt><dd>{draft.plan.inputs?.filter(f=>f.role==='sealed').length||0} 份</dd></div></dl></section>
      <section className="training-card"><h4>评估范围</h4><p>{draft.plan.evaluation==='development_only'?'仅训练与验证，不读取封存测试。':draft.plan.evaluation==='previously_exposed'?'包含已暴露数据的评估，不作为独立盲测。':'完成全部训练单元后进行留出评估，保留测试暴露记录。'}</p>{draft.plan.gpu_uuid&&<details className="training-device"><summary>训练设备</summary><p>{draft.plan.gpu_uuid}</p></details>}</section>
     </div>
     <details className="training-matrix"><summary>实验矩阵（{draft.plan.units.length} 个单元）</summary><p>{draft.plan.protocol}</p><ul>{draft.plan.units.map(u=><li key={u.id}><strong>{u.label}</strong><span>{u.phase==='fit'?'训练':'评估'}{Object.keys(u.parameters||{}).length>0&&' · '+Object.entries(u.parameters||{}).map(([k,v])=>k+'='+String(v)).join('，')}</span></li>)}</ul></details>
@@ -68,10 +68,10 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
     </>}</footer>}
    </div>
    <div className="training-module" hidden={section!=='history'}>
-    {current.attempts.length>0?<ol className="training-attempts" aria-label="执行记录">{current.attempts.map(a=><li key={String(a.id)}><strong>{String(a.unit_id)}</strong><span className={'status-text status-'+statusTone(String(a.status))}>{labels[String(a.status)]||String(a.status)}</span><span className="training-attempt-time">{Number(a.charged_seconds??a.observed_seconds??0).toFixed(1)} 秒</span>{Boolean(a.error)&&<p className="status-text status-danger">{String(a.error)}</p>}</li>)}</ol>:<p className="training-empty">暂无执行记录</p>}
+    {current.attempts.length>0?<ol className="training-attempts" aria-label="执行记录">{current.attempts.map(a=><li key={String(a.id)}><strong>{String(a.unit_id)}</strong><span className={'status-text status-'+statusTone(String(a.status))}>{labels[String(a.status)]||String(a.status)}</span><span className="training-attempt-time">{Number(a.charged_seconds??a.observed_seconds??0).toFixed(1)} 秒</span>{Boolean(a.error)&&<p className="status-text status-danger">{errors[String(a.error).split(':')[0]]||String(a.error)}</p>}</li>)}</ol>:<p className="training-empty">暂无执行记录</p>}
    </div>
    {!current.approval_ready&&current.status==='draft'&&<p className="training-notice">Agent 正在完成方案准备，本轮结束后可确认启动。</p>}
-   {current.error&&<p role="alert" className="status-text status-danger">{current.error}</p>}
+   {current.error&&<p role="alert" className="status-text status-danger">{errors[current.error.split(':')[0]]||current.error}</p>}
   </>}
   {stale&&current&&<div className="training-stale"><p role="status">方案或预算已更新，载入最新版本后再操作。</p><button type="button" disabled={busy} onClick={()=>choose(current)}>载入最新方案</button></div>}
   {error&&<p role="alert" className="status-text status-danger">{error}</p>}

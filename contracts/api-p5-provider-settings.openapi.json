@@ -9866,6 +9866,15 @@
             "title": "Evaluation",
             "default": "development_only"
           },
+          "input_verification": {
+            "type": "string",
+            "enum": [
+              "sha256_each_use",
+              "sha256_per_run"
+            ],
+            "title": "Input Verification",
+            "default": "sha256_each_use"
+          },
           "inputs": {
             "items": {
               "$ref": "#/components/schemas/TrainingInput"

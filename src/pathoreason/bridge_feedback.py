@@ -13,6 +13,9 @@ def http_failure(exc,fallback='bridge_request_failed'):
     if result['error']=='publish_result_area_required':
         result['next']='Publish a non-sensitive result or summary under outputs/, figures/ or manuscript/. The registered training plan remains available in Training; do not move or overwrite its source to hide this failure.'
     hints={
+        'training_input_reference_not_declared':'A CSV path column references a file absent from this unit input_ids. Register each referenced regular file with its actual subject_id, role and prior exposure; scripts/training_inputs.py can hash and bind a task-authored reference list into a NEW plan. Re-prepare the SAME experiment. Do not grant whole directories, copy the dataset unnecessarily, bypass the worker, or reset attempts.',
+        'training_input_outside_project':'This file is outside project/study storage and the configured training input roots. Request a narrowly scoped operator input catalog root if needed; root eligibility never grants a worker directory-wide access. Then explicitly register each file in the plan.',
+        'training_file_access_denied':'Inspect the preserved worker.log. Reads require declared per-unit input files or dependencies; writes belong in the precreated output directory. Correct the plan/task and re-prepare the SAME experiment without resetting consumed budget or attempts.',
         'training_absolute_path_required':'Use an absolute path for input files. plan_path alone also accepts a path relative to the current project workspace.',
         'training_parent_traversal_forbidden':'Remove parent-directory (..) traversal. Use a regular file inside the current project; do not move files across projects.',
         'training_path_must_not_traverse_links':'The file or one of its parent directories is a symbolic link. Use independent regular files inside the current project; do not disable path checks.',
