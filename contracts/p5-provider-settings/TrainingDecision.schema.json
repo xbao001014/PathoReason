@@ -36,6 +36,44 @@
       ],
       "title": "TrainingBudget",
       "type": "object"
+    },
+    "TrainingExecutionSettings": {
+      "additionalProperties": false,
+      "properties": {
+        "gpu_uuid": {
+          "anyOf": [
+            {
+              "pattern": "^GPU-[a-fA-F0-9-]{36}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gpu Uuid"
+        },
+        "gpu_selection_revision": {
+          "minimum": 0,
+          "title": "Gpu Selection Revision",
+          "type": "integer"
+        },
+        "input_verification": {
+          "enum": [
+            "sha256_each_use",
+            "sha256_per_run",
+            "sha256_cached"
+          ],
+          "title": "Input Verification",
+          "type": "string"
+        }
+      },
+      "required": [
+        "gpu_uuid",
+        "gpu_selection_revision",
+        "input_verification"
+      ],
+      "title": "TrainingExecutionSettings",
+      "type": "object"
     }
   },
   "additionalProperties": false,
@@ -78,6 +116,17 @@
       "default": false,
       "title": "Acknowledge Unknown",
       "type": "boolean"
+    },
+    "execution": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrainingExecutionSettings"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     }
   },
   "required": [

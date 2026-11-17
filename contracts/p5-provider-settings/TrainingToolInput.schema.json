@@ -142,7 +142,8 @@
           "default": "sha256_each_use",
           "enum": [
             "sha256_each_use",
-            "sha256_per_run"
+            "sha256_per_run",
+            "sha256_cached"
           ],
           "title": "Input Verification",
           "type": "string"

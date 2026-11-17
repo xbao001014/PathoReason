@@ -27,7 +27,7 @@ def main(root):
             plan=doc['plan'];gpu=None
             validate_input_references(plan)
             verification=plan.get('input_verification','sha256_each_use')
-            verifier=InputVerifier(reuse=verification=='sha256_per_run')
+            verifier=InputVerifier(request.get('input_digest_cache') if verification=='sha256_cached' else None,reuse=verification in ('sha256_per_run','sha256_cached'))
             code=Path(request['snapshot']['path'])/'code';env=request['environment']
             verify_tree(code,request['source_files']);verify_tree(Path(env['path'])/'runtime',env['binding']['files'])
             if plan['gpu_uuid']:
@@ -65,6 +65,7 @@ def main(root):
                     files=[f for f in plan['inputs'] if f['id'] in unit['input_ids']]
                     for f in files:
                         verifier.verify(f['path'],f['sha256'],check,error='training_input_changed')
+                    verifier.save()
                     dependencies=[]
                     for dependency in unit['depends_on']:
                         previous=next((x for x in reversed(view['attempts']) if x['unit_id']==dependency and x['status']=='completed' and x.get('scope_digest')==doc['scope_digest']),None)
@@ -82,7 +83,8 @@ def main(root):
                         if file_digest(f['path'],check)!=f['sha256']:raise ValueError('training_dependency_output_changed')
                     results={p:file_digest(output/relative(p),check) for p in unit['output_files']}
                     verify_tree(code,request['source_files'])
-                    atomic(root/'input-verification.json',{'schema':'training-input-verification/1','mode':verification,'distinct_files':len(verifier.entries),'full_hash_reads':verifier.hash_reads,'identity_cache_hits':verifier.cache_hits})
+                    atomic(root/'input-verification.json',{'schema':'training-input-verification/1','mode':verification,'distinct_files':len(verifier.seen),'full_hash_reads':verifier.hash_reads,'bytes_hashed':verifier.bytes_hashed,'identity_cache_hits':verifier.cache_hits})
+                    verifier.save()
                     account.finish(eid,a['id'],time.monotonic()-started,'completed',files=results)
                 except BaseException as exc:
                     status='stopped' if isinstance(exc,InterruptedError) else 'budget_exhausted' if isinstance(exc,TimeoutError) else 'failed'

@@ -40,6 +40,12 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
         f'receipt=namespace["restrict"](code={str(code)!r},inputs={str(inputs)!r},output={str(output)!r},gpu_minor={gpu["minor"] if gpu else None!r},parent_network_namespace={os.readlink("/proc/self/ns/net")!r},shared_read_files=json.load(open({str(policy)!r}))["files"])',
         f'with open({str(output/"isolation.json")!r},"x") as f:json.dump(receipt,f)',
         f'sys.path[:0]={[str(code),*[str(root/p) for p in binding["extra_paths"]],str(root/binding["site"]) ]!r}',
+        # Verify PyTorch can really use the selected device before task code can
+        # silently fall back to CPU. Other runtimes retain their own checks.
+        *(('import torch',
+           'assert torch.cuda.is_available() and torch.cuda.device_count()==1, "training_gpu_unavailable"',
+           'torch.empty(1,device="cuda:0");torch.cuda.synchronize()',
+           f'with open({str(output/"device-check.json")!r},"x") as f:json.dump({{"device":"cuda:0","name":torch.cuda.get_device_name(0),"visible_uuid":os.environ["CUDA_VISIBLE_DEVICES"]}},f)') if gpu and 'torch' in binding.get('distributions',{}) else ()),
         f'sys.argv={[str(code/entrypoint),*args]!r}',
         f'runpy.run_path({str(code/entrypoint)!r},run_name="__main__")',
     ])
@@ -79,6 +85,7 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
         # Keep the raw log, but surface actionable classes instead of only an exit code.
         with open(output/'worker.log','rb') as failed_log:
             failed_log.seek(0,2);failed_log.seek(max(0,failed_log.tell()-16384));tail=failed_log.read().decode('utf-8',errors='replace')
+        if 'training_gpu_unavailable' in tail:raise RuntimeError('training_gpu_unavailable')
         if 'PermissionError: [Errno 13]' in tail:raise RuntimeError('training_file_access_denied')
         raise RuntimeError('training_worker_exit_'+str(p.returncode))
     receipt=json.loads((output/'isolation.json').read_text())
