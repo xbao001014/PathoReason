@@ -40,9 +40,9 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
   }catch(e){if(epoch!==generation.current)return;const message=e instanceof Error?e.message:String(e);
    // A dispatch failure can follow a committed budget decision. Refresh that
    // revision, while preserving unsaved inputs when validation wrote nothing.
-   let saved=false;
-   try{const latest=await formalApi<TrainingView[]>('/conversations/'+cid+'/training');if(epoch!==generation.current)return;setItems(latest);const fresh=latest.find(x=>x.id===draft.id);if(fresh&&fresh.revision!==draft.revision){saved=Boolean(fresh.budget&&submitted&&Object.entries(submitted).every(([k,value])=>fresh.budget?.[k as keyof TrainingBudget]===value));choose(fresh);}}catch{/* The regular refresh retains the last visible snapshot. */}
-   if(epoch!==generation.current)return;setError((saved&&action==='resume'?'预算已保存，但训练未能启动。':'')+(errors[message]||message));
+   let saved=false,dispatched=false;
+   try{const latest=await formalApi<TrainingView[]>('/conversations/'+cid+'/training');if(epoch!==generation.current)return;setItems(latest);const fresh=latest.find(x=>x.id===draft.id);if(fresh&&fresh.revision!==draft.revision){saved=Boolean(fresh.budget&&submitted&&Object.entries(submitted).every(([k,value])=>fresh.budget?.[k as keyof TrainingBudget]===value));dispatched=Boolean(saved&&fresh.run_id&&fresh.run_id!==draft.run_id);choose(fresh);}}catch{/* The regular refresh retains the last visible snapshot. */}
+   if(epoch!==generation.current)return;if(dispatched&&action==='resume'){setNotice('已核对到新的训练运行，预算已保存。');return;}setError((saved&&action==='resume'?'预算已保存，但训练未能启动。':'')+(errors[message]||message));
   }finally{setBusy(false);}
  }
  const current=items.find(x=>x.id===selected)||draft;
