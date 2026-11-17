@@ -2,7 +2,7 @@
 import fcntl,json,os,stat,subprocess,sys,time,xml.etree.ElementTree as ET
 from pathlib import Path
 from .training_account import TrainingAccount
-from .training_files import canonical,file_digest,manifest,verify_tree,relative,atomic
+from .training_files import canonical,file_digest,manifest,verify_tree,relative,atomic,InputVerifier,validate_input_references
 from .training_sandbox import run_unit
 
 
@@ -25,6 +25,9 @@ def main(root):
         gpu_lock=None
         try:
             plan=doc['plan'];gpu=None
+            validate_input_references(plan)
+            verification=plan.get('input_verification','sha256_each_use')
+            verifier=InputVerifier(reuse=verification=='sha256_per_run')
             code=Path(request['snapshot']['path'])/'code';env=request['environment']
             verify_tree(code,request['source_files']);verify_tree(Path(env['path'])/'runtime',env['binding']['files'])
             if plan['gpu_uuid']:
@@ -61,7 +64,7 @@ def main(root):
                 try:
                     files=[f for f in plan['inputs'] if f['id'] in unit['input_ids']]
                     for f in files:
-                        if file_digest(f['path'],check)!=f['sha256']:raise ValueError('training_input_changed')
+                        verifier.verify(f['path'],f['sha256'],check,error='training_input_changed')
                     dependencies=[]
                     for dependency in unit['depends_on']:
                         previous=next((x for x in reversed(view['attempts']) if x['unit_id']==dependency and x['status']=='completed' and x.get('scope_digest')==doc['scope_digest']),None)
@@ -74,11 +77,12 @@ def main(root):
                     args=[arg.replace('{inputs}',str(inputs/'manifest.json')).replace('{output}',str(output)).replace('{device}','cuda:0' if gpu else 'cpu') for arg in unit['args']]
                     run_unit(environment=env,code=code,inputs=inputs,output=output,entrypoint=unit['entrypoint'],args=args,shared_files=[f['path'] for f in [*files,*dependencies]],gpu=gpu,allowance=a['allowance'],check_limits=lambda:account.limits(eid,a['id']),memory_gib=plan['memory_gib'],record_launch=lambda value:account.record_launch(eid,a['id'],value))
                     for f in files:
-                        if file_digest(f['path'],check)!=f['sha256']:raise ValueError('training_input_changed_after_execution')
+                        verifier.verify(f['path'],f['sha256'],check,error='training_input_changed_after_execution')
                     for f in dependencies:
                         if file_digest(f['path'],check)!=f['sha256']:raise ValueError('training_dependency_output_changed')
                     results={p:file_digest(output/relative(p),check) for p in unit['output_files']}
                     verify_tree(code,request['source_files'])
+                    atomic(root/'input-verification.json',{'schema':'training-input-verification/1','mode':verification,'distinct_files':len(verifier.entries),'full_hash_reads':verifier.hash_reads,'identity_cache_hits':verifier.cache_hits})
                     account.finish(eid,a['id'],time.monotonic()-started,'completed',files=results)
                 except BaseException as exc:
                     status='stopped' if isinstance(exc,InterruptedError) else 'budget_exhausted' if isinstance(exc,TimeoutError) else 'failed'

@@ -142,3 +142,92 @@ def validate_arguments(units):
             placeholders=re.findall(r'\{[A-Za-z_][^{}]*\}',arg)
             if any(value not in {'{inputs}','{output}','{device}'} for value in placeholders):
                 raise ValueError('training_argument_placeholder_unknown:'+unit['id'])
+
+
+def input_identity(path):
+    """Metadata guard for reusing a verified digest on the same filesystem object."""
+    p=canonical(path);s=p.stat()
+    if not stat.S_ISREG(s.st_mode) or s.st_nlink!=1:raise ValueError('training_regular_unlinked_file_required')
+    return [s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns,s.st_mode,s.st_nlink]
+
+
+class InputVerifier:
+    """Hash changed inputs; retain metadata guards before and after every unit.
+
+    Explicit per-run mode starts an empty cache and hashes each distinct input once;
+    strict mode never reuses a digest.
+    Preparation may reuse its private cache. This is not an immutable storage
+    snapshot: concurrent upstream modifications invalidate the verification.
+    """
+    def __init__(self,cache_path=None,reuse=True):
+        self.reuse=reuse
+        self.cache_path=canonical(cache_path) if cache_path else None
+        self.entries={};self.hash_reads=0;self.cache_hits=0
+        if self.cache_path and self.cache_path.exists():
+            try:
+                value=json.loads(self.cache_path.read_text())
+                if isinstance(value,dict) and value.get('schema')=='training-input-digests/1' and isinstance(value.get('files'),dict):self.entries=value['files']
+            except (OSError,ValueError):pass # Corrupt optimization data is never verification evidence.
+
+    def verify(self,path,expected=None,check=None,error='training_input_changed'):
+        if check:check()
+        path=str(canonical(path));before=input_identity(path);cached=self.entries.get(path,{})
+        if not isinstance(cached,dict):cached={}
+        # Timestamp granularity can hide same-tick writes. Reuse only settled objects.
+        if self.reuse:
+            deadline=time.monotonic()+2.5
+            while time.time_ns()-before[4]<2_000_000_000:
+                if check:check()
+                if time.monotonic()>=deadline:raise ValueError('training_input_timestamp_unstable')
+                time.sleep(.05);before=input_identity(path)
+        if self.reuse and cached.get('identity')==before and re.fullmatch(r'[a-f0-9]{64}',str(cached.get('sha256',''))):
+            sha=cached['sha256'];self.cache_hits+=1
+        else:
+            sha=file_digest(path,check);self.hash_reads+=1
+        if input_identity(path)!=before:raise ValueError('training_file_changed_during_read')
+        if expected is not None and sha!=expected:raise ValueError(error)
+        self.entries[path]={'identity':before,'sha256':sha}
+        return sha
+
+    def save(self):
+        if self.cache_path:
+            self.cache_path.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+            import tempfile
+            fd,tmp=tempfile.mkstemp(dir=self.cache_path.parent,prefix='.input-digests-')
+            try:
+                with os.fdopen(fd,'w') as f:
+                    json.dump({'schema':'training-input-digests/1','files':self.entries},f);f.flush();os.fsync(f.fileno())
+                os.replace(tmp,self.cache_path)
+            finally:
+                if os.path.exists(tmp):os.unlink(tmp)
+
+
+
+def csv_references(path):
+    """Explicit path columns only; never guess subject IDs, roles or data splits."""
+    import csv
+    with canonical(path).open(encoding='utf-8-sig',newline='') as f:
+        rows=csv.DictReader(f)
+        columns=[c for c in (rows.fieldnames or []) if c and (c.lower() in {'path','filepath'} or c.lower().endswith('_path'))]
+        if not columns:return
+        for number,row in enumerate(rows,2):
+            for column in columns:
+                value=(row.get(column) or '').strip()
+                if not value:continue
+                if '://' in value:raise ValueError('training_input_reference_must_be_local')
+                reference=Path(value)
+                if not reference.is_absolute():reference=Path(path).parent/reference
+                yield str(canonical(reference)),column,number
+
+
+def validate_input_references(plan):
+    """Fail preparation if a unit's CSV names data absent from its reviewed inputs."""
+    inputs={f['id']:f for f in plan['inputs']};references={}
+    for f in plan['inputs']:
+        if Path(f['path']).suffix.lower()=='.csv':references[f['id']]=list(csv_references(f['path']))
+    for unit in plan['units']:
+        allowed={inputs[i]['path'] for i in unit['input_ids']}
+        for i in unit['input_ids']:
+            for path,column,line in references.get(i,[]):
+                if path not in allowed:
+                    raise ValueError('training_input_reference_not_declared:'+unit['id']+':'+i+':'+column+':'+str(line))

@@ -7,7 +7,7 @@ from .settings import ROOT
 from .training_account import TrainingAccount
 from .training_contracts import TrainingView,TrainingBudget,TrainingPlan
 from pydantic import ValidationError
-from .training_files import canonical,digest,file_digest,freeze_environment,manifest,relative,atomic,verify_tree,verify_requirements,validate_arguments
+from .training_files import canonical,digest,file_digest,freeze_environment,manifest,relative,atomic,verify_tree,verify_requirements,validate_arguments,InputVerifier,validate_input_references
 from .training_sandbox import availability
 
 
@@ -63,7 +63,7 @@ class Training:
         known=[n for n in exposure.values() if n is not None]
         value['test_exposure_summary']={'subjects':len(subjects),'unknown_subjects':sum(n is None for n in exposure.values()),'minimum':min(known) if known else None,'maximum':max(known) if known else None}
         plan=value.pop('plan');attempts=value.pop('attempts');events=value.pop('events')
-        value.update(plan_summary={k:plan[k] for k in ('title','task_id','snapshot_id','environment_id','protocol','evaluation','gpu_uuid','memory_gib','proposed_budget')},
+        value.update(plan_summary={k:plan[k] for k in ('title','task_id','snapshot_id','environment_id','protocol','evaluation','gpu_uuid','memory_gib','proposed_budget','input_verification')},
             input_count=len(plan['inputs']),fit_units=sum(u['phase']=='fit' for u in plan['units']),evaluation_units=sum(u['phase']=='evaluate' for u in plan['units']),
             unit_count=len(plan['units']),attempt_count=len(attempts),recent_attempts=[{**{k:v for k,v in a.items() if k not in ('files','launch_spec')},'output_count':len(a.get('files',{}))} for a in attempts[-3:]],recent_events=events[:3],
             detail_hint='inspect with include_plan=true returns the full registered plan; prepare accepts a project-local plan_path without embedding the plan or saving a grant in that file.')
@@ -88,7 +88,7 @@ class Training:
         body=self.load_plan(pid,body)
         if body.operation=='list':
             with self.account.db() as db:envs=[{'id':x[0],'runtime':json.loads(x[1])['binding']['runtime']} for x in db.execute('SELECT id,document FROM training_environments WHERE project_id=?',(pid,))]
-            return {'experiments':[self.receipt(v,body.include_plan) for v in self.list(pid)],'environments':envs,'runtime_catalog':self.python_catalog(),'readiness':self.readiness()}
+            return {'experiments':[self.receipt(v,body.include_plan) for v in self.list(pid)],'environments':envs,'runtime_catalog':self.python_catalog(),'input_roots':[str(self.s.data/'projects'/pid),str(self.s.data/'studies'/pid),*self.s.config.get('training_input_roots',[])],'readiness':self.readiness()}
         if body.operation=='audit':return self.audit(pid,body.experiment_id,body)
         if body.operation=='inspect':return self.receipt(self.view(body.experiment_id,pid),body.include_plan)
         if not body.idempotency_key:raise ValueError('training_idempotency_key_required')
@@ -145,10 +145,13 @@ class Training:
         verify_tree(Path(environment['path'])/'runtime',environment['binding']['files'])
         verify_requirements(Path(snapshot['path'])/'code',environment['binding'])
         allowed=[self.s.data/'projects'/pid,self.s.data/'studies'/pid,*[Path(p) for p in self.s.config.get('training_input_roots',[])]]
+        verifier=InputVerifier(self.root/'input-digests.json')
         for f in plan['inputs']:
             p=canonical(f['path'])
             if not any(p.is_relative_to(root) for root in allowed):raise ValueError('training_input_outside_project')
-            if file_digest(p)!=f['sha256']:raise ValueError('training_input_digest_changed')
+            verifier.verify(p,f['sha256'],error='training_input_digest_changed')
+        validate_input_references(plan)
+        verifier.save()
         for unit in plan['units']:
             entry=relative(unit['entrypoint'])
             if not entry.endswith('.py') or entry not in snapshot['code']['files']:raise ValueError('training_entrypoint_not_in_snapshot')
@@ -158,6 +161,7 @@ class Training:
         # matrix, protocol, resource or explicit parameter change needs a new review.
         scope={k:plan[k] for k in ['task_id','protocol','evaluation','inputs','gpu_uuid','memory_gib']}
         scope['units']=[{k:u[k] for k in ['id','label','phase','input_ids','parameters','args','output_files','depends_on']} for u in plan['units']]
+        if plan.get('input_verification','sha256_each_use')!='sha256_each_use':scope['input_verification']=plan['input_verification']
         scope_id=digest(scope)
         link=self.s.goals.link(actor['turn_id']) if actor.get('turn_id') else None
         with self.account.db() as db:
@@ -274,4 +278,4 @@ class Training:
         return self.view(eid,pid)
     def prompt(self,pid):
         rows=[{'id':v.id,'title':v.plan.title,'status':v.status,'revision':v.revision,'run_id':v.run_id,'authorized':v.authorized,'budget':v.budget.model_dump() if v.budget else None,'used_wall_seconds':v.used_wall_seconds,'used_gpu_seconds':v.used_gpu_seconds,'error':v.error} for v in self.list(pid)]
-        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. Prepare internally; the user reviews one concrete plan plus training budget in the Training panel. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'
+        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. Prepare internally on the same experiment; the user reviews one concrete plan, input verification policy and training budget in the Training panel. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'

@@ -138,6 +138,15 @@
           "title": "Evaluation",
           "type": "string"
         },
+        "input_verification": {
+          "default": "sha256_each_use",
+          "enum": [
+            "sha256_each_use",
+            "sha256_per_run"
+          ],
+          "title": "Input Verification",
+          "type": "string"
+        },
         "inputs": {
           "items": {
             "$ref": "#/$defs/TrainingInput"
