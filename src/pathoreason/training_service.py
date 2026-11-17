@@ -253,16 +253,16 @@ class Training:
             if body.action=='authorize' and body.execution is None:
                 selected=self.s.gpu_settings.frozen(cid)
                 if selected and d['plan']['gpu_uuid']!=selected.gpu_uuid:raise ValueError('training_gpu_selection_mismatch')
-            if body.action in ('authorize','budget'):
+            if body.action in ('authorize','budget') or (body.action=='resume' and body.budget is not None):
                 if body.budget is None:raise ValueError('training_budget_required')
                 b=body.budget.model_dump();wall,gpu=self.account.usage(db,eid)
                 if b['max_wall_seconds']<wall or b['max_gpu_seconds']<gpu:raise ValueError('training_budget_below_consumption')
                 attempts=self.account.attempts(db,eid)
                 current_attempts=window_attempts(d,attempts)
-                if body.action=='budget' and any(sum(x['unit_id']==a['unit_id'] for x in current_attempts)>b['max_attempts_per_unit'] for a in current_attempts):raise ValueError('training_attempt_limit_below_usage')
+                if body.action!='authorize' and any(sum(x['unit_id']==a['unit_id'] for x in current_attempts)>b['max_attempts_per_unit'] for a in current_attempts):raise ValueError('training_attempt_limit_below_usage')
                 if d['plan']['gpu_uuid'] and b['max_gpu_seconds']<=0:raise ValueError('training_gpu_budget_required')
                 before=d['budget'];d['budget']=b
-                self.account.event(db,eid,'budget_changed',actor=actor,before=before,after=b,used_wall_seconds=wall,used_gpu_seconds=gpu)
+                if body.action!='resume' or before!=b:self.account.event(db,eid,'budget_changed',actor=actor,before=before,after=b,used_wall_seconds=wall,used_gpu_seconds=gpu)
             if body.action=='authorize':
                 if d['status'] not in ('draft','ready','failed','stopped','budget_exhausted','needs_reconciliation'):raise Conflict('training_not_awaiting_approval')
                 if any(a['status']=='running' for a in attempts):raise Conflict('training_attempt_still_active')
@@ -279,10 +279,26 @@ class Training:
             elif body.action=='resume':
                 if not d['authorized'] or d['status'] not in ('stopped','failed','budget_exhausted','needs_reconciliation','ready'):raise Conflict('training_not_resumable')
                 if any(a['status']=='unknown' for a in self.account.attempts(db,eid)) and not body.acknowledge_unknown:raise Conflict('training_unknown_attempt_acknowledgement_required')
-                d['status']='ready'
+                # Validate the submitted budget before recording a successful
+                # resume decision; an exhausted budget must not leave a false ready state.
+                if not d['budget'] or d.get('approved_scope')!=d['scope_digest']:raise Conflict('training_user_budget_and_launch_decision_required')
+                wall,gpu=self.account.usage(db,eid)
+                if wall>=d['budget']['max_wall_seconds']:raise Conflict('training_wall_budget_exhausted')
+                if d['plan']['gpu_uuid'] and gpu>=d['budget']['max_gpu_seconds']:raise Conflict('training_gpu_budget_exhausted')
+                d.update(status='ready',error=None)
             d['revision']+=1;self.account.save(db,d);self.account.event(db,eid,'user_'+body.action,actor=actor,revision=d['revision'],scope_digest=d['scope_digest'])
             db.execute('INSERT INTO training_requests VALUES(?,?,?,?)',(pid,key,sig,json.dumps({'accepted':True})))
-        if body.action in ('authorize','resume'):return self.launch(eid,pid,actor,d['revision'])
+        if body.action in ('authorize','resume'):
+            try:return self.launch(eid,pid,actor,d['revision'])
+            except Exception as exc:
+                # Budget/approval is durable, but preparation can fail before
+                # dispatch. Do not overwrite a newer decision or a queued run.
+                with self.account.db() as db:
+                    current=self.account.get(db,eid,pid)
+                    if current['revision']==d['revision'] and current['status']=='ready' and current.get('run_id')==d.get('run_id'):
+                        current.update(status='failed',error=str(exc),revision=current['revision']+1)
+                        self.account.save(db,current);self.account.event(db,eid,'launch_rejected',actor=actor,error=str(exc),revision=current['revision'])
+                raise
         return self.view(eid,pid)
     def _pending_decision(self,eid,pid):raise Conflict('training_decision_pending')
     def _stop(self,pid,eid,revision,status,actor):
