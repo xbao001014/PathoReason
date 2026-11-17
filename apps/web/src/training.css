@@ -53,3 +53,6 @@
  .training-attempts li{grid-template-columns:minmax(0,1fr) auto}
  .training-attempts strong{grid-column:1 / -1}
 }
+.training-live-progress{padding:12px 14px;margin-block:12px;border:1px solid var(--color-hairline);border-radius:10px;background:var(--color-surface-alt);font-size:var(--text-body);overflow-wrap:anywhere}
+.training-live-progress>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}.training-live-progress span{color:var(--color-text-secondary)}
+.training-live-progress progress{display:block;width:100%;height:8px;accent-color:var(--status-info);margin-block:12px}.training-live-progress p{margin-block:8px}

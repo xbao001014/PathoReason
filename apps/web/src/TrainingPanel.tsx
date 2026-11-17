@@ -25,8 +25,8 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
  const timer=setInterval(()=>{const active=!latestItems.current.length||latestItems.current.some(v=>!['completed','cancelled'].includes(v.status));if(live&&document.visibilityState==='visible'&&(active||Date.now()-lastPoll>=30000))refresh();},4000);
  const visible=()=>{if(document.visibilityState==='visible')refresh();};document.addEventListener('visibilitychange',visible);
  return()=>{live=false;generation.current++;clearInterval(timer);document.removeEventListener('visibilitychange',visible);};},[cid,loader]);
- useEffect(()=>{if(items.length&&!items.some(v=>v.id===selected))choose(items.find(v=>v.status==='draft')||items[0]);},[items,selected]);
- const display=items.find(v=>v.id===selected)||items.find(v=>v.status==='draft')||items[0];
+ useEffect(()=>{if(items.length&&!items.some(v=>v.id===selected))choose(items.find(v=>['queued','running','waiting_resource','stopping'].includes(v.status))||items.find(v=>v.status==='draft')||items[0]);},[items,selected]);
+ const display=items.find(v=>v.id===selected)||items.find(v=>['queued','running','waiting_resource','stopping'].includes(v.status))||items.find(v=>v.status==='draft')||items[0];
  useEffect(()=>{onStatus(display?.status||'');},[display?.status,onStatus]);
  function choose(v:TrainingView){executionEdited.current=false;const executing=['queued','running','waiting_resource','stopping','completed','cancelled'].includes(v.status);setDevice(executing?v.plan.gpu_uuid||'':gpuRef.current?.gpu_uuid||v.plan.gpu_uuid||'');setVerification(executing?v.plan.input_verification:'sha256_cached');setSelected(v.id);setDraft(v);setError('');const b=v.budget||v.plan.proposed_budget;setWall(b?String(hours(b.max_wall_seconds)):'');setGpu(b?String(hours(b.max_gpu_seconds)):v.plan.gpu_uuid?'':'0');setUnit(b?String(hours(b.max_unit_seconds)):'');setRetries(b?String(b.max_attempts_per_unit-1):'0');}
  async function act(action:TrainingDecision['action']){
@@ -48,12 +48,17 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
  const executionChanged=Boolean(draft&&((device||null)!==draft.plan.gpu_uuid||verification!==draft.plan.input_verification));
  const reviewAgain=(exhausted||executionChanged)&&!active&&current?.status!=='draft';
  const unknown=current?.attempts.some(a=>a.status==='unknown');
+ const completedUnits=current?.plan.units.filter(u=>current.attempts.some(a=>a.unit_id===u.id&&a.status==='completed'&&a.scope_digest===current.scope_digest)).length||0;
+ const executingAttempt=current?.attempts.find(a=>a.status==='running'&&a.run_id===current.run_id&&a.scope_digest===current.scope_digest);
+ const executingUnit=current?.plan.units.find(u=>u.id===executingAttempt?.unit_id);
+
  if(!items.length&&!error)return null;
  const fit=draft?.plan.units.filter(x=>x.phase==='fit').length||0,evaluate=draft?.plan.units.filter(x=>x.phase==='evaluate').length||0;
  return <section className="training-inline" aria-label="训练方案与预算">
   {items.length>1&&<label className="training-picker"><span>实验</span><ComposerSelect label="选择实验" variant="form" value={selected} disabled={busy} options={items.map(v=>({value:v.id,label:v.plan.title}))} onChange={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/></label>}
   {draft&&current&&<>
    <header className="training-summary">{items.length===1&&<h3>{draft.plan.title}</h3>}<div className="training-summary-meta"><span role="status" className={'status-text status-'+statusTone(current.status)}>{labels[current.status]||current.status}</span><span>{fit} 个训练 · {evaluate} 个评估</span></div></header>
+   <div className="training-live-progress"><div><strong>矩阵已完成 {completedUnits} / {current.plan.units.length} 个单元</strong><span>当前执行范围</span></div><progress aria-label="训练矩阵完成进度" value={completedUnits} max={current.plan.units.length}/>{executingUnit?<p>当前执行：{executingUnit.label}</p>:current.status==='waiting_resource'?<p>正在等待计算资源，尚未进入下一个训练单元。</p>:current.status==='running'?<p>执行器已启动，正在准备或切换单元。</p>:null}{current.attempts.length>0&&<button type="button" className="text-link" onClick={()=>onSectionChange('history')}>查看执行记录</button>}</div>
    <div className="training-module" hidden={section!=='plan'}>
     <div className="training-plan-grid">
      <section className="training-card"><h4>执行范围</h4><dl><div><dt>方式</dt><dd>{draft.plan.gpu_uuid?'单 GPU 顺序执行':'CPU 顺序执行'}</dd></div><div><dt>输入校验</dt><dd>{draft.plan.input_verification==='sha256_cached'?'复用已校验摘要 + 单元前后文件变更监测':draft.plan.input_verification==='sha256_per_run'?'每次运行 SHA-256 + 单元前后文件变更监测':'每单元前后 SHA-256'}</dd></div><div><dt>内存上限</dt><dd>{draft.plan.memory_gib??16} GiB</dd></div><div><dt>开发输入</dt><dd>{draft.plan.inputs?.filter(f=>f.role==='development').length||0} 份</dd></div><div><dt>封存输入</dt><dd>{draft.plan.inputs?.filter(f=>f.role==='sealed').length||0} 份</dd></div></dl></section>
