@@ -23,3 +23,19 @@
 .tp-matrix th:first-child{width:200px}.tp-matrix th:nth-child(2){width:70px}.tp-matrix th:nth-child(3){width:220px}.tp-matrix th:nth-child(4){width:100px}.tp-matrix th:nth-child(5){width:110px}.tp-matrix th:nth-child(6){width:120px}
 .tp-matrix .status-badge{white-space:nowrap}.tp-matrix details{margin:0}.tp-matrix summary{font-size:var(--text-body)}
 @container(max-width:620px){.tp .rw-table-scroll{max-height:380px}}
+
+.tp-total{margin-block:var(--spacing-24)}
+.tp-total>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:baseline}
+.tp-total h3,.tp-current h3{font-size:var(--text-body-lg);margin:0}
+.tp-total strong{font-size:var(--text-heading-sm)}.tp-total small{font-size:var(--text-body);font-weight:normal}
+.tp-total progress{height:12px;margin-block:12px}
+.tp-counts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-block:20px}
+.tp-counts>div{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--color-hairline);border-radius:10px}
+.tp-counts span{font-size:var(--text-body);color:var(--color-text-secondary)}
+.tp-current{padding:16px;border:1px solid var(--color-hairline);border-radius:10px;background:var(--color-surface-alt);overflow-wrap:anywhere}
+.tp-current dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-block:16px}
+.tp-current dt{color:var(--color-text-secondary);font-size:var(--text-body);margin-bottom:6px}.tp-current dd{margin:0;font-weight:var(--weight-support)}
+.tp-explanation,.tp-refresh-error{padding:12px;border-left:3px solid var(--status-warning);background:var(--color-surface-alt);overflow-wrap:anywhere}
+.tp-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-block:16px}.tp-filters input{min-width:0;max-width:100%;flex:1 1 180px}.tp-filters .composer-select{flex:1 1 180px}
+.tp-history-count{display:block;margin-top:6px;color:var(--color-text-secondary)}.tp code{overflow-wrap:anywhere}
+@container(max-width:620px){.tp-counts{grid-template-columns:repeat(2,minmax(0,1fr))}.tp-current dl{grid-template-columns:1fr}.tp-total strong{font-size:var(--text-body-lg)}}
