@@ -162,7 +162,7 @@ class InputVerifier:
     def __init__(self,cache_path=None,reuse=True):
         self.reuse=reuse
         self.cache_path=canonical(cache_path) if cache_path else None
-        self.entries={};self.hash_reads=0;self.cache_hits=0
+        self.entries={};self.hash_reads=0;self.cache_hits=0;self.seen=set();self.bytes_hashed=0;self.saved_hash_reads=0;self.last_save=time.monotonic()
         if self.cache_path and self.cache_path.exists():
             try:
                 value=json.loads(self.cache_path.read_text())
@@ -171,7 +171,7 @@ class InputVerifier:
 
     def verify(self,path,expected=None,check=None,error='training_input_changed'):
         if check:check()
-        path=str(canonical(path));before=input_identity(path);cached=self.entries.get(path,{})
+        path=str(canonical(path));self.seen.add(path);before=input_identity(path);cached=self.entries.get(path,{})
         if not isinstance(cached,dict):cached={}
         # Timestamp granularity can hide same-tick writes. Reuse only settled objects.
         if self.reuse:
@@ -183,10 +183,11 @@ class InputVerifier:
         if self.reuse and cached.get('identity')==before and re.fullmatch(r'[a-f0-9]{64}',str(cached.get('sha256',''))):
             sha=cached['sha256'];self.cache_hits+=1
         else:
-            sha=file_digest(path,check);self.hash_reads+=1
+            sha=file_digest(path,check);self.hash_reads+=1;self.bytes_hashed+=before[2]
         if input_identity(path)!=before:raise ValueError('training_file_changed_during_read')
         if expected is not None and sha!=expected:raise ValueError(error)
         self.entries[path]={'identity':before,'sha256':sha}
+        if self.cache_path and (time.monotonic()-self.last_save>=10 or (self.hash_reads-self.saved_hash_reads>=32)):self.save()
         return sha
 
     def save(self):
@@ -197,7 +198,7 @@ class InputVerifier:
             try:
                 with os.fdopen(fd,'w') as f:
                     json.dump({'schema':'training-input-digests/1','files':self.entries},f);f.flush();os.fsync(f.fileno())
-                os.replace(tmp,self.cache_path)
+                os.replace(tmp,self.cache_path);self.last_save=time.monotonic();self.saved_hash_reads=self.hash_reads
             finally:
                 if os.path.exists(tmp):os.unlink(tmp)
 

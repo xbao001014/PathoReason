@@ -42,7 +42,7 @@ class TrainingPlan(Strict):
     environment_id:str=Field(pattern=r'^[a-f0-9]{64}$')
     protocol:str=Field(min_length=1,max_length=4000)
     evaluation:Literal['development_only','previously_exposed','independent_holdout']='development_only'
-    input_verification:Literal['sha256_each_use','sha256_per_run']='sha256_each_use'
+    input_verification:Literal['sha256_each_use','sha256_per_run','sha256_cached']='sha256_each_use'
     inputs:list[TrainingInput]=Field(default_factory=list,max_length=100000)
     units:list[TrainingUnit]=Field(min_length=1,max_length=1000)
     memory_gib:int=Field(default=16,ge=1,le=512)
@@ -90,12 +90,18 @@ class TrainingToolInput(TrainingAuditQuery):
     include_plan:bool=False
     reason:str|None=Field(default=None,max_length=2000)
 
+class TrainingExecutionSettings(Strict):
+    gpu_uuid:str|None=Field(pattern=r'^GPU-[a-fA-F0-9-]{36}$')
+    gpu_selection_revision:int=Field(ge=0)
+    input_verification:Literal['sha256_each_use','sha256_per_run','sha256_cached']
+
 class TrainingDecision(Strict):
     expected_revision:int=Field(ge=1)
     request_key:Identifier
     action:Literal['authorize','budget','stop','resume','cancel']
     budget:TrainingBudget|None=None
     acknowledge_unknown:bool=False
+    execution:TrainingExecutionSettings|None=None
 
 class TrainingAttemptWindow(Strict):
     id:str
