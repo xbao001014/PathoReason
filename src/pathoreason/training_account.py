@@ -7,6 +7,12 @@ from contextlib import contextmanager
 import json,os,sqlite3,time,uuid
 
 
+def window_attempts(doc,attempts):
+    """Unversioned ledgers keep their original count until a new user approval."""
+    window=doc.get('attempt_window')
+    return [a for a in attempts if a.get('attempt_window_id')==(window['id'] if window else None)]
+
+
 def identity(pid):
     try:
         fields=open('/proc/'+str(pid)+'/stat').read().rsplit(')',1)[1].split()
@@ -69,7 +75,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             prior=self.attempts(db,eid)
             if any(a['status']=='running' for a in prior):raise ValueError('training_attempt_still_active')
             if any(a['unit_id']==unit['id'] and a['status']=='completed' and a.get('scope_digest')==d['scope_digest'] for a in prior):return None
-            count=sum(a['unit_id']==unit['id'] for a in prior)
+            count=sum(a['unit_id']==unit['id'] for a in window_attempts(d,prior))
             if count>=d['budget']['max_attempts_per_unit']:raise ValueError('training_unit_attempt_limit')
             wall,gpu=self.usage(db,eid);b=d['budget'];remaining=min(b['max_unit_seconds'],b['max_wall_seconds']-wall)
             if d['plan']['gpu_uuid']:remaining=min(remaining,b['max_gpu_seconds']-gpu)
@@ -92,6 +98,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
                         rec['attempts'].append({'experiment_id':eid,'run_id':run_id,'unit_id':unit['id'],'at':time.time()})
                         db.execute('INSERT OR REPLACE INTO training_exposure VALUES(?,?,?)',(d['project_id'],f['subject_id'],json.dumps(rec)))
             a={'id':'attempt_'+uuid.uuid4().hex,'experiment_id':eid,'unit_id':unit['id'],'phase':unit['phase'],'run_id':run_id,'status':'running','allowance':remaining,'gpu':bool(d['plan']['gpu_uuid']),'started_at':time.time(),'started_monotonic':time.monotonic(),'boot_id':boot_id(),'charged_seconds':None,'observed_seconds':0.,'plan_digest':d['plan_digest'],'scope_digest':d['scope_digest'],'output':output,'error':None}
+            if d.get('attempt_window'):a['attempt_window_id']=d['attempt_window']['id']
             db.execute('INSERT INTO training_attempts VALUES(?,?,?,?)',(a['id'],eid,unit['id'],json.dumps(a)));self.event(db,eid,'attempt_started',attempt_id=a['id'],unit_id=unit['id'],allowance=remaining)
             return a
     def record_launch(self,eid,aid,value):

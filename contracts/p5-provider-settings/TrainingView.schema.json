@@ -1,5 +1,41 @@
 {
   "$defs": {
+    "TrainingAttemptWindow": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "number": {
+          "minimum": 1,
+          "title": "Number",
+          "type": "integer"
+        },
+        "approved_revision": {
+          "minimum": 1,
+          "title": "Approved Revision",
+          "type": "integer"
+        },
+        "approved_at": {
+          "title": "Approved At",
+          "type": "number"
+        },
+        "plan_digest": {
+          "title": "Plan Digest",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "approved_revision",
+        "approved_at",
+        "plan_digest"
+      ],
+      "title": "TrainingAttemptWindow",
+      "type": "object"
+    },
     "TrainingBudget": {
       "additionalProperties": false,
       "properties": {
@@ -334,6 +370,17 @@
       "anyOf": [
         {
           "$ref": "#/$defs/TrainingBudget"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "attempt_window": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TrainingAttemptWindow"
         },
         {
           "type": "null"

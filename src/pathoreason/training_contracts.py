@@ -97,6 +97,13 @@ class TrainingDecision(Strict):
     budget:TrainingBudget|None=None
     acknowledge_unknown:bool=False
 
+class TrainingAttemptWindow(Strict):
+    id:str
+    number:int=Field(ge=1)
+    approved_revision:int=Field(ge=1)
+    approved_at:float
+    plan_digest:str
+
 class TrainingView(Strict):
     id:str
     project_id:str
@@ -108,6 +115,7 @@ class TrainingView(Strict):
     status:str
     authorized:bool
     budget:TrainingBudget|None=None
+    attempt_window:TrainingAttemptWindow|None=None
     used_wall_seconds:float
     used_gpu_seconds:float
     attempts:list[dict]

@@ -9680,6 +9680,42 @@
         ],
         "title": "ToolTarget"
       },
+      "TrainingAttemptWindow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Number"
+          },
+          "approved_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Approved Revision"
+          },
+          "approved_at": {
+            "type": "number",
+            "title": "Approved At"
+          },
+          "plan_digest": {
+            "type": "string",
+            "title": "Plan Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "approved_revision",
+          "approved_at",
+          "plan_digest"
+        ],
+        "title": "TrainingAttemptWindow"
+      },
       "TrainingBudget": {
         "properties": {
           "max_wall_seconds": {
@@ -10187,6 +10223,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/TrainingBudget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attempt_window": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrainingAttemptWindow"
               },
               {
                 "type": "null"

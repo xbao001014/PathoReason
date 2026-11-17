@@ -10,7 +10,7 @@ import {ComposerSelect} from './ComposerSelect';
 export type TrainingSection='plan'|'budget'|'history';
 
 const labels:Record<string,string>={draft:'待确认方案与预算',ready:'可以启动',queued:'排队中',running:'训练中',waiting_resource:'等待计算资源',stopping:'正在停止',stopped:'已停止',failed:'需要修复',budget_exhausted:'训练预算耗尽',needs_reconciliation:'执行结果待核对',completed:'矩阵已完成',cancelled:'已取消'};
-const errors:Record<string,string>={training_file_access_denied:'训练进程的文件访问被拒绝。请让 Agent 核对 worker.log：读取需登记为本单元输入，写入需放在本次输出目录；工具自动批准不会扩大训练沙箱权限。',training_input_reference_not_declared:'训练清单引用了未登记的文件。请让 Agent 将这些文件加入本单元的输入清单后重新准备方案。',training_input_changed:'输入文件与已确认的版本不一致，请核对变更并重新准备方案。',training_input_changed_after_execution:'执行期间输入文件发生变化，本次结果未标记为成功，请核对数据来源。',training_unit_attempt_limit:'同一训练单元的尝试次数已用完。请先修复原因，再在训练预算中增加允许重试次数并保存；已有失败和消耗会保留。',training_preparation_turn_active:'Agent 正在完成方案准备，请等待本轮结束。',training_revision_conflict:'实验已更新，请载入最新方案后核对。',training_budget_below_consumption:'总上限不能低于已用量。',training_attempt_limit_below_usage:'尝试次数上限不能低于已发生的尝试。',training_budget_exhausted:'训练预算已耗尽，请先保存新的总上限。',training_gpu_budget_required:'使用 GPU 时需要设置 GPU 时长上限。',training_unknown_attempt_acknowledgement_required:'请先核对未知尝试；重新尝试会保留原预留消耗并创建新记录。'};
+const errors:Record<string,string>={training_file_access_denied:'训练进程的文件访问被拒绝。请让 Agent 核对 worker.log：读取需登记为本单元输入，写入需放在本次输出目录；工具自动批准不会扩大训练沙箱权限。',training_input_reference_not_declared:'训练清单引用了未登记的文件。请让 Agent 将这些文件加入本单元的输入清单后重新准备方案。',training_input_changed:'输入文件与已确认的版本不一致，请核对变更并重新准备方案。',training_input_changed_after_execution:'执行期间输入文件发生变化，本次结果未标记为成功，请核对数据来源。',training_unit_attempt_limit:'本次审核允许的尝试次数已用完。请先修复原因，再审核方案并重新计次；可沿用原次数上限，历史失败和累计耗时保留。',training_preparation_turn_active:'Agent 正在完成方案准备，请等待本轮结束。',training_revision_conflict:'实验已更新，请载入最新方案后核对。',training_budget_below_consumption:'总上限不能低于已用量。',training_attempt_limit_below_usage:'次数上限不能低于本次审核内已发生的尝试；重新审核方案可开启新一轮计数。',training_budget_exhausted:'训练预算已耗尽，请先保存新的总上限。',training_gpu_budget_required:'使用 GPU 时需要设置 GPU 时长上限。',training_unknown_attempt_acknowledgement_required:'请先核对未知尝试；重新尝试会保留原预留消耗并创建新记录。'};
 const hours=(s:number)=>Number((s/3600).toFixed(4));
 export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{cid:string;readOnly:boolean;onStatus:(status:string)=>void;section:TrainingSection;onSectionChange:(section:TrainingSection)=>void}){
  const [items,setItems]=useState<TrainingView[]>([]),[selected,setSelected]=useState(''),[draft,setDraft]=useState<TrainingView|null>(null);
@@ -33,13 +33,18 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
    const seconds=(text:string,old:number|undefined)=>old!==undefined&&text===String(hours(old))?old:Number(text)*3600;
    const budget:TrainingBudget={max_wall_seconds:seconds(wall,previous?.max_wall_seconds),max_gpu_seconds:seconds(gpu,previous?.max_gpu_seconds),max_unit_seconds:seconds(unit,previous?.max_unit_seconds),max_attempts_per_unit:Number(retries)+1};
    if(['authorize','budget'].includes(action)&&(!Number.isFinite(budget.max_wall_seconds)||budget.max_wall_seconds<=0||!Number.isFinite(budget.max_gpu_seconds)||budget.max_gpu_seconds<0||!Number.isFinite(budget.max_unit_seconds)||budget.max_unit_seconds<=0||budget.max_unit_seconds>budget.max_wall_seconds||!Number.isInteger(budget.max_attempts_per_unit)||budget.max_attempts_per_unit<1||budget.max_attempts_per_unit>10))throw new Error('请填写有效预算：单元时长不能超过累计上限，重试次数为 0–9 的整数。');
-   const body:TrainingDecision={expected_revision:draft.revision,request_key:'training_'+requestId().replaceAll('-',''),action,...(action==='resume'&&draft.status==='needs_reconciliation'?{acknowledge_unknown:true}:{}),...(['authorize','budget'].includes(action)?{budget}:{})};
+   const body:TrainingDecision={expected_revision:draft.revision,request_key:'training_'+requestId().replaceAll('-',''),action,...(['authorize','resume'].includes(action)&&draft.attempts.some(a=>a.status==='unknown')?{acknowledge_unknown:true}:{}),...(['authorize','budget'].includes(action)?{budget}:{})};
    const v=await formalApi<TrainingView>('/conversations/'+cid+'/training/'+draft.id,{method:'POST',body:JSON.stringify(body)});if(epoch!==generation.current)return;choose(v);await load();
   }catch(e){if(epoch!==generation.current)return;const message=e instanceof Error?e.message:String(e);setError(errors[message]||message);}finally{setBusy(false);}
  }
  const current=items.find(x=>x.id===selected)||draft;
  const stale=Boolean(current&&draft&&current.revision!==draft.revision);
  const active=current&&['queued','running','waiting_resource','stopping'].includes(current.status);
+ const windowAttempts=current?.attempts.filter(a=>(a.attempt_window_id??null)===(current.attempt_window?.id??null))||[];
+ const maxWindowAttempts=Math.max(0,...(current?.plan.units||[]).map(u=>windowAttempts.filter(a=>a.unit_id===u.id).length));
+ const exhausted=Boolean(current?.budget&&current.plan.units.some(u=>!current.attempts.some(a=>a.unit_id===u.id&&a.status==='completed'&&a.scope_digest===current.scope_digest)&&windowAttempts.filter(a=>a.unit_id===u.id).length>=current.budget!.max_attempts_per_unit));
+ const reviewAgain=exhausted&&!active&&current?.status!=='draft';
+ const unknown=current?.attempts.some(a=>a.status==='unknown');
  if(!items.length&&!error)return null;
  const fit=draft?.plan.units.filter(x=>x.phase==='fit').length||0,evaluate=draft?.plan.units.filter(x=>x.phase==='evaluate').length||0;
  return <section className="training-inline" aria-label="训练方案与预算">
@@ -55,20 +60,22 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
     <footer><button type="button" onClick={()=>onSectionChange('budget')}>{draft.status==='draft'&&!readOnly?'设置预算并确认':'查看训练预算'}</button>{current.attempts.length>0&&<button type="button" onClick={()=>onSectionChange('history')}>查看执行记录</button>}</footer>
    </div>
    <div className="training-module" hidden={section!=='budget'}>
-    <fieldset disabled={busy||readOnly||stale}><legend>本实验训练预算</legend><p className="training-note">累计总上限，失败、修复和重试共用；与 Agent 额度分开计量。</p>
-     <div className="training-fields"><label>累计执行时长（小时）<input type="number" min="0.0001" step="any" value={wall} onChange={e=>setWall(e.target.value)}/><span>已用 {hours(current.used_wall_seconds)} 小时</span></label><label>累计 GPU 时长（GPU·小时）<input type="number" min="0" step="any" value={gpu} disabled={!draft.plan.gpu_uuid} onChange={e=>setGpu(e.target.value)}/><span>已用 {hours(current.used_gpu_seconds)} GPU·小时</span></label><label>单元最长执行时间（小时）<input type="number" min="0.0001" step="any" value={unit} onChange={e=>setUnit(e.target.value)}/></label><label>每单元最多重试次数<input type="number" min="0" max="9" step="1" value={retries} onChange={e=>setRetries(e.target.value)}/></label></div>
+    <fieldset disabled={busy||readOnly||stale}><legend>本实验训练预算</legend><p className="training-note">执行与 GPU 时长按实验累计；重试次数按人工审核轮次计算。</p>
+     <div className="training-fields"><label>累计执行时长（小时）<input type="number" min="0.0001" step="any" value={wall} onChange={e=>setWall(e.target.value)}/><span>已用 {hours(current.used_wall_seconds)} 小时</span></label><label>累计 GPU 时长（GPU·小时）<input type="number" min="0" step="any" value={gpu} disabled={!draft.plan.gpu_uuid} onChange={e=>setGpu(e.target.value)}/><span>已用 {hours(current.used_gpu_seconds)} GPU·小时</span></label><label>单元最长执行时间（小时）<input type="number" min="0.0001" step="any" value={unit} onChange={e=>setUnit(e.target.value)}/></label><label>每轮每单元最多重试次数<input type="number" min="0" max="9" step="1" value={retries} onChange={e=>setRetries(e.target.value)}/><span>另含首次执行；重新审核后从零计次</span></label></div>
     </fieldset>
+    <p className="training-note">本次审核内，单元最高已用 {maxWindowAttempts} / {current.budget?.max_attempts_per_unit??Number(retries)+1} 次；历史累计 {current.attempts.length} 次尝试。</p>
     <div className="training-consequences"><p>停止生成或 Agent 额度用完不会停止已授权训练；达到训练上限则停止并保留结果。</p>
+     {(draft.status==='draft'||reviewAgain)&&<p>本次审核后，每单元尝试次数从零开始，历史失败与累计耗时保留。</p>}
      {draft.status==='draft'&&<p>开始训练将授权当前矩阵、资源、预算及范围内的修复重试；持续模式按原项目额度接续核验，科学审核独立进行。</p>}
-     {current.status==='needs_reconciliation'&&<p>旧执行结果未知。请核对日志与产物；重新尝试会保留旧预留消耗并创建新记录。</p>}
+     {unknown&&<p>旧执行结果未知。请核对日志与产物；重新尝试会保留旧预留消耗并创建新记录。</p>}
     </div>
     {!stale&&!readOnly&&<footer>{draft.status==='draft'?<button type="button" className="primary-button" disabled={busy||!current.approval_ready||!wall||!unit||(Boolean(draft.plan.gpu_uuid)&&!gpu)} onClick={()=>void act('authorize')}>按此方案开始训练</button>:<>
      <button type="button" disabled={busy||!wall||!unit} onClick={()=>void act('budget')}>保存训练预算</button>
-     {active?<button type="button" className="primary-button" disabled={busy||current.status==='stopping'} onClick={()=>void act('stop')}>停止训练</button>:['stopped','failed','budget_exhausted','ready','needs_reconciliation'].includes(current.status)&&<button type="button" className="primary-button" disabled={busy} onClick={()=>void act('resume')}>{current.status==='needs_reconciliation'?'核对后重新尝试':'继续训练'}</button>}
+     {active?<button type="button" className="primary-button" disabled={busy||current.status==='stopping'} onClick={()=>void act('stop')}>停止训练</button>:['stopped','failed','budget_exhausted','ready','needs_reconciliation'].includes(current.status)&&<button type="button" className="primary-button" disabled={busy||!current.approval_ready} onClick={()=>void act(reviewAgain?'authorize':'resume')}>{reviewAgain?'审核方案并重新计次':current.status==='needs_reconciliation'?'核对后重新尝试':'继续训练'}</button>}
     </>}</footer>}
    </div>
    <div className="training-module" hidden={section!=='history'}>
-    {current.attempts.length>0?<ol className="training-attempts" aria-label="执行记录">{current.attempts.map(a=><li key={String(a.id)}><strong>{String(a.unit_id)}</strong><span className={'status-text status-'+statusTone(String(a.status))}>{labels[String(a.status)]||String(a.status)}</span><span className="training-attempt-time">{Number(a.charged_seconds??a.observed_seconds??0).toFixed(1)} 秒</span>{Boolean(a.error)&&<p className="status-text status-danger">{errors[String(a.error).split(':')[0]]||String(a.error)}</p>}</li>)}</ol>:<p className="training-empty">暂无执行记录</p>}
+    {current.attempts.length>0?<ol className="training-attempts" aria-label="执行记录">{current.attempts.map(a=><li key={String(a.id)}><strong>{String(a.unit_id)}</strong><span className={'status-text status-'+statusTone(String(a.status))}>{labels[String(a.status)]||String(a.status)}</span><span className="training-attempt-time">{Number(a.charged_seconds??a.observed_seconds??0).toFixed(1)} 秒 · {(a.attempt_window_id??null)===(current.attempt_window?.id??null)?'本轮':'历史'}</span>{Boolean(a.error)&&<p className="status-text status-danger">{errors[String(a.error).split(':')[0]]||String(a.error)}</p>}</li>)}</ol>:<p className="training-empty">暂无执行记录</p>}
    </div>
    {!current.approval_ready&&current.status==='draft'&&<p className="training-notice">Agent 正在完成方案准备，本轮结束后可确认启动。</p>}
    {current.error&&<p role="alert" className="status-text status-danger">{errors[current.error.split(':')[0]]||current.error}</p>}
