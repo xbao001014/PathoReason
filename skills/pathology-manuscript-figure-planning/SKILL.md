@@ -2,7 +2,7 @@
 name: pathology-manuscript-figure-planning
 description: Select and review evidence-backed main and supplementary figures for computational and digital pathology manuscripts. Use for figure plans and scientific figure revisions across MIL, clinical validation, reader studies, foundation models, multimodal and spatial studies, tissue atlases, imaging pipelines, benchmarks, and evidence syntheses.
 metadata:
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # 病理论文配图规划
@@ -28,3 +28,5 @@ metadata:
 同一分析的多面板使用可比较的坐标、顺序和颜色。暂缓的面板保留在计划中，成稿仅引用实际生成并核查的图件。
 
 在 PathoReason 中，按 [稿件工作流接入](references/pathoreason.md) 复用 `figure_plan`、现有生成路线和审阅材料。出图和修订时，按 [图件自动核验](references/figure-validation.md) 绑定正文、图注及来源，并在登记前运行预检。
+
+涉及主模型变体、残差路径和逐条件结果的自动审核时，按 [执行证据语义核验](references/semantic-validation.md) 固定候选与指标身份，并读取宿主生成的证据块。研究解释仍沿用科学审核。

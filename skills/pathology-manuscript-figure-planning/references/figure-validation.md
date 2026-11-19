@@ -34,3 +34,5 @@ python scripts/manuscript_figures.py check --project PROJECT --manuscript manusc
 ## 数据图布局
 
 在实际输出尺寸用渲染器测量文字边界。曲线配在险表时，让图表共享时间轴、范围与刻度，按真实时间定位计数。逐列检查计数中心与刻度的像素位置，给首末列留空。为标题、全局图例和分面标题分配独立高度，测量它们的边界是否相交。把布局检查结果和对应图件 SHA-256 纳入 `figure_audit`，再检查实际成图。Matplotlib 图可调用 `pathoreason.figure_layout.check_at_risk` 与 `check_text_clearance`，用实际渲染对象得到检查记录。来源核验与布局核验各自记录。
+
+模型计算图与结果条件自动核验见 [执行证据语义核验](semantic-validation.md)。在已有版本、链接和几何核验基础上，按宿主固定的语义契约核对主候选、必要输入、任务头、结果主键和估计量。

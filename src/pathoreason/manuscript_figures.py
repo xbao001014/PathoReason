@@ -59,7 +59,7 @@ def _read(root, ref, name):
         raise ValueError(f"figure_{name}_changed_or_missing: {ref['path']}") from exc
 
 
-def check_figures(root, draft_path, draft, manifest, registered=None):
+def check_figures(root, draft_path, draft, manifest, registered=None, semantic_contract=None):
     paragraphs = _paragraphs(draft.decode("utf-8-sig"))
     links = {}
     for i, paragraph in enumerate(paragraphs):
@@ -134,4 +134,10 @@ def check_figures(root, draft_path, draft, manifest, registered=None):
         reports.append({"figure_number": number, "file": path, "sha256": digest, "sources": sources, "diagram_edges": edges})
     if set(links) != seen_paths:
         raise ValueError(f"figure_image_not_registered: {', '.join(sorted(set(links)-seen_paths))}")
-    return {"status": "passed", "manuscript_sha256": sha256(draft).hexdigest(), "figures": reports}
+    report = {"status": "passed", "manuscript_sha256": sha256(draft).hexdigest(), "figures": reports}
+    if semantic_contract:
+        from .manuscript_semantics import check_semantics
+        report["semantics"] = check_semantics(root,draft,manifest,semantic_contract)
+    elif manifest.get("semantic_contract"):
+        raise ValueError("semantic_contract_not_approved: bind the evidence contract in the blueprint or intake")
+    return report
