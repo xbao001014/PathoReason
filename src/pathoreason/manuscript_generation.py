@@ -128,7 +128,14 @@ def build_brief(graph):
     for from_id, to_id in semantics["edges"]:
         lines.append("  %s -> %s" % (from_id, to_id))
     dims = semantics["dimensions"]
-    if all(dims[key] is not None for key in ("feature", "hidden", "abmil", "task_head")):
+    lanes_v2 = (graph.get("semantics") or {}).get("panel_geometry") == "lanes-v2"
+    if lanes_v2:
+        # A lanes-v2 panel must not print a box-external global-dimension line and
+        # risk the model drawing it as extra text or extra connections; each node's
+        # own concrete label (all listed above) already carries its dimensions, so
+        # only the structure list is kept and the model is told not to add text.
+        lines.append("每节点标签自含其维度；不要把维度当作框外新文字、新节点或新连线绘制。")
+    elif all(dims[key] is not None for key in ("feature", "hidden", "abmil", "task_head")):
         lines.append("维度：输入特征 %d、隐藏宽 %d、AB-MIL 特征 %d、任务头输出 %d。"
                      % (dims["feature"], dims["hidden"], dims["abmil"], dims["task_head"]))
     else:

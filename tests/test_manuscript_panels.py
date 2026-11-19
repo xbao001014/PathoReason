@@ -34,18 +34,22 @@ def _host_key(monkeypatch):
 # Helpers
 # ---------------------------------------------------------------------------
 
-def _panel_contract(packet, layout="panels"):
+def _panel_contract(packet, layout="panels", geometry=None, main_condition=None):
     """Return a fresh contract reference whose adapter contract opts into panels."""
     root, _ref, _spec, _manifest, _body, put, contract = packet
     contract = deepcopy(contract)
     if layout is not None:
         contract["method_figure_layout"] = layout
+    if geometry is not None:
+        contract["method_panel_geometry"] = geometry
+    if main_condition is not None:
+        contract["main_condition"] = main_condition
     return put("inputs/panel-contract.json", contract)
 
 
-def _panel_group(packet, layout="panels"):
+def _panel_group(packet, layout="panels", geometry=None, main_condition=None):
     root = packet[0]
-    ref = _panel_contract(packet, layout)
+    ref = _panel_contract(packet, layout, geometry, main_condition)
     return ref, canonical_panels(root, ref)["group"]
 
 
@@ -99,7 +103,7 @@ def _write_archive(tmp_root, project_id, request_body, index):
 PROJECT_ID = "prj_panels_fixture"
 
 
-def _panel_packet(packet, layout="panels", data_root=None):
+def _panel_packet(packet, layout="panels", data_root=None, geometry=None):
     """Assemble a full panel figure group: graph/PNG/generation/review per panel.
 
     Each panel gets its own original image bytes, its own generation receipt (which
@@ -108,7 +112,7 @@ def _panel_packet(packet, layout="panels", data_root=None):
     panel image followed by its own numbered caption.
     """
     root, _, _spec, _manifest, _body, put, _contract = packet
-    ref, group = _panel_group(packet, layout)
+    ref, group = _panel_group(packet, layout, geometry)
     data_root = Path(data_root) if data_root is not None else (root / "_dataroot")
     entries, blocks, ids = [], [], []
     for spec in group["panels"]:
@@ -606,3 +610,223 @@ def test_panel_candidate_bytes_must_match_generation_receipt(packet, tmp_path):
     # rejected by the generation binding (or the archive candidate-bytes check).
     with pytest.raises(ValueError, match="panel_generation_candidate_bytes_mismatch|figure_generation_changed_or_missing"):
         _validate(root, ref, manifest, body, data_root)
+
+
+# ---------------------------------------------------------------------------
+# Frozen panel geometry: legacy canonical default vs. opt-in lanes-v2
+# ---------------------------------------------------------------------------
+
+def _cells(group, tag):
+    panel = next(p for p in group["panels"] if p["tag"] == tag)
+    return {name: node["at"] for name, node in panel["graph"]["nodes"].items()}, panel
+
+
+def _router_crossings(graph):
+    """Count real orthogonal route crossings produced by the shared diagram router.
+
+    Straight cell-to-cell lines misjudge diagonal fan-out edges, so this uses the
+    same ``diagram_geometry`` routes the raster/SVG renderers draw: each connection
+    is a polyline whose interior segments are checked for a proper orthogonal
+    crossing with another edge's interior segments. Edges sharing an endpoint and
+    overlaps at a shared bend are ignored; any other crossing is a layout smell.
+    """
+    from pathoreason.manuscript_diagram import diagram_geometry
+    _compact, _boxes, conns = diagram_geometry(graph)
+
+    def segments(points):
+        return [(points[k], points[k + 1]) for k in range(len(points) - 1)]
+
+    def horizontal(seg):
+        return seg[0][1] == seg[1][1]
+
+    def crosses(s1, s2):
+        h1, h2 = horizontal(s1), horizontal(s2)
+        if h1 == h2:
+            return False
+        if not h1:
+            s1, s2 = s2, s1
+        (x1, y1), (x2, y2) = sorted(s1)
+        (vx1, vy1), (vx2, vy2) = s2
+        vx = vx1
+        vy_low, vy_high = sorted((vy1, vy2))
+        return x1 < vx < x2 and vy_low < y1 < vy_high
+
+    count = 0
+    for i in range(len(conns)):
+        ei, pi = conns[i]
+        for j in range(i + 1, len(conns)):
+            ej, pj = conns[j]
+            if {ei["from"], ei["to"]} & {ej["from"], ej["to"]}:
+                continue
+            for s1 in segments(pi):
+                for s2 in segments(pj):
+                    if crosses(s1, s2):
+                        count += 1
+    return count
+
+
+def test_panel_geometry_defaults_to_canonical_and_rejects_unknown(packet):
+    from pathoreason.manuscript_panels import method_panel_geometry
+    root, _ref, _spec, _manifest, _body, put, contract = packet
+    # An absent key keeps the historical canonical geometry (old history safe).
+    assert method_panel_geometry(contract) == "canonical"
+    good = put("inputs/geo.json", {**contract, "method_panel_geometry": "lanes-v2"})
+    assert method_panel_geometry(json.loads((root / "inputs/geo.json").read_bytes())) == "lanes-v2"
+    bad = put("inputs/badgeo.json", {**contract, "method_panel_geometry": "lanes-v3"})
+    with pytest.raises(ValueError, match="method_panel_geometry_invalid"):
+        method_panel_geometry(json.loads((root / "inputs/badgeo.json").read_bytes()))
+    # lanes-v2 is refused for adapters without the pinned lanes table.
+    with pytest.raises(ValueError, match="panel_geometry_adapter_unsupported"):
+        method_panel_geometry({"adapter": "other/1", "method_panel_geometry": "lanes-v2"})
+
+
+def test_legacy_canonical_geometry_is_unchanged_and_byte_verified(packet):
+    """The default (no method_panel_geometry) must equal the explicit canonical one
+    and still verify; instance panels gain no ``panel_geometry`` semantics key."""
+    _ref, legacy = _panel_group(packet)
+    _ref, canonical = _panel_group(packet, geometry="canonical")
+    # The node placement and edges are identical whether the geometry key is absent
+    # (historical contract) or explicitly "canonical"; only the bound contract hash
+    # can differ. No canonical panel gains a panel_geometry semantics key.
+    for old, new in zip(legacy["panels"], canonical["panels"]):
+        assert old["graph"]["nodes"] == new["graph"]["nodes"]
+        assert old["edges"] == new["edges"]
+    for spec in legacy["panels"] + canonical["panels"]:
+        assert "panel_geometry" not in spec["graph"]["semantics"]
+        verify_panel_graph(legacy if spec in legacy["panels"] else canonical,
+                           spec["graph"], spec["panel"])
+    cells, _b = _cells(legacy, "B")
+    assert cells["kmean"] == [0, 0] and cells["kv"][0] == 1
+
+
+def test_lanes_v2_instance_matches_frozen_coordinates(packet):
+    _ref, group = _panel_group(packet, geometry="lanes-v2")
+    a, aa = _cells(group, "A")
+    assert a["features"] == [0, 1] and a["scale"] == [1, 1] and a["norm"] == [2, 1]
+    assert a["key"] == [3, 0] and a["value"] == [3, 1] and a["query"] == [3, 2]
+    assert a["kmean"] == [4, 0] and a["kv"] == [4, 1]
+    # Q has no same-row downstream in instance: it feeds only the next panel.
+    assert all(not (aa["graph"]["nodes"][n]["at"][1] == a["query"][1] and a["query"][0] <
+                    aa["graph"]["nodes"][n]["at"][0]) for n in aa["graph"]["nodes"])
+    b, bb = _cells(group, "B")
+    assert b["kmean"] == [0, 0] and b["query"] == [0, 1] and b["kv"] == [0, 2]
+    assert b["denominator"] == [1, 0] and b["numerator"] == [1, 2] and b["divide"] == [2, 1]
+    c, _cc = _cells(group, "C")
+    assert c["project"] == [0, 1] and c["residual_scale"] == [1, 1] and c["add"] == [2, 1]
+    assert c["scale"] == [2, 2]           # scaled x rises into the Add from below
+    d, dd = _cells(group, "D")
+    assert d["add"] == [0, 1] and d["encode"] == [1, 1] and d["pool"] == [2, 1]
+    assert d["head"] == [3, 1] and d["output"] == [4, 1]
+    assert d["attention"] == [2, 0]        # above, between encode and pool
+    # encode -> pool is a straight horizontal edge on the lower main row; a real
+    # router yields a single segment that never dips through the attention row.
+    from pathoreason.manuscript_diagram import diagram_geometry
+    _compact, _boxes, conns = diagram_geometry(dd["graph"])
+    assert [pts for e, pts in conns if e["from"] == "encode" and e["to"] == "pool"]
+    for tag in ("A", "B", "C", "D"):
+        _cells_map, panel = _cells(group, tag)
+        assert _router_crossings(panel["graph"]) == 0, tag
+    for spec in group["panels"]:
+        verify_panel_graph(group, spec["graph"], spec["panel"])
+
+
+def test_legacy_and_lanes_v2_carry_same_structure(packet):
+    """Geometry only moves nodes: ids, labels, edges and source/locator are exact."""
+    _ref, legacy = _panel_group(packet)
+    _ref, lanes = _panel_group(packet, geometry="lanes-v2")
+    spec = packet[2]
+    canonical = {(e["from"], e["to"]): (e["source"], e["locator"]) for e in spec["graph"]["edges"]}
+    for old, new in zip(legacy["panels"], lanes["panels"]):
+        assert old["panel"] == new["panel"] and old["tag"] == new["tag"]
+        assert old["edges"] == new["edges"]
+        assert {n: v["label"] for n, v in old["graph"]["nodes"].items()} == \
+               {n: v["label"] for n, v in new["graph"]["nodes"].items()}
+        for edge in new["edges"]:
+            assert (edge["source"], edge["locator"]) == canonical[(edge["from"], edge["to"])]
+
+
+def _shared_packet(packet):
+    """A real derived bag_shared contract (main_condition shared) over the fixture."""
+    return _panel_contract(packet, geometry="lanes-v2", main_condition="shared")
+
+
+def test_bag_shared_groups_all_25_edges_without_crossing(packet):
+    """The real bag_shared graph (25 edges) must partition exactly and cross-free.
+
+    This is the derived canonical graph, not a hand-built fixture: the shared
+    ``query -> shared_query -> numerator/denominator`` path is a real edge set.
+    """
+    from pathoreason.manuscript_semantics import expected
+    root = packet[0]
+    ref = _shared_packet(packet)
+    spec = expected(root, ref)
+    assert spec["mode"] == "bag_shared"
+    full = {(e["from"], e["to"]) for e in spec["graph"]["edges"]}
+    assert len(full) == 25
+    group = canonical_panels(root, ref)["group"]
+    union = [(e["from"], e["to"]) for p in group["panels"] for e in p["edges"]]
+    assert sorted(union) == sorted(full) and len(union) == len(set(union)) == 25
+    cells_b, b = _cells(group, "B")
+    # query folds horizontally into shared_query on the median row, one row above
+    # kv, so the arrow never reaches across S.
+    assert cells_b["query"] == [0, 1] and cells_b["shared_query"] == [1, 1]
+    assert cells_b["kmean"] == [1, 0] and cells_b["kv"] == [1, 2]
+    assert cells_b["denominator"] == [2, 0] and cells_b["numerator"] == [2, 2]
+    assert cells_b["divide"] == [3, 1]
+    assert _router_crossings(b["graph"]) == 0
+    # Real router: query -> shared_query stays above the kv box (never through S).
+    from pathoreason.manuscript_diagram import diagram_geometry
+    _compact, boxes, conns = diagram_geometry(b["graph"])
+    route = [pts for e, pts in conns if e["from"] == "query" and e["to"] == "shared_query"][0]
+    left, top, right, bottom = boxes["kv"]
+    assert not any(left < x < right and top < y < bottom for x, y in route)
+    for spec in group["panels"]:
+        verify_panel_graph(group, spec["graph"], spec["panel"])
+
+
+def test_bag_shared_verifies_under_both_geometries(packet):
+    """bag_shared derives and self-verifies under canonical and lanes-v2; the fold
+    is placed without a cell collision in both (an instance-only crash is not
+    papered over by a geometry fake fixture)."""
+    from pathoreason.manuscript_semantics import expected
+    root = packet[0]
+    for geometry in ("canonical", "lanes-v2"):
+        ref = _panel_contract(packet, geometry=geometry, main_condition="shared")
+        spec = expected(root, ref)
+        assert len(spec["graph"]["edges"]) == 25
+        group = canonical_panels(root, ref)["group"]
+        for panel in group["panels"]:
+            cells = {n: v["at"] for n, v in panel["graph"]["nodes"].items()}
+            assert len(cells) == len({tuple(c) for c in cells.values()}), (geometry, panel["tag"])
+            verify_panel_graph(group, panel["graph"], panel["panel"])
+
+
+def test_lanes_v2_panel_prompt_drops_external_dimension_line(packet):
+    from pathoreason.manuscript_generation import build_brief
+    _ref, legacy = _panel_group(packet)
+    _ref, lanes = _panel_group(packet, geometry="lanes-v2")
+    for group in (legacy, lanes):
+        for spec in group["panels"]:
+            brief = build_brief(spec["graph"])
+            # Every node's own concrete label and the full edge list survive.
+            for name, node in spec["graph"]["nodes"].items():
+                assert node["label"].replace("\n", " ") in brief
+            for edge in spec["edges"]:
+                assert "%s -> %s" % (edge["from"], edge["to"]) in brief
+    # The canonical default keeps the historical dimension line; lanes-v2 drops the
+    # box-external repeat and tells the model not to draw it as new text/arrows.
+    d_legacy = build_brief(_cells(legacy, "D")[1]["graph"])
+    d_lanes = build_brief(_cells(lanes, "D")[1]["graph"])
+    assert "维度（仅本面板出现的量）" in d_legacy
+    assert "维度（仅本面板出现的量）" not in d_lanes
+    assert "不要把维度当作框外新文字" in d_lanes
+
+
+def test_lanes_v2_formal_gate_passes_with_matching_geometry(packet):
+    """The whole group gate still passes when the frozen contract opts into
+    lanes-v2; the geometry is read from the same contract at derive/verify time."""
+    root, ref, manifest, body, data_root = _panel_packet(packet, geometry="lanes-v2")
+    report = _validate(root, ref, manifest, body, data_root)
+    assert report["status"] == "passed"
+    for spec in canonical_panels(root, ref)["group"]["panels"]:
+        assert spec["graph"]["semantics"]["panel_geometry"] == "lanes-v2"

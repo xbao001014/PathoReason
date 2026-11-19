@@ -145,11 +145,56 @@ def _write(target, name, obj):
 
 
 def _parse_json(text):
-    start = text.find("{")
-    end = text.rfind("}")
-    if start == -1 or end <= start:
+    """Parse the reviewer's single JSON reply, tolerating only exact re-sends.
+
+    The reviewer is instructed to emit exactly one JSON object (optionally inside
+    a code fence). Ordinary single-object and fenced replies parse as before. If
+    the model emitted more than one top-level JSON value (e.g. it re-sent the same
+    object twice), the values are accepted ONLY when every one parses and every
+    value is a structurally identical object; the duplicate is collapsed to a
+    single object. Any conflict, a non-object value, or a value that does not
+    parse blocks -- this never "picks the first JSON" out of mixed output.
+    """
+    decoder = json.JSONDecoder()
+    values, index = [], 0
+    length = len(text)
+    while index < length:
+        char = text[index]
+        if char.isspace():
+            index += 1
+            continue
+        # A fence is scaffolding only as a standalone complete line: exactly
+        # ``` or ```json (case-insensitive, surrounding whitespace allowed). Any
+        # other suffix (e.g. ```json{"x":2}) is unknown output and must block --
+        # we never skip arbitrary tokens after the ticks. Ticks inside a decoded
+        # JSON string are never inspected here, so string contents are preserved.
+        if text.startswith("```", index):
+            line_start = text.rfind("\n", 0, index) + 1
+            line_end = text.find("\n", index)
+            if line_end == -1:
+                line_end = length
+            line = text[line_start:line_end].strip().lower()
+            if line not in ("```", "```json"):
+                raise ValueError("visual_review_output_not_json")
+            index = line_end + 1
+            continue
+        try:
+            value, end = decoder.raw_decode(text, index)
+        except ValueError as exc:
+            raise ValueError("visual_review_output_not_json") from exc
+        values.append(value)
+        index = end
+    if not values:
         raise ValueError("visual_review_output_not_json")
-    return json.loads(text[start:end + 1])
+    first = values[0]
+    # The reply must be a JSON object even in the ordinary single-value case.
+    if not isinstance(first, dict):
+        raise ValueError("visual_review_output_not_json")
+    # Multiple top-level values: accept only exact structural re-sends.
+    for value in values[1:]:
+        if not isinstance(value, dict) or value != first:
+            raise ValueError("visual_review_output_conflicting_json")
+    return first
 
 
 # ---------------------------------------------------------------------------

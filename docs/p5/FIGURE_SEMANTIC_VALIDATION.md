@@ -61,3 +61,17 @@ PNG/JPEG 可通过同一初稿语义门禁；清单中的 diagram 是内部证�
 5. **请求留存**（`manuscript_generation_archive.py`）。付费前把 bound `request.json` 精确原字节按 SHA 排他原子存档（永不覆盖；同输出编号已付费后拒绝重复付费，不同输出的合法新生图各自成档）；生命周期追加写入 `events/<sha>.jsonl`，失败记录保留；未登记项目原流程不变。
 
 工程回归见 `tests/test_manuscript_panels.py`（真实 CLI `panels`/`numeric` 路径、完整 group 通过、单图/漏面板/多面板/错桥维度/串用复核/错图注/缺档/换档失败、旧 v1 回读、三处数值定位）。本轮为合成夹具，未调用付费生图或模型；真实验收由外层另行发起。
+
+## 2026-11-19 面板几何 lanes-v2（冻结选项，旧默认保持可验证）
+
+针对 CESC 真实首图复盘中暴露的布局问题（A 首图盲审把同行近邻误判为边、B 构图参考因 `_pinned_rows` 把 kmean/kv/Q 横排出现回向与交叉、C 两个入 Add 箭头紧邻、D 的 `encode→pool` 直箭杆被框外重复维度字打断），仅优化已支持 `linear-context-abmil/1` 的面板布局，不改科学方向/终点/标签或门禁等级：
+
+1. **冻结几何选项**（`manuscript_panels.py`）。契约新增可选 `method_panel_geometry`：缺省/`"canonical"` 完全保留旧 `_pinned_rows` 几何（实例面板逐字节不变，历史面板组可复验），`"lanes-v2"` 为显式 opt-in。`method_panel_geometry(contract)` 在 `canonical_panels`（evidence/付费 genrequest/正式门禁共用）单一读取；未知值拒绝，非受支持适配器用 lanes-v2 拒绝。每面板图仅在 lanes-v2 下带 `semantics.panel_geometry="lanes-v2"`，`verify_panel_graph` 要求面板几何与派生面板一致，跨几何面板被拒。
+
+2. **lanes-v2 显式坐标**（仅移动节点，id/label/边/`source`/`locator` 全部逐字保留）。A：`features/scale/norm` 在中行 `[0,1]/[1,1]/[2,1]`，`K/V/Q` `[3,0]/[3,1]/[3,2]`，`kmean/kv` `[4,0]/[4,1]`，Q 无同行下游。B（instance）：`kmean/query/kv` `[0,0]/[0,1]/[0,2]`，`denominator/numerator` `[1,0]/[1,2]`，`divide` `[2,1]`。B（bag_shared）：`query/shared_query` 同中行 `[0,1]/[1,1]`，`kmean/kv` `[1,0]/[1,2]`，`denominator/numerator` `[2,0]/[2,2]`，`divide` `[3,1]`——`query→shared_query` 为短水平折入，不穿越 S。C：`scale` 置于 Add 同列下方 `[2,2]`，scaled x 自下向上进入 Add，`project/residual_scale` 主线自左进入 Add 不同边框。D：`attention` 在 `encode/pool` 之间上方 `[2,0]`，`add/encode/pool/head/output` 保持下排主线，`encode→pool` 直接水平。
+
+3. **bag_shared 分割缺陷修复**。`shared_query` 加入 B 的 sink 集（仅在该节点存在时生效，instance 无此节点故实例分图不变）；真实 derived canonical bag_shared 现覆盖全部 25 条边，`query→shared_query` 不再 `panel_edge_unassigned`；lanes-v2/canonical 两种几何下 bag_shared 均无单元格碰撞。
+
+4. **盲读与提示词约束**（`manuscript_visual_review.py`、`manuscript_generation.py`）。盲读明确：只在沿连续箭杆追到箭头时才报告有向边，同一行近邻不算连线，纯近似转折/坐标不确定不等于边不确定；方向、箭头终点或标签归属的疑问仍判不确定。lanes-v2 面板的比较提示额外声明不要因同行近邻或框外文字/近线当作新节点/新标签/新连接。lanes-v2 面板生成 brief 不再打印框外“仅本面板出现的量”维度行（各节点标签已自含维度），并要求不得把维度当作框外新文字或新连接；canonical 默认 brief 逐字不变。
+
+工程回归见 `tests/test_manuscript_panels.py` 新增：默认即 canonical 且未知几何拒绝、lanes-v2 实例逐坐标、lanes-v2 与 canonical 结构互等、真实 bag_shared 25 边全覆盖与路由零穿越（`query→shared_query` 不穿 kv 框）、bag_shared 在两种几何下自验、lanes-v2 面板 brief 去框外维度行、lanes-v2 整组正式门禁通过。合成参考样图 `/tmp/opencode/refs/*.png`（程序渲染，非付费生成）用于人工核对 A–D 与 bag_shared-B。本轮为隔离 worktree 合成夹具，未改运行配置/研究材料，未调用付费生图或模型，未提交；是否冻结部署由当前验收结果决定。

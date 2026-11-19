@@ -194,12 +194,21 @@ def blind_read_instruction(image_sha256):
         "You are an isolated visual reviewer. Do not invoke any tool, skill, or web lookup. "
         "The original raster image is attached as a file part; look at it directly and do not "
         "read any blueprint, draft or prior report. Reply with a single JSON object and nothing "
-        "else (no prose, no code fence) containing an 'observations' field: 'nodes' (a list of "
+        "else (no prose, no code fence, and do not repeat or split it into several objects) "
+        "containing an 'observations' field: 'nodes' (a list of "
         "{id, label, center:[x,y]} for every node label you can actually read), 'edges' (a list "
         "of {id, from_label, to_label, from_point:[x,y], to_point:[x,y]} for every directed arrow "
         "you can observe between named nodes), and 'uncertain' (a list of things you cannot read "
         "or cannot confirm). Record approximate pixel coordinates. Never mark something as seen "
-        "if you cannot read it; put it in 'uncertain'. Do not use any blueprint node ids here."
+        "if you cannot read it; put it in 'uncertain'. Do not use any blueprint node ids here. "
+        "Counting an edge: report a directed edge only when you can follow one continuous drawn "
+        "arrow shaft all the way to its arrowhead on the target node; record from_point on the "
+        "source and to_point at that arrowhead. Two nodes that merely sit next to each other on "
+        "the same row are NOT connected and must not be reported as an edge. A purely approximate "
+        "bend position or inexact/slightly uncertain coordinates are NOT a reason to doubt an edge "
+        "whose shaft and arrowhead you can actually see; do not put such a visible edge in "
+        "'uncertain' over coordinates alone. Any real question about direction, which node the "
+        "arrowhead ends on, or the label the edge belongs to still means the edge is uncertain."
     )
 
 
@@ -211,7 +220,9 @@ def caption_sha256(text):
 
 def comparison_instruction(graph, caption=None):
     instruction = (
-        "Map your earlier observations to the graph contract. Produce a JSON object with a "
+        "Map your earlier observations to the graph contract. Reply with exactly one JSON object "
+        "and nothing else (no prose, no code fence, do not repeat or split it into several "
+        "objects). Produce a JSON object with a "
         "'comparison' field and a 'caption_status' field. 'comparison' contains: 'nodes' keyed by "
         "blueprint node id, each {status: 'passed'|'blocked', observation_id, finding}; 'edges' as "
         "a list of {from, to, status, observation_id, finding, from_point, to_point}; 'unresolved' "
@@ -222,6 +233,15 @@ def comparison_instruction(graph, caption=None):
     )
     if caption is not None:
         instruction += "\nCaption to verify against:\n" + caption
+    if ((graph.get("semantics") or {}).get("panel_geometry") == "lanes-v2"):
+        instruction += (
+            "\nLane layout: this panel places each node on its own lane/cell; an arrow only "
+            "exists where a drawn shaft reaches an arrowhead, never because two nodes share or "
+            "sit near a row. If the figure printed any global dimensions or extra notes outside "
+            "the node boxes, do not treat that printed text or any line near it as a new node, a "
+            "new label, or a new connection; verify only each node's own concrete label and the "
+            "listed structure."
+        )
     instruction += "\nGraph contract:\n" + json.dumps(graph, ensure_ascii=False)
     return instruction
 

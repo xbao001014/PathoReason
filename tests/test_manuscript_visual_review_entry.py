@@ -779,3 +779,58 @@ def test_main_blocks_unknown_report_without_verifiable_state(packet, monkeypatch
     with pytest.raises(ValueError, match="visual_review_cached_request_unrecoverable"):
         asyncio.run(entry._main(_main_args(root, caption)))
     assert calls == []
+
+
+# ---------------------------------------------------------------------------
+# Output parsing: single object / fence OK; exact re-send collapses; conflict blocks
+# ---------------------------------------------------------------------------
+
+def test_parse_json_accepts_single_object_and_fence():
+    entry = _import_entry()
+    assert entry._parse_json('{"observations": {"nodes": []}}') == {"observations": {"nodes": []}}
+    fenced = '```json\n{"comparison": {"nodes": {}}, "caption_status": "passed"}\n```'
+    assert entry._parse_json(fenced)["caption_status"] == "passed"
+    # Fences/backticks inside a decoded JSON string are real content, not stripped.
+    keep = {"finding": "label reads ```raw``` and 42", "status": "passed"}
+    assert entry._parse_json("```json\n" + json.dumps(keep) + "\n```") == keep
+    assert entry._parse_json(json.dumps(keep)) == keep
+    # A single non-object value is refused even without duplication.
+    with pytest.raises(ValueError, match="visual_review_output_not_json"):
+        entry._parse_json("[1, 2, 3]")
+    # Only exact standalone fence lines are scaffolding; any other suffix blocks
+    # (never skip tokens after the ticks), including a contradictory JSON hidden
+    # after a fence on the same line.
+    good = json.dumps({"comparison": {"nodes": {}}, "caption_status": "passed"})
+    for bad_tail in (good + "\n```" + " " + json.dumps(
+            {"comparison": {"nodes": {"x": 1}}, "caption_status": "passed"}),
+                     good + "\n```json" + json.dumps({"caption_status": "blocked"}),
+                     good + "\n```yaml\n" + good):
+        with pytest.raises(ValueError, match="visual_review_output_"):
+            entry._parse_json(bad_tail)
+
+
+def test_parse_json_collapses_exact_repeats():
+    entry = _import_entry()
+    one = {"comparison": {"nodes": {"a": 1}}, "caption_status": "passed"}
+    blob = json.dumps(one, ensure_ascii=False)
+    # Two and three byte-identical re-sends collapse to one object (no first-pick).
+    assert entry._parse_json(blob + "\n" + blob) == one
+    assert entry._parse_json(blob + "\n" + blob + "\n```\n" + blob + "\n```") == one
+
+
+def test_parse_json_blocks_conflicting_or_unknown_multi_output():
+    entry = _import_entry()
+    a = {"comparison": {"nodes": {"a": 1}}, "caption_status": "passed"}
+    b = {"comparison": {"nodes": {"a": 2}}, "caption_status": "passed"}
+    with pytest.raises(ValueError, match="visual_review_output_conflicting_json"):
+        entry._parse_json(json.dumps(a) + "\n" + json.dumps(b))
+    # A non-object extra value (e.g. a stray number) is not a re-send -> block
+    # (either the not-json or conflicting-json refusal is a valid block).
+    with pytest.raises(ValueError, match="visual_review_output_(not_json|conflicting_json)"):
+        entry._parse_json(json.dumps(a) + "\n42")
+    # Two identical non-object values are also refused (never "pick the first").
+    with pytest.raises(ValueError, match="visual_review_output_not_json"):
+        entry._parse_json("42 42")
+    # Garbage that does not parse blocks rather than being substringed.
+    with pytest.raises(ValueError, match="visual_review_output_not_json"):
+        entry._parse_json('{"unterminated": 1')
