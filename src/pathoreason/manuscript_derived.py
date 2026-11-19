@@ -283,10 +283,17 @@ def split_places(draft, caption=None):
         abstract_span = (start, following if following is not None else len(text))
     abstract = text[abstract_span[0]:abstract_span[1]] if abstract_span[0] is not None else ""
     remainder = (text[:abstract_span[0]] + text[abstract_span[1]:]) if abstract_span[0] is not None else text
-    caption_text = caption if isinstance(caption, str) else ""
+    if isinstance(caption, str):
+        captions = [caption]
+    elif isinstance(caption, (list, tuple)):
+        captions = [text for text in caption if isinstance(text, str)]
+    else:
+        captions = []
+    caption_text = "\n\n".join(text for text in captions if text.strip())
     body = remainder
-    if caption_text.strip():
-        body = body.replace(caption_text, "")
+    for text in captions:
+        if text.strip():
+            body = body.replace(text, "")
     return {"abstract": abstract, "body": body, "caption": caption_text}
 
 

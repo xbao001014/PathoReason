@@ -283,10 +283,27 @@ def expected(root, reference):
             "source_refs":list(sources.values())}
 
 
+def _manifest_captions(manifest):
+    """Return every actual registered figure caption as a nonempty string.
+
+    The same validated list feeds the caption surface for both panel and legacy
+    packages, so no caption can be silently omitted or reach ``str.replace`` as a
+    non-string value.
+    """
+    captions=[]
+    for figure in manifest.get("figures",[]):
+        caption=figure.get("caption") if isinstance(figure,dict) else None
+        if not isinstance(caption,str) or not caption.strip():
+            raise ValueError("semantic_caption_mismatch")
+        captions.append(caption)
+    return captions
+
+
 def check_semantics(root, draft, manifest, reference):
     spec=expected(root,reference)
     if manifest.get("semantic_contract")!=reference:
         raise ValueError("semantic_contract_binding_required")
+    captions=_manifest_captions(manifest)
     diagrams=[f for f in manifest.get("figures",[]) if f.get("kind")=="diagram" or f.get("diagram")]
     # Split out panel sub-graphs (each carries semantics.panel) from a legacy single
     # full-graph figure. Panel mode requires the complete canonical group; legacy
@@ -308,10 +325,7 @@ def check_semantics(root, draft, manifest, reference):
             refs={(r["path"],r["sha256"]) for r in figure.get("sources",[])}
             if not {(r["path"],r["sha256"]) for r in spec["source_refs"]}<=refs:
                 raise ValueError("semantic_figure_sources_incomplete")
-        for figure in manifest.get("figures",[]):
-            if not str(figure.get("caption","")).strip():
-                raise ValueError("semantic_caption_mismatch")
-        return _finish_semantics(root,spec,draft,contract)
+        return _finish_semantics(root,spec,draft,contract,captions=captions)
     if len(diagrams)!=1:
         raise ValueError("semantic_main_diagram_required")
     diagram,=diagrams
@@ -336,7 +350,7 @@ def check_semantics(root, draft, manifest, reference):
         raise ValueError("semantic_figure_sources_incomplete")
     if diagram.get("caption")!=spec["caption"]:
         raise ValueError("semantic_caption_mismatch")
-    return _finish_semantics(root,spec,draft,contract)
+    return _finish_semantics(root,spec,draft,contract,captions=captions)
 
 
 def _entry_panel_number(root,figure):
@@ -350,18 +364,25 @@ def _entry_panel_number(root,figure):
     return (graph.get("semantics") or {}).get("panel")
 
 
-def _finish_semantics(root,spec,draft,contract):
+def _finish_semantics(root,spec,draft,contract,captions=None):
     body=draft.decode("utf-8-sig")
     for name,text in spec["blocks"].items():
         if body.count(text)!=1:
             raise ValueError(f"semantic_{name}_block_mismatch")
     if len(BLOCK.findall(body))!=2:
         raise ValueError("semantic_duplicate_evidence_blocks")
+    # Legacy single-graph packages keep the exact main caption. Panel packages pass
+    # their registered manifest captions so the caption surface is the real text a
+    # reader sees, not the unused full-diagram caption from the contract.
+    captions=[spec["caption"]] if captions is None else list(captions)
     from .manuscript_derived import check_three_places, extract_percentages, strip_percentages, has_chinese_decimal
     if spec.get("derived"):
         round_values=_raw_round_values(root,contract,spec)
-        check_three_places(spec["derived"], body, round_values, spec["caption"])
-    narrative=BLOCK.sub("",body).replace(spec["caption"],"")
+        check_three_places(spec["derived"], body, round_values,
+                           captions[0] if len(captions)==1 else captions)
+    narrative=BLOCK.sub("",body)
+    for caption in captions:
+        narrative=narrative.replace(caption,"")
     narrative=re.sub(r"<!--.*?-->", "", narrative,flags=re.DOTALL)
     for paragraph in re.split(r"\n\s*\n",narrative):
         bare=strip_percentages(paragraph)

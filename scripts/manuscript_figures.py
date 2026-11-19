@@ -123,7 +123,7 @@ def main():
         # real CLI check verifies the signed visual review instead of failing with
         # visual_review_host_key_unavailable. The key itself is never read or passed
         # by the drafting agent; only the configured data_root location is forwarded.
-        review_scope = {"data_root": settings()["data_root"]}
+        review_scope = {"data_root": settings()["data_root"], "project_id": args.project}
         report = check_figures(root, args.manuscript, draft, manifest,
                                semantic_contract=reference, review_scope=review_scope)
         print(json.dumps(report, ensure_ascii=False, indent=2))

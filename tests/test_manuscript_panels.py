@@ -16,6 +16,7 @@ from test_raster_method_review import (  # noqa: F401
     KEY, _observations, _comparison, _request, png,
 )
 from pathoreason.manuscript_figures import check_figures
+import pathoreason.manuscript_semantics as semantics
 from pathoreason.manuscript_panels import (
     SCHEMA, canonical_panels, derive_panels, method_figure_layout, panel_mode_enabled,
     verify_panel_graph,
@@ -92,12 +93,44 @@ def _write_archive(tmp_root, project_id, request_body, index):
         "schema": "method-figure-candidate/1.0", "status": "pending_review",
         "sha256": request_body["_image_sha"], "request_sha256": request_sha,
         "image": "original.png", "prompt": request_body["prompt"],
-        "model": request_body["provider_config"]["model"],
+        "provider": request_body["config"]["provider"],
+        "model": request_body["config"]["model"],
         "reference_image_count": 1,
     }
     candidate_path.write_text(json.dumps(candidate, ensure_ascii=False))
     bind_candidate_receipt(tmp_root, project_id, request_sha, str(candidate_path), candidate)
     return request_sha, candidate_path
+
+
+def _rewrite_panel_archive(root, entry, data_root, mutate_request=None,
+                           mutate_candidate=None):
+    """Rebuild one panel's archived request/candidate with targeted mutations."""
+    from pathoreason.manuscript_generation_archive import (
+        archive_request_bytes, bind_candidate_receipt, load_archive,
+    )
+    generation = json.loads((root / entry["generation"]["path"]).read_bytes())
+    archive = load_archive(data_root, PROJECT_ID, generation["request_sha256"])
+    request_body = deepcopy(archive["request"])
+    if mutate_request:
+        mutate_request(request_body)
+    request_bytes = json.dumps(request_body, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
+    if request_bytes == archive["bytes"] and mutate_candidate:
+        # A candidate-only mutation keeps the same request bytes/digest; add a
+        # harmless fixture marker so the archive gets a distinct digest instead of
+        # colliding with the already-bound original candidate receipt.
+        request_body["_fixture_request_variant"] = "candidate-only-mutation"
+        request_bytes = json.dumps(request_body, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
+    request_sha = archive_request_bytes(data_root, PROJECT_ID, request_bytes)["request_sha256"]
+    candidate = deepcopy(generation)
+    candidate["request_sha256"] = request_sha
+    if mutate_candidate:
+        mutate_candidate(candidate)
+    candidate_bytes = json.dumps(candidate, ensure_ascii=False).encode("utf-8")
+    candidate_path = Path(data_root) / "candidates" / ("candidate-mut-%s.json" % request_sha[:12])
+    candidate_path.write_bytes(candidate_bytes)
+    bind_candidate_receipt(data_root, PROJECT_ID, request_sha, str(candidate_path), candidate)
+    (root / entry["generation"]["path"]).write_bytes(candidate_bytes)
+    entry["generation"]["sha256"] = sha256(candidate_bytes).hexdigest()
 
 
 PROJECT_ID = "prj_panels_fixture"
@@ -130,7 +163,8 @@ def _panel_packet(packet, layout="panels", data_root=None, geometry=None):
             "blueprint": {"path": graph_ref["path"], "sha256": graph_ref["sha256"]},
             "sources": [graph_ref["path"], *[s["path"] for s in _spec["source_refs"]]],
             "panel": panel_id, "_image_sha": image_ref["sha256"],
-            "provider_config": {"provider": "seedream", "model": "seedream-test", "size": "2K"},
+            "config": {"provider": "seedream", "model": "seedream-test",
+                       "api_key_env": "ARK_API_KEY", "size": "2K"},
         }
         request_sha, candidate_path = _write_archive(data_root, PROJECT_ID, archive_request, panel)
         # The registered generation receipt must be the EXACT archived candidate
@@ -368,6 +402,66 @@ def test_legacy_contract_still_reads_single_image(packet):
     assert report["status"] == "passed"
 
 
+def _panel_semantics_packet(packet):
+    root, _ref, spec, _manifest, _body, put, _contract = packet
+    ref, group = _panel_group(packet, "panels")
+    entries, blocks = [], []
+    for panel in group["panels"]:
+        graph_ref = put("manuscript/sem-%s-graph.json" % panel["tag"], panel["graph"])
+        caption = "图 1%s. 面板 %s。" % (panel["tag"], panel["title"])
+        entries.append({"artifact_id": "art_sem_%s" % panel["tag"],
+                        "figure_number": "1%s" % panel["tag"],
+                        "kind": "diagram", "caption": caption,
+                        "sources": spec["source_refs"], "diagram": graph_ref})
+        blocks.append("![Panel %s](panel-%s.png)\n\n%s" % (panel["tag"], panel["tag"], caption))
+    manifest = {"semantic_contract": ref, "figures": entries}
+    body = "\n\n".join(["# Study", "## 摘要\n\nNo unbound percentage here.",
+                        "## 1 方法", spec["blocks"]["method"], *blocks,
+                        spec["blocks"]["results"]])
+    return root, ref, manifest, body
+
+
+def test_panel_semantics_checks_actual_manifest_caption(packet):
+    from pathoreason.manuscript_semantics import check_semantics
+    root, ref, manifest, body = _panel_semantics_packet(packet)
+    assert check_semantics(root, body.encode(), manifest, ref)["mode"] == "instance"
+    entry = manifest["figures"][0]
+    entry["caption"] = "图 1A. 面板 输入缩放与 QKV，降低 9.99%。"
+    body = body.replace("图 1A. 面板 输入缩放与 QKV。", entry["caption"])
+    # Abstract and body stay correct; only the actual registered caption surface
+    # carries the unbound percentage, so the finding must be attributed to caption.
+    with pytest.raises(ValueError, match=r"derived_unregistered_percentage\[caption\]"):
+        check_semantics(root, body.encode(), manifest, ref)
+
+
+def test_semantics_rejects_nonstring_figure_caption(packet):
+    from pathoreason.manuscript_semantics import check_semantics
+    root, ref, manifest, body = _panel_semantics_packet(packet)
+    manifest["figures"][0]["caption"] = ["not", "a", "string"]
+    with pytest.raises(ValueError, match="semantic_caption_mismatch"):
+        check_semantics(root, body.encode(), manifest, ref)
+
+
+def test_legacy_semantics_checks_supplemental_manifest_caption(packet):
+    from pathoreason.manuscript_semantics import check_semantics
+    root, ref, _spec, manifest, _body, _put, _contract = packet
+    # Keep the exact legacy main caption/diagram and append a supplemental figure
+    # whose unbound percentage must be attributed to the caption surface.
+    assert manifest["figures"][0]["kind"] == "diagram"
+    body = "\n\n".join(["# Study", "## 摘要\n\nNo unbound percentage here.",
+                        "## 1 方法", _spec["blocks"]["method"],
+                        "![Main](%s)\n\n%s" % (Path(manifest["figures"][0]["file"]).name,
+                                                manifest["figures"][0]["caption"]),
+                        "![Extra](extra.png)\n\n图 1S. 补充说明，降低 9.99%。",
+                        _spec["blocks"]["results"]])
+    extra = {"artifact_id": "art_extra", "figure_number": "1S", "kind": "illustration",
+             "caption": "图 1S. 补充说明，降低 9.99%。", "sources": _spec["source_refs"]}
+    manifest["figures"].append(extra)
+    manifest["artifact_ids"].append("art_extra")
+    with pytest.raises(ValueError, match=r"derived_unregistered_percentage\[caption\]"):
+        semantics.check_semantics(root, body.encode(), manifest, ref)
+
+
 # ---------------------------------------------------------------------------
 # Three-place derived percentages and numeric preflight
 # ---------------------------------------------------------------------------
@@ -523,6 +617,27 @@ def test_cli_panels_prepares_group_and_requests(packet, monkeypatch, tmp_path):
         check_generation_request(root, body, reference=ref)
 
 
+def test_cli_check_forwards_project_scope_to_panel_archive(packet, monkeypatch, tmp_path):
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    (root / "manuscript").mkdir(exist_ok=True)
+    (root / "manuscript/draft.md").write_bytes(body.encode())
+    (root / "manuscript/manifest.json").write_text(json.dumps(manifest))
+    cli = _stub_cli(monkeypatch, root, ref, data_root)
+    rc, out = _run_cli(cli, ["check", "--project", PROJECT_ID,
+                             "--manuscript", "manuscript/draft.md",
+                             "--manifest", "manuscript/manifest.json"], monkeypatch)
+    assert rc == 0, out
+    report = json.loads(out)
+    assert report["status"] == "passed"
+    assert sorted(f["panel"] for f in report["figures"]) == [1, 2, 3, 4]
+    # The pre-fix scope omitted project_id, which cannot locate the host archive.
+    from pathoreason.manuscript_figures import check_figures
+    with pytest.raises(ValueError, match="panel_generation_archive_scope_required"):
+        check_figures(root, "manuscript/draft.md", body.encode(), manifest,
+                      semantic_contract=ref,
+                      review_scope={"data_root": str(data_root)})
+
+
 def test_cli_numeric_blocked_exits_nonzero(packet, monkeypatch, tmp_path):
     from test_manuscript_guard_hardening import _claims
     root = packet[0]
@@ -592,6 +707,37 @@ def test_panel_swapped_archive_entry_is_blocked(packet, tmp_path):
         _validate(root, ref, manifest, body, data_root)
 
 
+def test_panel_caption_file_trailing_lf_is_transport_only(packet, tmp_path):
+    """The generated caption file's single terminal LF is a transport variant.
+
+    The review signs the exact caption-file text (one trailing LF) while the
+    manifest and adjacent Markdown carry the same visible caption without it.
+    Any other change, including a second trailing LF, still blocks.
+    """
+    from pathoreason.manuscript_visual_review import caption_sha256
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    entry = next(e for e in manifest["figures"] if e["figure_number"] == "1A")
+    caption = entry["caption"]
+    assert not caption.endswith("\n")
+    caption_file = root / "manuscript/panel-A-caption.md"
+    caption_file.write_bytes((caption + "\n").encode("utf-8"))
+    review_path = root / entry["visual_review"]["path"]
+    review = json.loads(review_path.read_bytes())
+
+    def sign(text):
+        review["caption_sha256"] = caption_sha256(text)
+        review["host_attestation"] = attest(review, KEY)
+        blob = json.dumps(review).encode("utf-8")
+        review_path.write_bytes(blob)
+        entry["visual_review"]["sha256"] = sha256(blob).hexdigest()
+
+    sign(caption_file.read_text(encoding="utf-8"))
+    assert _validate(root, ref, manifest, body, data_root)["status"] == "passed"
+    sign(caption + "\n\n")
+    with pytest.raises(ValueError, match="panel_visual_review_caption_mismatch"):
+        _validate(root, ref, manifest, body, data_root)
+
+
 def test_panel_wrong_caption_under_signed_review_is_blocked(packet, tmp_path):
     """A caption changed under the signed panel review is rejected."""
     root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
@@ -610,6 +756,104 @@ def test_panel_candidate_bytes_must_match_generation_receipt(packet, tmp_path):
     # rejected by the generation binding (or the archive candidate-bytes check).
     with pytest.raises(ValueError, match="panel_generation_candidate_bytes_mismatch|figure_generation_changed_or_missing"):
         _validate(root, ref, manifest, body, data_root)
+
+
+def test_panel_archive_provider_must_match_candidate(packet, tmp_path):
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    entry = next(e for e in manifest["figures"] if e["figure_number"] == "1A")
+    _rewrite_panel_archive(root, entry, data_root,
+                           mutate_request=lambda req: req["config"].__setitem__("provider", "other"))
+    with pytest.raises(ValueError, match="panel_generation_request_provider_mismatch"):
+        _validate(root, ref, manifest, body, data_root)
+
+
+def test_panel_archive_model_must_match_candidate(packet, tmp_path):
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    entry = next(e for e in manifest["figures"] if e["figure_number"] == "1B")
+    _rewrite_panel_archive(root, entry, data_root,
+                           mutate_request=lambda req: req["config"].__setitem__("model", "other-model"))
+    with pytest.raises(ValueError, match="panel_generation_request_model_mismatch"):
+        _validate(root, ref, manifest, body, data_root)
+
+
+def test_panel_archive_requires_normalized_config_not_provider_config(packet, tmp_path):
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    entry = next(e for e in manifest["figures"] if e["figure_number"] == "1C")
+    def legacy_shape(req):
+        req["provider_config"] = req.pop("config")
+    _rewrite_panel_archive(root, entry, data_root, mutate_request=legacy_shape)
+    with pytest.raises(ValueError, match="panel_generation_request_config_missing"):
+        _validate(root, ref, manifest, body, data_root)
+
+
+def test_panel_archive_candidate_provider_and_model_are_required(packet, tmp_path):
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    entry = next(e for e in manifest["figures"] if e["figure_number"] == "1D")
+    _rewrite_panel_archive(root, entry, data_root,
+                           mutate_candidate=lambda cand: cand.pop("provider"))
+    with pytest.raises(ValueError, match="panel_generation_candidate_provider_missing"):
+        _validate(root, ref, manifest, body, data_root)
+
+
+def test_generate_image_archives_real_normalized_panel_request(packet, tmp_path, monkeypatch):
+    """Use the production entry to write the exact paid request/candidate wire shape."""
+    import types
+    import pathoreason.study_io as study_io
+    import pathoreason.service as service_mod
+    import pathoreason.manuscript_semantics as sem
+    from pathoreason.manuscript_generation import build_generation_request
+    from pathoreason.manuscript_generation_archive import (
+        load_archive, verify_candidate_binding,
+    )
+    root, _ref, spec, _manifest, _body, put, _contract = packet
+    ref, group = _panel_group(packet, "panels")
+    panel = group["panels"][0]
+    graph_ref = put("manuscript/live-panel-graph.json", panel["graph"])
+    frozen = [item["path"] for item in spec["source_refs"]]
+    built = build_generation_request(
+        root, {"path": graph_ref["path"], "sha256": graph_ref["sha256"]},
+        sources=[graph_ref["path"], *frozen], reference=ref)
+    built["panel"] = {"panel": panel["panel"], "tag": panel["tag"],
+                      "parent_graph_sha256": group["graph_sha256"]}
+    request_rel = "manuscript/live-request.json"
+    (root / request_rel).write_text(json.dumps(built, ensure_ascii=False, indent=2) + "\n")
+    data_root = tmp_path / "live-dr"
+    cfg = {"data_root": str(data_root),
+           "legacy_root": "/home/bxn/projects/auto-research"}
+    monkeypatch.setattr(study_io, "workspace", lambda pid, c: root)
+    monkeypatch.setattr(study_io, "private_image_config",
+                        lambda c: {"provider": "seedream", "model": "case-configured-model",
+                                   "api_key_env": "ARK_API_KEY", "api_key": "test-key",
+                                   "size": "2K"})
+    monkeypatch.setattr(service_mod, "Service", lambda: object())
+    monkeypatch.setattr(sem, "contract_ref", lambda svc, pid: ref)
+    image = png(360, 240)
+
+    def run(argv, **kwargs):
+        request_path = Path(argv[argv.index("--request") + 1])
+        output_dir = Path(argv[argv.index("--output-dir") + 1])
+        request = json.loads(request_path.read_bytes())
+        output_dir.mkdir(parents=True)
+        candidate = {"schema": "method-figure-candidate/1.0", "status": "pending_review",
+                     "sha256": sha256(image).hexdigest(), "image": "original.png",
+                     "provider": "seedream", "model": request["config"]["model"],
+                     "prompt": request["prompt"],
+                     "request_sha256": sha256(request_path.read_bytes()).hexdigest()}
+        (output_dir / "candidate.json").write_text(json.dumps(candidate, ensure_ascii=False))
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(study_io.subprocess, "run", run)
+    candidate_path = study_io.generate_image(PROJECT_ID, request_rel, "manuscript/live-out", cfg)
+    candidate = json.loads(Path(candidate_path).read_bytes())
+    assert candidate["provider"] == "seedream"
+    assert candidate["model"] == "case-configured-model"
+    archive = load_archive(data_root, PROJECT_ID, candidate["request_sha256"])["request"]
+    assert "provider_config" not in archive
+    assert archive["config"]["provider"] == "seedream"
+    assert archive["config"]["model"] == "case-configured-model"
+    binding = verify_candidate_binding(data_root, PROJECT_ID, candidate["request_sha256"])
+    assert binding["document"]["provider"] == archive["config"]["provider"]
+    assert binding["document"]["model"] == archive["config"]["model"]
 
 
 # ---------------------------------------------------------------------------

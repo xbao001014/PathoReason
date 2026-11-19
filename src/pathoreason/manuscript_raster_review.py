@@ -153,14 +153,32 @@ def check_panel_generation_archive(root, entry, blob, graph, generation, review_
     if candidate.get("image_sha256") != entry["sha256"]:
         raise ValueError("panel_generation_candidate_image_mismatch")
     # The archived request prompt must equal the archived provider candidate prompt,
-    # and the archived provider/model must match the candidate's recorded model.
+    # and the archived provider/model must match the candidate's recorded values.
+    # A live Seedream archive stores the normalized request under ``config`` and the
+    # provider receipt carries top-level ``provider``/``model``; there is no
+    # ``provider_config`` alias, so a hand-written or stale archive cannot pass.
     document = candidate.get("document") or {}
     cand_prompt = document.get("prompt")
     if not isinstance(cand_prompt, str) or request.get("prompt") != cand_prompt:
         raise ValueError("panel_generation_request_prompt_mismatch")
-    provider_config = request.get("provider_config") or {}
+    config = request.get("config")
+    if not isinstance(config, dict):
+        raise ValueError("panel_generation_request_config_missing")
+    provider = config.get("provider")
+    model = config.get("model")
+    if not isinstance(provider, str) or not provider.strip():
+        raise ValueError("panel_generation_request_provider_missing")
+    if not isinstance(model, str) or not model.strip():
+        raise ValueError("panel_generation_request_model_missing")
+    cand_provider = document.get("provider")
     cand_model = document.get("model")
-    if cand_model is not None and provider_config.get("model") != cand_model:
+    if not isinstance(cand_provider, str) or not cand_provider.strip():
+        raise ValueError("panel_generation_candidate_provider_missing")
+    if not isinstance(cand_model, str) or not cand_model.strip():
+        raise ValueError("panel_generation_candidate_model_missing")
+    if cand_provider != provider:
+        raise ValueError("panel_generation_request_provider_mismatch")
+    if cand_model != model:
         raise ValueError("panel_generation_request_model_mismatch")
     # Reference PNG: the request's reference receipt SHA must resolve to the host
     # reference archive (so a moved project copy does not break acceptance).
@@ -172,12 +190,18 @@ def check_panel_generation_archive(root, entry, blob, graph, generation, review_
             load_reference_image(data_root, project_id, ref_sha)
         except ValueError as exc:
             raise ValueError("panel_generation_reference_archive_unverified: %s" % exc) from None
-    # The review must be bound to this exact panel caption.
+    # The review must be bound to this exact panel caption. The generated
+    # ``caption.md`` transport stores one terminal LF while the manifest and the
+    # adjacent Markdown caption carry the same visible text without it. Accept
+    # only that single optional trailing-LF variant; every other character,
+    # including interior whitespace, must match exactly.
     from .manuscript_visual_review import caption_sha256
     caption = entry.get("caption")
     if not isinstance(caption, str) or not caption.strip():
         raise ValueError("panel_caption_required")
-    if review.get("caption_sha256") != caption_sha256(caption):
+    signed = review.get("caption_sha256")
+    transport = caption[:-1] if caption.endswith("\n") else caption + "\n"
+    if signed not in (caption_sha256(caption), caption_sha256(transport)):
         raise ValueError("panel_visual_review_caption_mismatch")
 
 
