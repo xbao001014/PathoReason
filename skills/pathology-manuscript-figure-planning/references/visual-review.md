@@ -43,6 +43,18 @@ python scripts/manuscript_visual_review.py \
 
 付费生图前，`study_io.py image` 会调用 `manuscript_generation.check_generation_request`：请求必须绑定宿主生成的 canonical graph（与冻结执行证据契约逐字节一致），`semantics` 块等于由蓝图确定性推导的语义摘要，prompt 由宿主从蓝图与受限样式/焦点枚举渲染并与请求逐字比对。`style`/`focus` 是受限枚举/节点 id，不存在自由文本样式串；样式不能被用来改线、改维度或改变体。错误的 instance/bag_shared、遗漏 V→S、缩放后同一 x 跳连、单 Add 等均在付费调用前被拦下。请求经 JSON 序列化/读回后语义结构保持可比较（边为 list-of-lists）。
 
+## 构图参考（canonical 方法图）
+
+仅凭提示词生图时，即使标签正确，Q/K/V、分母分子和残差→AB-MIL→回归头的边仍会被反复错接。当请求绑定 canonical 方法图时，宿主在付费前从同一 graph 确定性生成一张 **PNG 构图参考**（`manuscript_raster_reference`，复用 `manuscript_diagram` 的布局/路由原语），作为唯一 `reference_image` 发送：
+
+- 参考由宿主统一建立绑定，写入 `<输出>/reference/composition-reference.png` 和 `reference/receipt.json`（graph/PNG SHA-256、尺寸、逐字 prompt）。它是布局辅助，绝不是最终图，也不是 SVG。
+- canonical 路径拒绝调用方自带的 `reference_images`（`raster_reference_images_host_managed`）；通用未绑定概念图仍保留手动参考图路线。
+- 请求 prompt 仍是宿主 `render_prompt` 的正文（样式前导、主变体标题、全部节点与有向边），只追加一条固定的“逐字保留附图连线/端点/标签，样式仅作修饰”约束；不要手改、不要另造丢失变体的提示。
+- Seedream 原始 PNG/JPEG 仍是唯一正文候选，仍须通过真实独立视觉复核；构图参考不能替代它。任何失败都不得绕开该复核，也不得把参考当作成图打包。
+- 若参考本身有连线/标签错误，应修正 canonical graph 与证据后重生成，不得直接改 PNG。
+
+请求与输出目录分离：所有可在付费前失败的校验（语义、参考图拒绝、参考渲染）都在分配输出目录之前完成，失败不留半成品目录。
+
 ## 正文派生数值
 
 `derived.json`/`derived.md` 由 `evidence` 命令依据冻结原始结果 CSV（原始十进制，非显示舍入）生成逐条绑定轮次/指标/比较双方/分母/精度的可粘贴派生句。任何摘要/正文/图注中的百分比（中文百分之、百分点、阿拉伯数字与百分号、换种说法）都必须逐字落在某条派生句内；用“例/实例/样本”等普通词叙述不会误伤，但不注册或分母混用会阻塞。不要靠删除所有定量叙述来规避。

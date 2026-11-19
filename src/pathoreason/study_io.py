@@ -68,13 +68,24 @@ def generate_image(project_id,request,relative,cfg=None):
         reference=contract_ref(Service(),project_id)
     except (ValueError,OSError):
         reference=None
-    if reference is not None:
-        from .manuscript_generation import check_generation_request
-        check_generation_request(root, body, reference=reference)
     for key in ['sources','reference_images']:
         body[key]=[str(_checked_path(root,p)) for p in body.get(key,[])]
     body['config']={k:private[k] for k in ['provider','model','api_key_env','size']}
-    out=output_dir(root,relative);bound=out/'request.json';bound.write_text(json.dumps(body,ensure_ascii=False,indent=2)+'\n')
+    # Validate everything that can fail BEFORE allocating the output directory, so a
+    # rejected request leaves no partial directory or files behind.
+    if reference is not None:
+        from .manuscript_generation import check_generation_request
+        check_generation_request(root, body, reference=reference)
+        # The host owns the sole composition reference; a caller must not inject its
+        # own reference images on the canonical path (they could replace the verified
+        # layout or smuggle unbound images into the paid call).
+        if body.get('reference_images'):
+            raise ValueError('raster_reference_images_host_managed: caller-supplied reference_images are rejected on the canonical method-figure path')
+        reference_bundle=_prepare_composition_reference(root, body, cfg)
+    out=output_dir(root,relative)
+    if reference is not None:
+        _write_composition_reference(root, out, body, reference_bundle)
+    bound=out/'request.json';bound.write_text(json.dumps(body,ensure_ascii=False,indent=2)+'\n')
     script=ROOT/'.agents/skills/manuscript-to-latex/scripts/generate_method_figure.py'
     python=Path(cfg.get('legacy_root','/home/bxn/projects/auto-research'))/'.venv/bin/python'
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR']}
@@ -83,6 +94,43 @@ def generate_image(project_id,request,relative,cfg=None):
     result=subprocess.run([str(python),str(script),'--request',str(bound),'--output-dir',str(out/'candidate')],env=env,capture_output=True,timeout=210)
     if result.returncode:raise RuntimeError('seedream_request_failed; inspect candidate/candidate.json; no automatic retry')
     return out/'candidate/candidate.json'
+
+def _prepare_composition_reference(root,body,cfg):
+    """Render the deterministic reference in memory, before any directory exists.
+
+    Only the enrolled canonical-graph path (``reference`` bound) reaches here. The
+    reference is host-generated, sent to Seedream as the sole bound
+    ``reference_image`` and never used as the deliverable; the request prompt keeps
+    the existing ``render_prompt`` brief verbatim and only appends the fixed
+    reference-retention constraint. Nothing is written until the caller succeeds.
+    """
+    from .legacy import read_verified_file
+    from .manuscript_raster_reference import build_reference
+    from .manuscript_generation import render_prompt as render_brief_prompt, normalize_style, resolve_focus
+    blueprint=body['blueprint']
+    graph=json.loads(read_verified_file(root,blueprint['path'],blueprint['sha256']))
+    style=normalize_style(body.get('style'))
+    focus=resolve_focus(body.get('focus'),graph)
+    # Keep the exact host-rendered brief (style preamble + main-variant title + all
+    # node labels and directed edges); append the fixed reference-retention line.
+    base_prompt=render_brief_prompt(graph,style,focus)
+    python=Path(cfg.get('legacy_root','/home/bxn/projects/auto-research'))/'.venv/bin/python'
+    png,prompt,receipt=build_reference(graph,base_prompt,python=python)
+    return {'png':png,'prompt':prompt,'receipt':receipt}
+
+
+def _write_composition_reference(root,out,body,bundle):
+    """Persist the pre-rendered reference PNG and receipt, then bind them."""
+    directory=out/'reference'
+    directory.mkdir(parents=True,exist_ok=False)
+    image_path=directory/'composition-reference.png'
+    image_path.write_bytes(bundle['png'])
+    receipt=dict(bundle['receipt'])
+    receipt['path']=image_path.relative_to(root).as_posix()
+    (directory/'receipt.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n')
+    body['prompt']=bundle['prompt']
+    body['reference_images']=[str(image_path)]
+
 
 def publish_artifact(service,project_id,relative,title):
     from .formal_contracts import FormalArtifact,FormalRef

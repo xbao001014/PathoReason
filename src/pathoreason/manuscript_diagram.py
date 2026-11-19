@@ -172,6 +172,38 @@ def _boxes(nodes, compact):
     return boxes
 
 
+def diagram_geometry(graph, grow=0):
+    """Compute the canonical layout and orthogonal routes shared by every renderer.
+
+    Returns ``(compact, boxes, connections)`` where ``boxes`` maps node names to
+    ``(left, top, right, bottom)`` and ``connections`` is the ordered list of
+    ``(edge, [ (x, y), ... ])`` with the first/last points on the node borders and
+    the last point being the arrow tip. Both the SVG vector diagram and the raster
+    composition reference are drawn from this single geometry so a raster prompt
+    can never silently disagree with the auditable source-bound graph.
+
+    ``grow`` symmetrically enlarges each box vertically (0 keeps the SVG bytes
+    unchanged) so a raster renderer can give multi-line labels breathing room
+    while routing against the very boxes it will draw. It may be a single minimum
+    height for every node or a ``{name: min_height}`` mapping.
+    """
+    nodes, edges = graph_parts(graph)
+    layout = graph.get("layout","standard")
+    if layout not in ("compact","standard"):
+        raise ValueError("diagram_layout_invalid")
+    compact = layout == "compact"
+    boxes = _boxes(nodes,compact)
+    if grow:
+        needs = grow if isinstance(grow, dict) else {name: grow for name in boxes}
+        grown = {}
+        for name, (left, top, right, bottom) in boxes.items():
+            half = max((bottom - top) / 2, needs.get(name, 0) / 2)
+            centre = (top + bottom) / 2
+            grown[name] = (left, centre - half, right, centre + half)
+        boxes = grown
+    return compact, boxes, list(_connections(nodes,edges,boxes))
+
+
 def render_diagram(graph):
     nodes, edges = graph_parts(graph)
     layout = graph.get("layout","standard")
