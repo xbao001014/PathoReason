@@ -30,6 +30,17 @@ OpenCode 1.18.33 + DeepSeek V4 Pro（官方连接）。四个新合成样例通�
 - 运行证据在 `/data/bxn/PathoReason-dev/acceptance/pathology-figure-planning-20261112T072401Z/`，包含四例输入、请求、原生工具轨迹、原始计划、预算和 `verified-plans.json`。前序尝试保留在同目录层级的 `071450Z`、`071743Z`、`072025Z` 批次。原生目录核对回执为 `/data/bxn/PathoReason-dev/runtime/control/native-refresh-1794469264958396844.jsonl`。
 - 若需回退，在开发分支回退本次代码提交。核对活动任务后，使用 `scripts/service.py` 的 `stop-app`、`refresh-native`、`start`、`check-native` 恢复开发端代码与原生 Skill 缓存。合成样例、运行回执和数据库历史可用于复核。
 
+## 2026-11-19 初稿图件设计确认
+
+初稿 `draft`/`preparing` 在图件尚未渲染或付费生成前增加一次作者图件设计交互，复用现有正式对话 Guidance 卡片、目标 `waiting_input`/`continue`、当前阶段与成果检查和自由输入，不新增作者审核门。研究 Agent 先用简短文字给出拟采用的主图/补图及证据缺口，登记 `manuscript/` 下当前版本设计文档（或引用同一设计的已批准 `figure_plan`），发布单一 `kind=figure_design`：
+
+- 选项“按当前设计继续”：活跃持续目标使用 `continue` 继承原执行范围，单次选择使用 `plan`；自由输入“补充或调整图件”同样继承源回合的执行范围，不因自由输入改回标准范围。
+- 平台只接受归属稿件会话的 `draft`/`preparing` 状态，核对设计成果的登记所有权与不可变字节；阶段变化后未回答的卡片显示失效，不追溯旧稿。
+- 作者点击或补充后的原始反馈和设计引用继续用于后续自动回合，同一设计不重复询问；该反馈只是图件设计意见，不是作者内容批准、科学冻结或新的付费、训练、数据授权。
+- 作者已确认、明确无需交互、无图或已在作者审核时不补发。未支持的图件保留为证据缺口或后续工作，不虚构成果，也不自动增加资源。
+
+阶段提示、正式 Agent 提示和 `pathology-manuscript-figure-planning` 参考同步更新。此交互不改变最终初稿作者审核、检查点或科学门禁。
+
 ## 2026-11-12 图件自动核验
 
 配图 Skill 升至 v0.3.0。初稿及科学修订提交 `audit_status=passed` 时，平台从登记文件重算图件核验并绑定到审阅包。提交、结算和作者确认都会检查当前字节。历史审阅包按原契约读取。新有图稿件采用 [figure-manifest/2](../../skills/pathology-manuscript-figure-planning/references/figure-validation.md)，检查实际 Markdown 图片段落、相邻编号图注、登记文件及来源的 SHA-256。CLI 与平台使用同一验证逻辑。

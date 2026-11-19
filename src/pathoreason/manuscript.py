@@ -429,6 +429,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
         elif v['gate'] in ('review','delivery'):
             v['next_work']+=' 显式调用 anti-defensive-writing Skill 核对对应稿件的语义及 voice 报告、SHA 和双 passed 状态；缺失/过期/失败须列明为未解决问题，不能用完整性或 PDF QA 通过替代。交付时保护已批准正文；用户已授权文字修改时先按上述接口转入 scientific 并生成新版本；没有修改授权时只读检查并提出具体修改范围，不自行覆盖冻结稿或伪造通过记录。'
         if v['gate']=='draft':
+            v['next_work']+=' 开始实际出图或付费生图前，先用简短文字给出主图/补图摘要与证据缺口，登记 manuscript/ 下当前版本的设计文档，并通过现有 dialogue offer 发布一次 kind=figure_design（单一“按当前设计继续”与自由输入“补充或调整图件”），然后结束本轮等待作者；已由作者确认、明确无需交互、无图或正在作者审核时不重复询问。未支持的图件只记为证据缺口或后续工作，不虚构，也不自动增加付费、训练或数据资源；作者回复仅是图件设计反馈，不是内容批准或科学冻结。'
             v['next_work']+=' 实际加载 method-results-to-manuscript 并完整读取 references/stage-execution.md，按其任务依赖加载子 Skill 和配套文件；目录清单不是已读证据。背景/引用/研究动机补强必须重走 paper-lookup、citation-management、文献综合及 scientific-writing，不能只审计旧稿。读取 authorial-voice.md；病理概念图读取 methodology-figures.md 和 raster-generation.md，获授权后用配置的 Seedream 链路生成真实候选，不以实验框图代替。文学证据和 argument 覆盖临床/病理背景、已有工作、具体缺口、研究问题与设计理由；不以引用数量代替语义支持。'
         # Keep original author statements across phases and context recovery; never replace them with a model paraphrase.
         statements=[{k:h.get(k) for k in ('at','action','comment','issues','target_gate','question_response')} for h in v['history'] if h['event']=='author_decision']

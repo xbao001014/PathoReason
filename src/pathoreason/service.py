@@ -202,6 +202,8 @@ class Service:
                     runtime_config['execution_scope']=guidance_context['continuation_scope']
                 if guidance_context and guidance_context.get('unresolved_acceptance'):
                     runtime_config['execution_scope']='dialogue'
+                if guidance_context and guidance_context.get('proposal',{}).get('kind')=='figure_design' and guidance_context.get('continuation_scope'):
+                    runtime_config['execution_scope']=guidance_context['continuation_scope']
                 if guidance_context and guidance_context.get('continuation_scope'):
                     runtime_config['goal_execution_scope']=guidance_context['continuation_scope']
                 if _goal_auto:
