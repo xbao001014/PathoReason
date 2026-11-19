@@ -10,7 +10,7 @@ python scripts/manuscript_figures.py check --project PROJECT --manuscript manusc
 
 预检无写入。修正返回的具体错误再登记；平台会从正式审核材料和项目文件重新核验。已登记的候选保留其字节，返工使用新路径。
 
-## 精确结构 SVG
+## 方法图的结构证据与成图
 
 逐条从实际执行方案、模型代码和必要的过程产物提取连接。分支点分别写出来源和去向，沿着每个输入核对缩放、归一化、残差相加、汇聚与最终输出。核对包装层是否替换底层分类器或改变输出单位。记录连线对应的源文件和具体行、字段或步骤。边的科学依据仍需按源文件审查。 比较独立训练的模型时，分开绘制各自的聚合器、预测头和输出；只有执行证据明确共享同一个模块时才汇入同一节点。逐项核对图注所说的分支与节点数量。
 
@@ -29,7 +29,7 @@ python scripts/manuscript_figures.py check --project PROJECT --manuscript manusc
 }
 ```
 
-用 `python scripts/manuscript_figures.py diagram --graph PATH --svg PATH` 生成可编辑 SVG。图件清单中设 `kind: "diagram"`，并添加 `"diagram":{"path":"…","sha256":"…"}` 绑定该 JSON。所有边的 `source` 必须出现在该图的 `sources`。SVG 必须是渲染器的原始输出。核验会复算绘制树，逐条验证实际箭杆、箭头、起点和终点；透明辅助线的 ID 无法替代可见几何。若版面拥挤，调整图 JSON 的网格与换行，然后重出新版本。
+方法图默认按宿主配置调用生图模型并保留原始 PNG/JPEG。graph.json 作为蓝图绑定主模型及连线语义，按 [语义核验](semantic-validation.md) 绑定生成回执与实际成图视觉核查。用户明确开启 SVG 后，可用 `python scripts/manuscript_figures.py diagram --enable-svg-generation --graph PATH --svg PATH` 生成可编辑 SVG。图件清单中设 `kind: "diagram"`，并添加 `"diagram":{"path":"…","sha256":"…"}` 绑定该 JSON。所有边的 `source` 必须出现在该图的 `sources`。SVG 必须是渲染器的原始输出。核验会复算绘制树，逐条验证实际箭杆、箭头、起点和终点；透明辅助线的 ID 无法替代可见几何。若版面拥挤，调整图 JSON 的网格与换行，然后重出新版本。
 
 ## 数据图布局
 

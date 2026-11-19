@@ -263,7 +263,7 @@ def check_semantics(root, draft, manifest, reference):
     spec=expected(root,reference)
     if manifest.get("semantic_contract")!=reference:
         raise ValueError("semantic_contract_binding_required")
-    diagrams=[f for f in manifest.get("figures",[]) if f.get("kind")=="diagram"]
+    diagrams=[f for f in manifest.get("figures",[]) if f.get("kind")=="diagram" or f.get("diagram")]
     if len(diagrams)!=1:
         raise ValueError("semantic_main_diagram_required")
     diagram,=diagrams

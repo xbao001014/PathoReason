@@ -35,10 +35,15 @@ feature 文件须提供 feature_dimension，来自已有特征过程记录。结
 
 python /PATHOREASON/scripts/manuscript_figures.py evidence --project PROJECT --output manuscript/evidence-v1
 
-宿主生成 graph.json、method.md、results.md、caption.md 和 binding.json。从 binding.json 取 semantic_contract 及来源引用写入 figure_manifest。graph.json 保留节点 ID、标签、语义配置与全部连接，可调整 at 坐标和 compact 布局。用现有 diagram 子命令生成 SVG；用 caption.md 原文作相邻图注。
+宿主生成 graph.json、method.md、results.md、caption.md 和 binding.json。从 binding.json 取 semantic_contract 及来源引用写入 figure_manifest。graph.json 是内部证据蓝图，保存节点、语义配置和数据依赖。默认把它与方法说明交给宿主已配置的生图模型，沿用 methodology-figures.md 与 raster-generation.md，保留原始 PNG/JPEG 和生成回执。内部 JSON 不要求转换成 SVG。
+成稿图件可使用 kind=illustration 并通过 diagram 引用该蓝图，登记 generation 和 visual_review 的路径及 SHA-256。用 caption.md 原文作相邻图注。只有用户明确开启 SVG 时，才用 diagram 子命令及 --enable-svg-generation 生成可编辑图。
 
 在正文 Methods 放入 method.md 的完整证据块，在 Results 放入 results.md 的完整证据块。数值表中条件、模式、候选与指标来自同一数据行。证据块外写研究背景、定性解释和限制；将数值结果、百分比及具体计算路径集中在这些可验证的块中。参考文献库单独登记，正文可使用引用键。若需要其他量化论证，先扩展对应估计量的支持，保留明确来源和变换。
 
-再运行 check 子命令并登记 figure_audit 与完整性报告。正式审核会从已固定契约重新生成预期路径及条件表，逐项检查正文、图注、实际 SVG、来源及版本。删图、漏边、把两个输入画成一个、共享查询混入实例查询、经备用 logits 支路重复连接外层任务头、修改表内条件数值、漏交契约都不能声明通过。错误回执用于 Agent 自行修复新版本。
+再运行 check 子命令并登记 figure_audit 与完整性报告。正式审核会从已固定契约重新生成预期路径及条件表，逐项检查正文、图注、实际成图的核查记录、来源及版本。删图、漏边、把两个输入画成一个、共享查询混入实例查询、经备用 logits 支路重复连接外层任务头、修改表内条件数值、漏交契约都不能声明通过。错误回执用于 Agent 自行修复新版本。
 
 适配器验证已支持的执行结构及受控证据块。科研解释、因果结论、文献支持强度和未结构化主张仍需科学审核。
+
+
+栅格方法图的 visual_review 使用 pathoreason.raster-method-review/1，字段包括 status=passed、review_method（multimodal 或 human）、reviewer、image_sha256、graph_sha256、image_dimensions。nodes 按蓝图 ID 逐项记录 status 与具体 finding；edges 按 from、to 逐条记录 status、finding、实际成图中的 from_point 和 to_point 像素坐标；caption_status 记录图注对应情况。须先实际读取原图再出具报告。
+检查器验证回执与原图哈希、报告覆盖范围、版本和坐标范围。箭头与图像内容的对应由视觉模型或人工核查，保留具体发现。SVG 路线可额外执行可见路径的确定性几何核验。

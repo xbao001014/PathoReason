@@ -24,12 +24,15 @@ def main():
     diagram = commands.add_parser("diagram")
     diagram.add_argument("--graph", type=Path, required=True)
     diagram.add_argument("--svg", type=Path, required=True)
+    diagram.add_argument("--enable-svg-generation", action="store_true")
     evidence = commands.add_parser("evidence")
     evidence.add_argument("--project", required=True)
     evidence.add_argument("--output", required=True)
     args = parser.parse_args()
     try:
         if args.command == "diagram":
+            if not args.enable_svg_generation:
+                raise ValueError("svg_generation_requires_explicit_opt_in: pass --enable-svg-generation after user enablement")
             result = render_diagram(json.loads(args.graph.read_text(encoding="utf-8")))
             with args.svg.open("xb") as stream:
                 stream.write(result)

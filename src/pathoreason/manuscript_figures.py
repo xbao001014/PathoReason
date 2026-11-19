@@ -124,7 +124,11 @@ def check_figures(root, draft_path, draft, manifest, registered=None, semantic_c
         if kind == "diagram" or diagram is not None:
             try:
                 graph = json.loads(_read(root, diagram, "graph"))
-                edges = verify_diagram(blob, graph)
+                if path.lower().endswith(".svg"):
+                    edges = verify_diagram(blob, graph)
+                else:
+                    from .manuscript_raster_review import check_raster
+                    edges = check_raster(root,entry,blob,graph,_read)
                 if any(edge["source"] not in source_paths for edge in graph["edges"]):
                     raise ValueError("diagram_edge_source_not_bound")
             except (ValueError, OSError, UnicodeError) as exc:

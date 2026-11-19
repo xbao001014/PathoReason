@@ -2,7 +2,7 @@
 name: pathology-manuscript-figure-planning
 description: Select and review evidence-backed main and supplementary figures for computational and digital pathology manuscripts. Use for figure plans and scientific figure revisions across MIL, clinical validation, reader studies, foundation models, multimodal and spatial studies, tissue atlases, imaging pipelines, benchmarks, and evidence syntheses.
 metadata:
-  version: "0.4.0"
+  version: "0.4.1"
 ---
 
 # 病理论文配图规划
@@ -15,7 +15,7 @@ metadata:
 2. 按 [文章类型与终点](references/selection-rules.md) 选择能够支持各主张的图。研究设计决定叙事顺序，终点和观测单位决定统计编码。涉及定位或三维组织、域偏移与拒判、持续学习、阅片与仪器再现性、图像工程或报告评价时，再读 [专项构图与核查](references/panel-recipes.md) 的相应条目。想参照某类论文时，查阅 [文献图件观察](references/paper-patterns.md) 的图号与适用条件。
 3. 逐面板核对科学输入和执行能力。输入至少记录来源、版本或哈希、适用队列/分区、统计单位与分母。图中涉及统计量时，记录估计方法、不确定性含义以及阈值来源（适用时）。将已准备好、缺证据和缺实现分开记录。只在有替代证据直接支持同一表述时改用图或表，否则把主张收窄或保留为限制。未执行的分析可写入缺口，按稿件范围和原有授权处理。
 4. 在有证据的面板中，优先正文安排读者理解设计和判断主结论所需的信息。比较面板优先相邻摆放，只有两者共享单位和分析口径才共用坐标。组织案例尽量让读者沿着切片、ROI 和局部对照核验同一个发现。补充材料承载完整的分层、敏感性、更多病例或长表。可能改变主结论的阴性结果、失败条件和关键分母随主结果呈现。每幅图围绕一个读者问题，按正文首次引用顺序编号。按投稿版宽判断哪些面板适合合并、拆分或转成表格。
-5. 使用合适的生成路线。定量数据用可复现代码，精确的队列流和方法连接用可编辑矢量或代码原生对象，病例面板用真实组织/ROI。仅在需要概念插图时采用配置的插图路线，明确标注示意。配图不得把示意像素、推测坐标或论文参考图当作项目证据。
+5. 使用合适的生成路线。定量数据用可复现代码，精确的队列流用代码原生对象。方法图默认由宿主配置的生图模型根据已核对的结构化蓝图生成，并保留原始 PNG/JPEG；显式开启 SVG 后才使用矢量生成或重建路线，病例面板用真实组织/ROI。仅在需要概念插图时采用配置的插图路线，明确标注示意。配图不得把示意像素、推测坐标或论文参考图当作项目证据。
 6. 起草和修订时核对计划与成图、图注、正文主张及证据版本。按最终版宽检查面板顺序、字体、裁切、尺度、图例、颜色、统计标记和 PDF 效果。核对图注能说明每个面板、分析单位、缩写和统计量。发生科学内容变化时走宿主的科学修订流程。
 
 ## 图件计划交付

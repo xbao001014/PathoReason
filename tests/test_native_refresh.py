@@ -40,7 +40,7 @@ def test_innovation_catalog_exposes_hashed_resources_without_scientific_claims()
     assert any('paper-patterns.md#sha256=' in ref for ref in skills['baseline-comparison-writing']['instruction_refs'])
     name='pathology-manuscript-figure-planning'
     figure_skill=SkillDefinition.model_validate(skills[name])
-    assert name in registered and figure_skill.version=='0.4.0'
+    assert name in registered and figure_skill.version=='0.4.1'
     assert figure_skill.evidence_scope=='contract_only'
     assert any('panel-recipes.md#sha256=' in ref for ref in figure_skill.instruction_refs)
     assert any('figure-validation.md#sha256=' in ref for ref in figure_skill.instruction_refs)
