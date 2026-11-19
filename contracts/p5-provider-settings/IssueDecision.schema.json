@@ -19,16 +19,16 @@
       "type": "string"
     },
     "rationale": {
+      "default": "",
+      "description": "Optional for accept; a nonblank explanation is required for modify, reject and defer.",
       "maxLength": 1200,
-      "minLength": 1,
       "title": "Rationale",
       "type": "string"
     }
   },
   "required": [
     "issue_id",
-    "decision",
-    "rationale"
+    "decision"
   ],
   "title": "IssueDecision",
   "type": "object"

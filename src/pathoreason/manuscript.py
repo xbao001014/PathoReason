@@ -53,7 +53,11 @@ class ReviewRequest(Contract):
 class IssueDecision(Contract):
     issue_id:Identifier
     decision:Literal['accept','modify','reject','defer']
-    rationale:str=Field(min_length=1,max_length=1200)
+    rationale:str=Field(default='',max_length=1200,description='Optional for accept; a nonblank explanation is required for modify, reject and defer.')
+    @model_validator(mode='after')
+    def rationale_for_alternative(self):
+        if self.decision!='accept' and not self.rationale.strip():raise ValueError('manuscript_issue_rationale_required')
+        return self
 class ReviewDecision(Contract):
     request_key:Identifier
     expected_revision:int=Field(ge=0)

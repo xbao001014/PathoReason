@@ -16,3 +16,9 @@
 
 .manuscript-next-action{font-size:var(--text-body);color:var(--color-ink);}.manuscript-submit-hint{font-size:var(--text-caption);color:var(--color-text-secondary);}.manuscript-actions .primary-button{width:auto;flex:2;}.manuscript-actions>button{min-width:0;}
 @media(max-width:760px){.manuscript-actions .primary-button{flex-basis:100%;}.manuscript-overview{grid-template-columns:1fr;padding:var(--spacing-16);}}
+
+.manuscript-adjudication-summary{display:grid;gap:var(--spacing-12);padding:var(--spacing-16);border:1px solid var(--line);border-radius:var(--radius-cards);background:var(--color-surface-alt);}
+.manuscript-adjudication-actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--spacing-12);}
+.manuscript-adjudication-actions button{padding:10px 14px;max-width:100%;white-space:normal;}
+.manuscript-optional-note summary{cursor:pointer;color:var(--color-text-secondary);font-size:var(--text-caption);}
+.manuscript-optional-note[open] summary{margin-bottom:var(--spacing-12);}
