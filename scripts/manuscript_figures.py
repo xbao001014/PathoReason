@@ -87,7 +87,13 @@ def main():
             return 0
         draft = _checked_path(root, args.manuscript).read_bytes()
         manifest = json.loads(_checked_path(root, args.manifest).read_bytes())
-        report = check_figures(root, args.manuscript, draft, manifest, semantic_contract=reference)
+        # Bind the host key's data_root the same way the application gate does, so a
+        # real CLI check verifies the signed visual review instead of failing with
+        # visual_review_host_key_unavailable. The key itself is never read or passed
+        # by the drafting agent; only the configured data_root location is forwarded.
+        review_scope = {"data_root": settings()["data_root"]}
+        report = check_figures(root, args.manuscript, draft, manifest,
+                               semantic_contract=reference, review_scope=review_scope)
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 0
     except (ValueError, OSError) as exc:

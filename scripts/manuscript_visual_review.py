@@ -50,10 +50,11 @@ from pathoreason.manuscript_raster_review import (
 )
 from pathoreason.manuscript_visual_review import (
     REVIEW_SCHEMA, STATE_SCHEMA, FAILURE_SCHEMA, HOST, PROTOCOL_VERSION,
-    attest, build_request_binding, check_review, review_prompt_sha256,
-    blind_read_instruction, comparison_instruction, host_key, default_vision_model,
-    unpack_comparison, native_attachment_summary, resolve_preview_size,
-    state_attestation, verify_state, verify_attestation, caption_sha256,
+    attest, build_request_binding, check_review, check_request_binding,
+    review_prompt_sha256, blind_read_instruction, comparison_instruction, host_key,
+    default_vision_model, unpack_comparison, native_attachment_summary,
+    resolve_preview_size, state_attestation, verify_state, verify_attestation,
+    caption_sha256,
 )
 from pathoreason.manuscript_diagram import graph_parts
 
@@ -490,6 +491,56 @@ def _build_review(nonce, model, native_session, image_digest, graph_digest, prom
     return review
 
 
+def _load_request(destination):
+    path = destination / "review-request.json"
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text())
+    except (ValueError, OSError):
+        return None
+
+
+def _request_matches_review(request, review):
+    """True only when the on-disk request is the one the signed review was issued against.
+
+    Both must share the nonce, the real native session and the exact bound digests;
+    this rejects a request overwritten with a fresh nonce or ``pending`` session.
+    """
+    if not isinstance(request, dict) or not isinstance(review, dict):
+        return False
+    if (request.get("nonce") != review.get("nonce")
+            or request.get("review_session_id") != review.get("review_session_id")):
+        return False
+    bound = request.get("bound")
+    if not isinstance(bound, dict):
+        return False
+    return all(bound.get(field) == review.get(field)
+               for field in ("image_sha256", "graph_sha256", "prompt_sha256"))
+
+
+def _rebuild_cached_request(destination, review, bind, data_root):
+    """Reconstruct a corrupted request from a genuinely-matching signed review.
+
+    Only called for a valid, verified cached review. The request must reproduce the
+    review's real nonce and native session (never a fresh one) and the exact bound
+    digests; if the review itself cannot yield a verifiable request, block instead
+    of fabricating a new report.
+    """
+    nonce, session = review.get("nonce"), review.get("review_session_id")
+    if not isinstance(nonce, str) or not nonce or not isinstance(session, str) or not session:
+        raise ValueError("visual_review_cached_request_unrecoverable: signed review lacks nonce/session")
+    request = build_request_binding(
+        nonce, session, review["image_sha256"], review["graph_sha256"],
+        review["prompt_sha256"], review["model"], "multimodal",
+        review.get("context_version", "isolated-fresh-session/1"),
+        drafting_conversation=bind["source_conversation"], drafting_turn=bind["source_turn"])
+    # The rebuilt request must satisfy the same check the gate runs.
+    check_request_binding(request, review)
+    _write(destination, "review-request.json", request)
+    return request
+
+
 def _validate_cached(destination, existing_review, image_digest, graph_digest, prompt_sha,
                      model, data_root, source_conversation, source_turn, caption=None):
     """Verify a cached final report before short-circuiting; returns (ok, status).
@@ -553,7 +604,30 @@ async def _main(args):
             destination, existing_review, image_digest, graph_digest, prompt_sha,
             model, data_root, args.source_conversation, args.source_turn, caption)
         if valid:
-            _write(destination, "review-request.json", request_binding)
+            # Cache reuse must preserve the request the signed review was issued
+            # against. Never overwrite it with a fresh nonce/`pending` session.
+            cached_request = _load_request(destination)
+            if not _request_matches_review(cached_request, existing_review):
+                # Only a genuinely-matching signed review may regenerate the request,
+                # using the review's own nonce and real native session. An unknown or
+                # unverifiable report is blocked, never re-disguised as a new review.
+                cached_state = _load_state(destination, data_root)
+                bind = {
+                    "image_digest": image_digest, "graph_digest": graph_digest,
+                    "prompt_sha": prompt_sha, "model": model,
+                    "source_conversation": args.source_conversation,
+                    "source_turn": args.source_turn,
+                    "caption_sha256": caption_sha256(caption) if caption is not None else None,
+                }
+                if cached_state is None or not _state_matches(cached_state, bind):
+                    raise ValueError(
+                        "visual_review_cached_request_unrecoverable: existing review has no "
+                        "matching request and no verifiable signed state; regenerate explicitly")
+                if (cached_state.get("native_session") != existing_review.get("review_session_id")):
+                    raise ValueError(
+                        "visual_review_cached_request_unrecoverable: signed state session differs "
+                        "from the review's real session")
+                _rebuild_cached_request(destination, existing_review, bind, data_root)
             print(json.dumps({"status": "already_reviewed",
                               "review_status": status,
                               "review_session_id": existing_review.get("review_session_id"),
@@ -610,7 +684,8 @@ async def _main(args):
     done_state = _sign_state(_state_for(
         {"image_digest": image_digest, "graph_digest": graph_digest,
          "prompt_sha": prompt_sha, "model": model,
-         "source_conversation": args.source_conversation, "source_turn": args.source_turn},
+         "source_conversation": args.source_conversation, "source_turn": args.source_turn,
+         "caption_sha256": caption_sha256(caption) if caption is not None else None},
         "done", native_session=native_session, directory=result["directory"],
         message_id_observation=result["message_id_observation"],
         message_id_comparison=result["message_id_comparison"],

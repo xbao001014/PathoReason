@@ -587,3 +587,195 @@ def test_pending_blind_does_not_open_new_session(packet, monkeypatch):
     assert result["native_session"] == "ses_old"
     assert result["message_id_observation"] == "blind_x"
     assert result["observations"]["nodes"][0]["id"] == "n1"
+
+
+# ---------------------------------------------------------------------------
+# Real _main cache reuse: preserve the request, never re-run, no new nonce
+# ---------------------------------------------------------------------------
+
+def _png(width=300, height=200):
+    import struct, zlib
+    def chunk(kind, payload):
+        return (len(payload).to_bytes(4, 'big') + kind + payload
+                + zlib.crc32(kind + payload).to_bytes(4, 'big'))
+    rows = (b'\0' + b'\xff\xff\xff' * width) * height
+    return (b'\x89PNG\r\n\x1a\n'
+            + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
+
+
+def _main_project(tmp_path, graph, prompt, caption):
+    from hashlib import sha256
+    root = tmp_path / "project"
+    (root / "figures").mkdir(parents=True)
+    (root / "figures/candidate.json").write_text(json.dumps({"prompt": prompt}))
+    image = _png()
+    (root / "figures/method.png").write_bytes(image)
+    graph_blob = json.dumps(graph, sort_keys=True).encode()
+    (root / "figures/graph.json").write_bytes(graph_blob)
+    if caption is not None:
+        (root / "figures/caption.txt").write_text(caption)
+    return root, sha256(image).hexdigest(), sha256(graph_blob).hexdigest(), sha256(prompt.encode()).hexdigest()
+
+
+def _main_args(root, caption=None):
+    class Args:
+        project = "prj_x"
+        figure = "figures/method.png"
+        blueprint = "figures/graph.json"
+        candidate = "figures/candidate.json"
+        output = "figures/audit"
+        source_conversation = "conv_draft"
+        source_turn = "turn_draft"
+    Args.caption = "figures/caption.txt" if caption is not None else None
+    return Args()
+
+
+def _signed_review_and_state(entry, graph, image_digest, graph_digest, prompt_sha,
+                             caption, status, session="ses_real_1"):
+    from pathoreason.manuscript_visual_review import (
+        state_attestation, attest as _attest, caption_sha256)
+    observations = {"nodes": [{"id": "n_%s" % n, "label": v["label"].replace("\n", " "),
+                               "center": [20, 30]} for n, v in graph["nodes"].items()],
+                    "edges": [{"id": "e_%s_%s" % (e["from"], e["to"]),
+                               "from_label": "n_%s" % e["from"], "to_label": "n_%s" % e["to"],
+                               "from_point": [20, 30], "to_point": [100, 120]}
+                              for e in graph["edges"]], "uncertain": []}
+    comparison = {"nodes": {n: {"status": "passed", "observation_id": "n_%s" % n,
+                                "finding": "ok"} for n in graph["nodes"]},
+                  "edges": [{**{k: e[k] for k in ("from", "to")},
+                             "status": "passed", "observation_id": "e_%s_%s" % (e["from"], e["to"]),
+                             "finding": "ok", "from_point": [20, 30], "to_point": [100, 120]}
+                            for e in graph["edges"]], "unresolved": []}
+    review = {"schema_version": REVIEW_SCHEMA, "status": status,
+              "review_method": "multimodal", "reviewer": "isolated fixture",
+              "vision_capability": "multimodal", "model": "deepseek-flash",
+              "protocol": entry.PROTOCOL_VERSION, "context_version": "isolated-fresh-session/1",
+              "nonce": "realnonce0123456789abcdef", "review_session_id": session,
+              "image_sha256": image_digest, "graph_sha256": graph_digest,
+              "prompt_sha256": prompt_sha, "image_dimensions": [300, 200],
+              "host": entry.HOST, "native": {}, "observations": observations,
+              "comparison": comparison, "caption_status": "passed"}
+    if caption is not None:
+        review["caption_sha256"] = caption_sha256(caption)
+    review["host_attestation"] = _attest(review, KEY)
+    state = {"schema_version": entry.STATE_SCHEMA, "phase": "done",
+             "image_sha256": image_digest, "graph_sha256": graph_digest,
+             "prompt_sha256": prompt_sha, "protocol": entry.PROTOCOL_VERSION,
+             "model": "deepseek-flash", "source_conversation": "conv_draft",
+             "source_turn": "turn_draft",
+             "caption_sha256": caption_sha256(caption) if caption is not None else None,
+             "native_session": session, "directory": "/native/dir",
+             "message_id_observation": "msg_o", "message_id_comparison": "msg_c"}
+    state["state_attestation"] = state_attestation(state, KEY)
+    return review, state
+
+
+def _wire_main(entry, monkeypatch, root):
+    import asyncio  # noqa: F401
+    monkeypatch.setattr(entry, "settings", lambda: {"data_root": str(root)})
+    monkeypatch.setattr(entry, "workspace", lambda *a, **k: root)
+    monkeypatch.setattr(entry, "default_vision_model", lambda cfg: "deepseek-flash")
+    calls = []
+    async def no_rerun(*a, **k):
+        calls.append(a)
+        raise AssertionError("run_review must not be called on a valid cache hit")
+    monkeypatch.setattr(entry, "run_review", no_rerun)
+    return calls
+
+
+@pytest.mark.parametrize("status", ["passed", "blocked"])
+def test_main_cache_hit_preserves_request_without_rerun(packet, monkeypatch, tmp_path, status):
+    import asyncio
+    entry = _import_entry()
+    monkeypatch.setattr("pathoreason.manuscript_visual_review.host_key", lambda *a, **k: KEY)
+    graph = _graph(packet)
+    prompt = "brief"
+    caption = "图 1. 方法数据流。"
+    root, img_sha, graph_sha, prompt_sha = _main_project(tmp_path, graph, prompt, caption)
+    review, state = _signed_review_and_state(entry, graph, img_sha, graph_sha, prompt_sha,
+                                             caption, status)
+    dest = root / "figures/audit"
+    dest.mkdir(parents=True)
+    entry._write(dest, "raster-visual-review.json", review)
+    entry._write(dest, "review-state.json", state)
+    # A good first-run request that already matches the signed review.
+    good = entry.build_request_binding(review["nonce"], review["review_session_id"],
+                                       img_sha, graph_sha, prompt_sha, "deepseek-flash",
+                                       "multimodal", "isolated-fresh-session/1",
+                                       drafting_conversation="conv_draft", drafting_turn="turn_draft")
+    entry._write(dest, "review-request.json", good)
+    request_sha = sha256((dest / "review-request.json").read_bytes()).hexdigest()
+    calls = _wire_main(entry, monkeypatch, root)
+    if status == "passed":
+        asyncio.run(entry._main(_main_args(root, caption)))
+        assert calls == []
+        assert (dest / "review-request.json").read_bytes() == json.dumps(
+            good, ensure_ascii=False, indent=2).encode() + b"\n"
+        assert sha256((dest / "review-request.json").read_bytes()).hexdigest() == request_sha
+        # The nonce/session were not replaced with a fresh nonce or `pending`.
+        kept = json.loads((dest / "review-request.json").read_text())
+        assert kept["nonce"] == review["nonce"]
+        assert kept["review_session_id"] == review["review_session_id"]
+    else:
+        with pytest.raises(SystemExit):
+            asyncio.run(entry._main(_main_args(root, caption)))
+        assert calls == []
+        assert sha256((dest / "review-request.json").read_bytes()).hexdigest() == request_sha
+
+
+def test_main_rebuilds_corrupted_request_from_signed_review(packet, monkeypatch, tmp_path):
+    import asyncio
+    entry = _import_entry()
+    monkeypatch.setattr("pathoreason.manuscript_visual_review.host_key", lambda *a, **k: KEY)
+    graph = _graph(packet)
+    prompt = "brief"
+    caption = "图 1. 方法数据流。"
+    root, img_sha, graph_sha, prompt_sha = _main_project(tmp_path, graph, prompt, caption)
+    review, state = _signed_review_and_state(entry, graph, img_sha, graph_sha, prompt_sha,
+                                             caption, "passed")
+    dest = root / "figures/audit"
+    dest.mkdir(parents=True)
+    entry._write(dest, "raster-visual-review.json", review)
+    entry._write(dest, "review-state.json", state)
+    # Simulate the first-round bug: request overwritten with a fresh nonce + pending.
+    corrupted = entry.build_request_binding("deadbeef" * 4, "pending", img_sha, graph_sha,
+                                            prompt_sha, "deepseek-flash", "multimodal",
+                                            "isolated-fresh-session/1",
+                                            drafting_conversation="conv_draft",
+                                            drafting_turn="turn_draft")
+    entry._write(dest, "review-request.json", corrupted)
+    _wire_main(entry, monkeypatch, root)
+    asyncio.run(entry._main(_main_args(root, caption)))
+    rebuilt = json.loads((dest / "review-request.json").read_text())
+    # Rebuilt from the review's real nonce/session, never the pending placeholder.
+    assert rebuilt["nonce"] == review["nonce"]
+    assert rebuilt["review_session_id"] == review["review_session_id"]
+    from pathoreason.manuscript_visual_review import check_request_binding
+    assert check_request_binding(rebuilt, review)
+
+
+def test_main_blocks_unknown_report_without_verifiable_state(packet, monkeypatch, tmp_path):
+    import asyncio
+    entry = _import_entry()
+    monkeypatch.setattr("pathoreason.manuscript_visual_review.host_key", lambda *a, **k: KEY)
+    graph = _graph(packet)
+    prompt = "brief"
+    caption = "图 1. 方法数据流。"
+    root, img_sha, graph_sha, prompt_sha = _main_project(tmp_path, graph, prompt, caption)
+    review, _ = _signed_review_and_state(entry, graph, img_sha, graph_sha, prompt_sha,
+                                         caption, "passed")
+    dest = root / "figures/audit"
+    dest.mkdir(parents=True)
+    entry._write(dest, "raster-visual-review.json", review)
+    # No signed state; a corrupted (pending) request must not be silently rebuilt.
+    entry._write(dest, "review-request.json",
+                 entry.build_request_binding("deadbeef" * 4, "pending", img_sha, graph_sha,
+                                             prompt_sha, "deepseek-flash", "multimodal",
+                                             "isolated-fresh-session/1",
+                                             drafting_conversation="conv_draft",
+                                             drafting_turn="turn_draft"))
+    calls = _wire_main(entry, monkeypatch, root)
+    with pytest.raises(ValueError, match="visual_review_cached_request_unrecoverable"):
+        asyncio.run(entry._main(_main_args(root, caption)))
+    assert calls == []
