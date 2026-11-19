@@ -13,7 +13,9 @@
 
 旧顺序是 intake → planning → literature → draft → integrity → review → revision → final_integrity → final_approval → freeze → delivery_approval。其中 8 个作者节点为 intake_author_confirmation、blueprint_author_confirmation、narrative_author_confirmation、integrity_blocker_disposition、review_adjudication、revision_author_confirmation、final_author_confirmation、delivery_author_confirmation。文献完整性、最终完整性与实际冻结/排版不是额外作者批准。
 
-值得保留的机制：批准绑定所审材料哈希；最终核验针对确切修订稿，不能沿用旧报告；高风险完整性问题不能靠批准跳过；审稿意见逐条接受/调整/拒绝/暂缓并写理由；事实保留原始作者文字与来源；返工撤销受影响节点及下游批准，保留旧版本。生成 PDF、review_delivery_ready 与投稿就绪是不同事实。
+值得保留的机制：批准绑定所审材料哈希；最终核验针对确切修订稿，不能沿用旧报告；高风险完整性问题不能靠批准跳过；审稿意见逐条接受/调整/拒绝/暂缓（开发版接受理由选填，其余必填）；事实保留原始作者文字与来源；返工撤销受影响节点及下游批准，保留旧版本。生成 PDF、review_delivery_ready 与投稿就绪是不同事实。
+
+2026-11-19 开发版简化审稿裁定填写，交付版尚未同步，详见 [审稿交互优化](MANUSCRIPT_REVIEW_EXPERIENCE.md)。
 
 ## 五个作者节点，仍属于研究第五阶段
 
@@ -21,7 +23,7 @@
 |---|---|---|---|
 | 事实与写作方案 blueprint | intake + planning | 事实清单、测试使用记录/冲突、写作方案、论点边界、图表计划 | 确认方向；必要时补充事实或退回 |
 | 初稿与图件 draft | literature 自动核验后接 narrative | 初稿、引用核验、作者待办、图件清单和实际图件 | 看原稿与图件后确认 |
-| 审稿意见裁定 review | integrity 自动检查 + review_adjudication | 绑定初稿版本的完整性报告、模型辅助审稿及逐项问题 | 逐条裁定并说明理由；完整性阻塞退回初稿 |
+| 审稿意见裁定 review | integrity 自动检查 + review_adjudication | 绑定初稿版本的完整性报告、模型辅助审稿及逐项问题 | 逐条裁定；开发版接受无需理由，调整/不采纳/暂缓需说明；完整性阻塞退回初稿 |
 | 修订稿与科学内容冻结 scientific | revision + final_integrity + final_approval | 修订稿、文献库、逐条回应、图件及清单、绑定修订稿 SHA 的新核验报告 | 明确确认本版内容，允许冻结排版 |
 | 最终交付 delivery | freeze/排版/页面 QA 后接 delivery_approval | PDF、源包、页面 QA、交付及未决事项清单，引用已批准科学材料包摘要 | 明确确认交付；不含投稿授权 |
 

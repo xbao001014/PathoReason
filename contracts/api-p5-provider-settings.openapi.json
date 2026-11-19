@@ -6773,16 +6773,16 @@
           "rationale": {
             "type": "string",
             "maxLength": 1200,
-            "minLength": 1,
-            "title": "Rationale"
+            "title": "Rationale",
+            "description": "Optional for accept; a nonblank explanation is required for modify, reject and defer.",
+            "default": ""
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "issue_id",
-          "decision",
-          "rationale"
+          "decision"
         ],
         "title": "IssueDecision"
       },
