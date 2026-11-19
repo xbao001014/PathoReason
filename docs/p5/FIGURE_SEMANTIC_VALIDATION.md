@@ -45,3 +45,19 @@ PNG/JPEG 可通过同一初稿语义门禁；清单中的 diagram 是内部证�
 3. **正文派生数值**（`manuscript_derived.py`）。宿主 `evidence` 命令从冻结原始结果 CSV（原始十进制，非显示舍入）逐条生成绑定轮次/指标/比较双方/分母/精度的可粘贴派生句（`derived.md`/`derived.json`）。摘要/正文/图注中的任何百分比（中文百分之、个百分点、阿拉伯数字与百分号、换种说法）都必须逐字落在某条派生句内，否则 `derived_unregistered_percentage`；中文普通小数（如 MAE 为零点一三）也被全文数值检查覆盖，但不以“例/实例/样本”等普通词误伤。
 
 门禁中配图规划 Skill 版本 0.5.0。相关工程回归见 `tests/test_manuscript_guard_hardening.py`、`tests/test_raster_method_review.py`（各反例含真实错提示词、旧 forged passed 原图、伪独立、篡改凭证、错误维度/缺线、混用分母、中文数字，及正确 PNG/JPEG 与正确派生句可通过）。真实独立视觉负例（历史错图）在 `/data/bxn/PathoReason-dev/acceptance/cesc-guard-hardening-20261119/` 完成：盲读模型独立读出上投影为 `32→1556`（canonical `32→1536`），比对阶段标 blocked，门禁确定性阻止通过。正确空白 CESC 验收留待外层审查与部署后另开窗口；付费生图与完整真实视觉验收未在本次重跑。
+
+## 2026-11-19 多面板方法图、三处数值与可复算请求档案
+
+针对上一轮 CESC 真实验收暴露的问题，补齐并可挂到实际入口：
+
+1. **确定性分面板契约**（`manuscript_panels.py`）。冻结契约新增可选 `method_figure_layout`（`panels` 或 `single`，缺省 `single`）；仅已支持 `linear-context-abmil/1` 按语义角色切四块（输入缩放与 QKV、上下文统计与分母、残差与 Add、AB-MIL 池化与回归头）。每条真实有向边（含 `source`/`locator`）恰好属于一个面板，整组 union 严格等于 full graph；跨面板节点作桥保留相同 id 与标签，不新增虚拟边。统计面板 B 用显式行序消除交叉（`bag_shared` 把 `query` 放 `shared_query` 左侧同一行）。helper `panel_mode_enabled(root, ref)` 统一读取冻结契约，evidence/付费/门禁共用。每面板图带 `panel`/`tag`/`parent_graph_sha256` 与 mode/main_condition。
+
+2. **付费入口与门禁精确绑定**（`study_io.py image`、`check_figures`、`check_semantics`）。面板子图在付费前与派生 canonical 面板图**精确比较**（非端点集合）；未进 panels 契约的面板被拒。门禁支持完整 group：每面板独立图片＋相邻编号图注，同父图、精确全覆盖、编号稳定；单幅全图在面板模式被拒；旧单图/显式 SVG 回读不变。
+
+3. **面板宿主档案**（`check_raster → check_panel_generation_archive`）。面板原图须绑定可复算的付费请求：`candidate.request_sha256` 直接定位数据根 `generation-requests/<project>/requests/<sha>.json`，核验请求原字节哈希、候选 `candidate.json` 字节哈希、候选图 `sha256`、绑定 blueprint（面板图）哈希、父图与 panel identity、请求 prompt 与候选 prompt、provider/model，以及参考 PNG 经 `references/<sha>.png` 档案解析；`review.caption_sha256` 须等于当前面板图注。缺档/换档/错图注/候选字节不匹配均阻塞；项目侧请求移动不影响验收。
+
+4. **三处派生数值**（`manuscript_derived.py`）。摘要、正文、图注各自独立对照同一原始 CSV Decimal 注册表逐字校验，正文正确不能掩盖摘要/图注裸值。`numeric` 子命令在无图时仍先检查全部文本并定位、给出合规提示；建议仅在数值唯一匹配某条 canonical 句时给出完整宿主句（附“请按该原句的轮次/条件确认”），多义或不在任何句内时不猜条件。
+
+5. **请求留存**（`manuscript_generation_archive.py`）。付费前把 bound `request.json` 精确原字节按 SHA 排他原子存档（永不覆盖；同输出编号已付费后拒绝重复付费，不同输出的合法新生图各自成档）；生命周期追加写入 `events/<sha>.jsonl`，失败记录保留；未登记项目原流程不变。
+
+工程回归见 `tests/test_manuscript_panels.py`（真实 CLI `panels`/`numeric` 路径、完整 group 通过、单图/漏面板/多面板/错桥维度/串用复核/错图注/缺档/换档失败、旧 v1 回读、三处数值定位）。本轮为合成夹具，未调用付费生图或模型；真实验收由外层另行发起。

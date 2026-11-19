@@ -58,3 +58,39 @@ python scripts/manuscript_visual_review.py \
 ## 正文派生数值
 
 `derived.json`/`derived.md` 由 `evidence` 命令依据冻结原始结果 CSV（原始十进制，非显示舍入）生成逐条绑定轮次/指标/比较双方/分母/精度的可粘贴派生句。任何摘要/正文/图注中的百分比（中文百分之、百分点、阿拉伯数字与百分号、换种说法）都必须逐字落在某条派生句内；用“例/实例/样本”等普通词叙述不会误伤，但不注册或分母混用会阻塞。不要靠删除所有定量叙述来规避。
+
+## 多面板方法图（确定性分面板契约）
+
+复杂方法图不再交给模型一次画全图，而是由宿主把**同一份** canonical graph 确定性地拆成多个逻辑面板，每面板各自生成一张 Seedream 原始 PNG/JPEG，各自独立复核，稿件以图 1A–D 分组呈现。拆分由冻结契约决定，不可由 Agent 拼写：
+
+- **契约开关**：冻结证据契约（`pathoreason.manuscript-evidence/1`）新增可选 `method_figure_layout`，取值 `panels` 或 `single`；缺省为 `single`（历史单图/显式 SVG 仍可回读）。仅已支持的 `linear-context-abmil/1` 适配器可按语义角色切成四块：输入缩放与 QKV、上下文统计与分母、残差与 Add、AB-MIL 池化与回归头。`panel_mode_enabled` 由同一 helper 通过 root/ref 读取，evidence、付费 genrequest、正式门禁共用同一判断。
+- **精确分配**：每条真实有向边（含 `source`/`locator`）恰好属于一个面板，整组 union 严格等于 full graph；跨面板节点作为“桥”保留相同 id 与相同 canonical 标签，不新增虚拟数据边。拥挤统计面板的 B 面板用显式行序 `kmean / query(, shared_query) / kv` 在同一输入行、`denominator` 在 `numerator` 下方、merge 居中，从源头避免交叉；`bag_shared` 变体把 `query` 放在 `shared_query` 左侧同一行。行序只改垂直摆放，不改边和来源。
+- **面板图身份**：每张面板图仍为普通 graph，其 `semantics` 至少保留 `mode`/`main_condition` 与 `panel`/`tag`/`parent_graph_sha256`。宿主、`genrequest` 与付费入口对面板子图做**精确 canonical 面板图比较**（节点 id/标签/几何 + 每条边 `source`/`locator`），而非仅比对端点集合；漏/重复/改接/错桥维度/父图哈希不符均在付费前拦下。
+- **逐面板审核**：每张面板原图单独生成、单独盲审、单独带 `caption`/`graph`/`receipt`/`hash`，登记为独立 artifact。
+- **门禁**：面板模式下稿件须呈现完整 group——每面板一个 Markdown 图片＋相邻、编号匹配（图 1A…D）、原文一致的独立图注；正文可按同一分组章节呈现。门禁只验同父图、精确全覆盖、编号稳定，不强制共享一段图注。单幅全图在面板模式下被拒（`panel_figure_required`）。
+
+最短执行命令（PROJECT 为当前项目，OUTPUT 为新目录）：
+
+```sh
+# 1) 宿主生成确定性面板组、每面板 graph/caption/request（同一契约）
+python scripts/manuscript_figures.py panels --project PROJECT --output manuscript/figures/method-panels-v1
+# 2) 逐面板付费生图（付费入口逐个再校验面板子图与来源，并留存请求档案）
+python scripts/study_io.py image --project PROJECT --request manuscript/figures/method-panels-v1/panel-1A/request.json --output manuscript/figures/method-panels-v1/panel-1A/generation
+# 3) 逐面板独立视觉复核（盲读原图后再比对图契约）
+python scripts/manuscript_visual_review.py --project PROJECT \
+  --figure manuscript/figures/method-panels-v1/panel-1A/generation/candidate/original.jpg \
+  --blueprint manuscript/figures/method-panels-v1/panel-1A/graph.json \
+  --candidate manuscript/figures/method-panels-v1/panel-1A/generation/candidate/candidate.json \
+  --caption manuscript/figures/method-panels-v1/panel-1A/caption.md \
+  --output manuscript/figures/method-panels-v1/panel-1A/audit \
+  --source-conversation CONV --source-turn TURN
+# 4) 登记四面板 artifact/figure_manifest 后运行正式门禁预检
+python scripts/manuscript_figures.py check --project PROJECT --manuscript manuscript/v1/draft.md --manifest manuscript/figure_manifest.json
+```
+
+无论图是否已通过，都可用独立数值预检检查全部文本：`python scripts/manuscript_figures.py numeric --project PROJECT --manuscript manuscript/v1/draft.md`（摘要/正文/图注任一出现未登记百分比即 exit 1，并给出位置与合规替代提示；不要因图阻断而跳过该检查）。
+
+## 付费请求留存（真实产物回执）与三处数值
+
+- `study_io.py image` 在**付费前**把实际发送的 bound `request.json` 精确原字节，按 SHA-256 排他原子复制到部署数据根 `generation-requests/<project>/requests/<sha>.json`（`archive_request_bytes`，永不覆盖；重试同一输出编号在已归档付费后拒绝以免重复付费，不同输出/提示的合法新生图各自成档）。该 SHA 等于 provider 记录的 `candidate.request_sha256`，正式门禁据此直接找档并核验 bytes、候选 SHA、prompt/graph/panel/来源及参考 PNG `reference/receipt` 哈希。生命周期（dispatched/failed/succeeded）写入追加式 `events/<sha>.jsonl`，失败记录保留且不改已归档请求。未登记项目保留原流程。
+- 三处百分比（摘要、正文、图注）由同一原始 CSV Decimal 注册表派生；`numeric` 预检与门禁对三处**各自独立**校验，允许正文正确而摘要写裸值的情况被独立拦下。自动 suggestive 仅在数值唯一匹配某条 canonical 句时给出该完整宿主句并附“请按该原句的轮次/条件确认”；数值对应多条或不属于任何句时不猜条件、不推荐改分母。中文“百分之/百分点”与除比较百分比外的普通研究文本（例/实例/样本等）不会误伤。

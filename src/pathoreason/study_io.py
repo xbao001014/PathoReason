@@ -57,7 +57,7 @@ def generate_image(project_id,request,relative,cfg=None):
     if not private.get('model') or not private.get('api_key'):raise ValueError('seedream_configuration_missing')
     if not body.get('sources'):raise ValueError('method_sources_required')
     # Do not permit a request to override the configured provider or inject credentials.
-    if set(body)-{'prompt','style','focus','sources','reference_images','blueprint','semantics'}:raise ValueError('image_request_fields_invalid')
+    if set(body)-{'prompt','style','focus','sources','reference_images','blueprint','semantics','panel','reference_receipt'}:raise ValueError('image_request_fields_invalid')
     # Reject a brief that drifts from its verified, canonical blueprint before any paid call.
     # Enrolled semantic projects bind a canonical blueprint; generic (non-enrolled)
     # conceptual figures are not forced into the enrolled method-figure contract.
@@ -71,11 +71,16 @@ def generate_image(project_id,request,relative,cfg=None):
     for key in ['sources','reference_images']:
         body[key]=[str(_checked_path(root,p)) for p in body.get(key,[])]
     body['config']={k:private[k] for k in ['provider','model','api_key_env','size']}
+    panel_binding=_panel_binding(body.get('panel'))
     # Validate everything that can fail BEFORE allocating the output directory, so a
     # rejected request leaves no partial directory or files behind.
     if reference is not None:
         from .manuscript_generation import check_generation_request
         check_generation_request(root, body, reference=reference)
+        # A sub-graph carrying a panel identity must equal the canonical panel for
+        # its number, including each edge's source/locator (not just endpoints).
+        if panel_binding is not None:
+            _check_panel_blueprint(root, body, reference, panel_binding)
         # The host owns the sole composition reference; a caller must not inject its
         # own reference images on the canonical path (they could replace the verified
         # layout or smuggle unbound images into the paid call).
@@ -85,15 +90,104 @@ def generate_image(project_id,request,relative,cfg=None):
     out=output_dir(root,relative)
     if reference is not None:
         _write_composition_reference(root, out, body, reference_bundle)
-    bound=out/'request.json';bound.write_text(json.dumps(body,ensure_ascii=False,indent=2)+'\n')
+        # Save the exact reference PNG bytes to the host archive BEFORE payment so
+        # the gate can match the provider's reference_image SHA to this archive
+        # even if the project-side copy later moves.
+        from .manuscript_generation_archive import archive_reference_image
+        ref_png_sha=archive_reference_image(cfg['data_root'],project_id,reference_bundle['png'])
+        body['reference_receipt']={'png_sha256':ref_png_sha,'path':body['reference_images'][0]}
+    bound=out/'request.json'
+    request_bytes=json.dumps(body,ensure_ascii=False,indent=2).encode('utf-8')+b'\n'
+    bound.write_bytes(request_bytes)
+    # Persist the EXACT paid request bytes to the deployment-root archive BEFORE any
+    # payment so a later project-side move/overwrite cannot erase what was sent. The
+    # provider records sha256(these bytes) as candidate.request_sha256, so the gate
+    # finds the archive directly by that digest. Retrying the same output number is
+    # refused only when an archived paid request already exists for this project.
+    archive=None
+    if reference is not None:
+        from .manuscript_generation_archive import archive_request_bytes
+        from hashlib import sha256 as _sha256
+        digest=_sha256(request_bytes).hexdigest()
+        archive=archive_request_bytes(cfg['data_root'],project_id,request_bytes)
+        if not archive['created']:
+            events=_read_events(cfg['data_root'],project_id,digest)
+            if any(event.get('event') in ('dispatched','succeeded') for event in events):
+                raise ValueError('generation_request_already_dispatched: this exact paid request is already archived; reuse its receipt instead of paying twice')
     script=ROOT/'.agents/skills/manuscript-to-latex/scripts/generate_method_figure.py'
     python=Path(cfg.get('legacy_root','/home/bxn/projects/auto-research'))/'.venv/bin/python'
     env={k:v for k,v in os.environ.items() if k in ['PATH','LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR']}
     env.update(PYTHONDONTWRITEBYTECODE='1',ARK_API_KEY=private['api_key'])
     if private['api_key_env']!='ARK_API_KEY':raise ValueError('unsupported_image_credential_ref')
-    result=subprocess.run([str(python),str(script),'--request',str(bound),'--output-dir',str(out/'candidate')],env=env,capture_output=True,timeout=210)
-    if result.returncode:raise RuntimeError('seedream_request_failed; inspect candidate/candidate.json; no automatic retry')
-    return out/'candidate/candidate.json'
+    if archive is not None:
+        from .manuscript_generation_archive import append_event
+        append_event(cfg['data_root'],project_id,archive['request_sha256'],'dispatched')
+    try:
+        result=subprocess.run([str(python),str(script),'--request',str(bound),'--output-dir',str(out/'candidate')],env=env,capture_output=True,timeout=210)
+    except Exception as exc:
+        if archive is not None:
+            from .manuscript_generation_archive import append_event
+            append_event(cfg['data_root'],project_id,archive['request_sha256'],'failed',{'error_type':type(exc).__name__})
+        raise
+    if result.returncode:
+        if archive is not None:
+            from .manuscript_generation_archive import append_event
+            append_event(cfg['data_root'],project_id,archive['request_sha256'],'failed',{'error_type':'SeedreamRequestFailed','returncode':result.returncode})
+        raise RuntimeError('seedream_request_failed; inspect candidate/candidate.json; no automatic retry')
+    candidate=out/'candidate'/'candidate.json'
+    # Bind the real provider receipt only for an enrolled, archived request. The
+    # matching is a hard failure (not swallowed): unverifiable provenance must not
+    # look paid-clean. Non-enrolled projects keep their original flow untouched.
+    if archive is not None:
+        from .manuscript_generation_archive import append_event, bind_candidate_receipt
+        receipt=json.loads(candidate.read_text())
+        bind_candidate_receipt(cfg['data_root'],project_id,archive['request_sha256'],str(candidate),receipt)
+        append_event(cfg['data_root'],project_id,archive['request_sha256'],'succeeded',{'image_sha256':receipt.get('sha256')})
+    return candidate
+
+
+def _read_events(data_root,project_id,digest):
+    from pathlib import Path as _Path
+    path=_Path(data_root)/'generation-requests'/project_id/'events'/(digest+'.jsonl')
+    if not path.is_file():
+        return []
+    events=[]
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line.strip():
+            try:
+                events.append(json.loads(line))
+            except ValueError:
+                continue
+    return events
+
+
+def _panel_binding(panel):
+    from .manuscript_generation import _panel_identity
+    if panel is None:
+        return None
+    if not isinstance(panel, dict):
+        raise ValueError('generation_panel_binding_invalid')
+    identity = _panel_identity(panel)
+    return identity
+
+
+def _check_panel_blueprint(root, body, reference, panel_binding):
+    """Verify the bound sub-graph equals the derived canonical panel exactly."""
+    from .legacy import read_verified_file
+    from .manuscript_panels import canonical_panels, verify_panel_graph
+    blueprint=body['blueprint']
+    graph=json.loads(read_verified_file(root,blueprint['path'],blueprint['sha256']))
+    declared=(graph.get('semantics') or {})
+    if declared.get('panel') != panel_binding['panel'] or declared.get('tag') != panel_binding['tag'] or declared.get('parent_graph_sha256') != panel_binding['parent_graph_sha256']:
+        raise ValueError('generation_panel_binding_mismatch')
+    from .manuscript_panels import method_figure_layout, load_contract
+    if method_figure_layout(load_contract(root,reference)) != 'panels':
+        raise ValueError("panel_requires_panel_contract: set method_figure_layout='panels' in the frozen evidence contract")
+    group=canonical_panels(root,reference)['group']
+    try:
+        verify_panel_graph(group,graph,panel_binding['panel'])
+    except ValueError as exc:
+        raise ValueError(str(exc)) from None
 
 def _prepare_composition_reference(root,body,cfg):
     """Render the deterministic reference in memory, before any directory exists.

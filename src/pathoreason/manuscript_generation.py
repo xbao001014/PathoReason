@@ -62,20 +62,19 @@ def blueprint_semantics(graph):
     if not isinstance(semantics, dict) or not str(semantics.get("mode", "")).strip():
         raise ValueError("generation_blueprint_variant_missing")
     labels = {name: node["label"] for name, node in nodes.items()}
-    feature = _dimension_from_label(labels.get("features", ""),
-                                    re.compile(r"(\d+) dimensions"))
-    hidden = _dimension_from_label(labels.get("query", ""),
-                                   re.compile(r"->\s*(\d+)"))
-    abmil = _dimension_from_label(labels.get("encode", ""),
-                                  re.compile(r"->\s*(\d+)"))
-    head = _dimension_from_label(labels.get("head", ""),
-                                 re.compile(r"->\s*(\d+)"))
+    panel = _panel_identity(semantics)
+    # A panel sub-graph contains only part of the model, so a dimension that is
+    # absent from the panel is reported as null rather than aborting the request.
+    feature = _optional_dimension(labels.get("features", ""), re.compile(r"(\d+) dimensions"))
+    hidden = _optional_dimension(labels.get("query", ""), re.compile(r"->\s*(\d+)"))
+    abmil = _optional_dimension(labels.get("encode", ""), re.compile(r"->\s*(\d+)"))
+    head = _optional_dimension(labels.get("head", ""), re.compile(r"->\s*(\d+)"))
     formulas = {}
     for name in ("kv", "kmean", "numerator", "denominator", "divide",
                  "residual_scale", "scale"):
         if name in labels:
             formulas[name] = labels[name]
-    return {
+    summary = {
         "schema_version": SCHEMA,
         "variant": semantics["mode"],
         "nodes": {name: labels[name] for name in sorted(nodes)},
@@ -83,6 +82,31 @@ def blueprint_semantics(graph):
         "dimensions": {"feature": feature, "hidden": hidden, "abmil": abmil, "task_head": head},
         "formulas": {name: formulas[name] for name in sorted(formulas)},
     }
+    if panel is not None:
+        summary["panel"] = panel
+    return summary
+
+
+def _optional_dimension(label, pattern):
+    if not label:
+        return None
+    match = pattern.search(label)
+    return int(match.group(1)) if match else None
+
+
+def _panel_identity(semantics):
+    """Return the panel binding a sub-graph carries, or None for a full graph."""
+    if not isinstance(semantics, dict):
+        return None
+    panel = semantics.get("panel")
+    if panel is None:
+        return None
+    if (type(panel) is not int or not 1 <= panel <= 8
+            or not re.fullmatch(r"[A-Ha-z0-9]{1,2}", str(semantics.get("tag", "")))
+            or not re.fullmatch(r"[a-f0-9]{64}", str(semantics.get("parent_graph_sha256", "")))):
+        raise ValueError("generation_panel_identity_invalid")
+    return {"panel": panel, "tag": str(semantics["tag"]),
+            "parent_graph_sha256": semantics["parent_graph_sha256"]}
 
 
 def build_brief(graph):
@@ -91,17 +115,28 @@ def build_brief(graph):
     semantics = blueprint_semantics(graph)
     dims = semantics["dimensions"]
     mode = semantics["variant"]
-    lines = [
-        "结构语义（必须精确，不得增删节点或连线）：",
-        f"变体：{mode}（{'样本自身查询 q_i' if mode == 'instance' else '袋内共享查询 mean(Q)'}）。",
-    ]
+    lines = ["结构语义（必须精确，不得增删节点或连线）："]
+    panel = semantics.get("panel")
+    if panel:
+        lines.append("本图是零部件面板 %d%s（父图 %s），只绘制下列节点与连线，"
+                     "边界节点是跨面板桥，照常绘制，不得延伸出本面板未列出的连线。"
+                     % (panel["panel"], panel["tag"], panel["parent_graph_sha256"][:12]))
+    lines.append(f"变体：{mode}（{'样本自身查询 q_i' if mode == 'instance' else '袋内共享查询 mean(Q)'}）。")
     for name, node in nodes.items():
         lines.append("节点 %s：%s" % (name, node['label'].replace("\n", " ")))
     lines.append("有向连线：")
     for from_id, to_id in semantics["edges"]:
         lines.append("  %s -> %s" % (from_id, to_id))
-    lines.append("维度：输入特征 %d、隐藏宽 %d、AB-MIL 特征 %d、任务头输出 %d。"
-                 % (dims["feature"], dims["hidden"], dims["abmil"], dims["task_head"]))
+    dims = semantics["dimensions"]
+    if all(dims[key] is not None for key in ("feature", "hidden", "abmil", "task_head")):
+        lines.append("维度：输入特征 %d、隐藏宽 %d、AB-MIL 特征 %d、任务头输出 %d。"
+                     % (dims["feature"], dims["hidden"], dims["abmil"], dims["task_head"]))
+    else:
+        present = ["%s=%s" % (label, dims[key]) for key, label in
+                   (("feature", "输入特征"), ("hidden", "隐藏宽"),
+                    ("abmil", "AB-MIL 特征"), ("task_head", "任务头输出"))
+                   if dims[key] is not None]
+        lines.append("维度（仅本面板出现的量）：" + ("、".join(present) if present else "无") + "。")
     return "\n".join(lines)
 
 
@@ -199,13 +234,31 @@ def check_generation_request(root, body, read_reference=None, reference=None):
     if reference is not None:
         from .manuscript_semantics import expected
         if graph != expected(root, reference)["graph"]:
-            raise ValueError("generation_blueprint_not_canonical: bind the host-generated graph from the frozen evidence contract")
+            from .manuscript_panels import canonical_panels, verify_panel_graph, method_figure_layout, load_contract
+            panel = (graph.get("semantics") or {}).get("panel")
+            if panel is None or method_figure_layout(load_contract(root, reference)) != "panels":
+                raise ValueError("generation_blueprint_not_canonical: bind the host-generated graph from the frozen evidence contract")
+            try:
+                verify_panel_graph(canonical_panels(root, reference)["group"], graph, panel)
+            except ValueError as exc:
+                raise ValueError("generation_blueprint_not_canonical: %s" % exc) from None
     canonical = blueprint_semantics(graph)
     declared = body.get("semantics")
     if declared is not None and declared != canonical:
         raise ValueError("generation_semantics_mismatch: self-reported semantics do not match the verified blueprint")
     if "semantics" not in body:
         raise ValueError("generation_semantics_required: build the request from the verified blueprint")
+    panel_block = body.get("panel")
+    if panel_block is not None:
+        identity = _panel_identity(panel_block)
+        semantics_block = graph.get("semantics") or {}
+        if (identity["panel"] != panel_block.get("panel")
+                or identity["tag"] != str(panel_block.get("tag"))
+                or identity["parent_graph_sha256"] != panel_block.get("parent_graph_sha256")
+                or semantics_block.get("panel") != identity["panel"]
+                or semantics_block.get("tag") != identity["tag"]
+                or semantics_block.get("parent_graph_sha256") != identity["parent_graph_sha256"]):
+            raise ValueError("generation_panel_binding_mismatch")
     style = body.get("style")
     style = normalize_style(style)
     focus = resolve_focus(body.get("focus"), graph)
@@ -226,7 +279,11 @@ def build_generation_request(root, blueprint_ref, style=None, sources=None, refe
     if reference is not None:
         from .manuscript_semantics import expected
         if graph != expected(root, reference)["graph"]:
-            raise ValueError("generation_blueprint_not_canonical")
+            from .manuscript_panels import canonical_panels, verify_panel_graph, method_figure_layout, load_contract
+            panel = (graph.get("semantics") or {}).get("panel")
+            if panel is None or method_figure_layout(load_contract(root, reference)) != "panels":
+                raise ValueError("generation_blueprint_not_canonical")
+            verify_panel_graph(canonical_panels(root, reference)["group"], graph, panel)
     canonical = blueprint_semantics(graph)
     style = normalize_style(style)
     focus = resolve_focus(focus, graph)

@@ -34,6 +34,16 @@ def main():
     genreq.add_argument("--output", required=True)
     genreq.add_argument("--style", default=None, help='JSON object of enumerated style keys')
     genreq.add_argument("--focus", default=None, help='JSON array of canonical node ids')
+    panels = commands.add_parser("panels")
+    panels.add_argument("--project", required=True)
+    panels.add_argument("--output", required=True,
+                        help="new project-relative directory for the deterministic panel group + one request per panel")
+    panels.add_argument("--style", default=None, help='JSON object of enumerated style keys')
+    panels.add_argument("--focus", default=None, help='JSON array of canonical node ids')
+    numeric = commands.add_parser("numeric")
+    numeric.add_argument("--project", required=True)
+    numeric.add_argument("--manuscript", required=True, help="project-relative draft path")
+    numeric.add_argument("--caption", default=None, help="optional project-relative caption file")
     args = parser.parse_args()
     try:
         if args.command == "diagram":
@@ -85,6 +95,28 @@ def main():
                               "request": args.output.rstrip('/') + "/request.json"},
                              ensure_ascii=False))
             return 0
+        if args.command == "panels":
+            if not reference:
+                raise ValueError("semantic_contract_not_enrolled")
+            out = _panels(root, reference, args.output, args.style, args.focus)
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "numeric":
+            from pathoreason.manuscript_derived import check_places
+            from pathoreason.manuscript_semantics import _raw_round_values
+            if not reference:
+                raise ValueError("semantic_contract_not_enrolled")
+            report = expected(root, reference)
+            contract = json.loads(_checked_path(root, reference["path"]).read_bytes())
+            round_values = _raw_round_values(root, contract, report)
+            draft = _checked_path(root, args.manuscript).read_bytes()
+            caption = (report["caption"] if args.caption is None
+                       else _checked_path(root, args.caption).read_text(encoding="utf-8-sig"))
+            result = check_places(report["derived"], draft, round_values, caption)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            # A blocked precheck must fail the command so a caller cannot mistake
+            # a located finding for a pass (text is checked even when figures block).
+            return 0 if result["status"] == "passed" else 1
         draft = _checked_path(root, args.manuscript).read_bytes()
         manifest = json.loads(_checked_path(root, args.manifest).read_bytes())
         # Bind the host key's data_root the same way the application gate does, so a
@@ -99,6 +131,54 @@ def main():
     except (ValueError, OSError) as exc:
         print(json.dumps({"status":"blocked","error":str(exc)},ensure_ascii=False))
         return 1
+
+
+def _panels(root, reference, output, style, focus):
+    """Write the deterministic panel group + one host-rendered request per panel.
+
+    Layout is fixed by the frozen contract: no panel number, node or edge can be
+    added by the caller. Each panel request binds its own panel graph (first in
+    ``sources``) followed by the frozen contract's source files, and each panel
+    also gets a ``caption.md`` and an index entry so the paid call, visual review
+    and gate all read the same paths. This only prepares reviewable inputs; the
+    paid call still goes through study_io.py image, which re-verifies each panel.
+    """
+    from pathlib import Path
+    from pathoreason.study_io import output_dir
+    from pathoreason.manuscript_panels import canonical_panels, method_figure_layout, load_contract
+    from pathoreason.manuscript_generation import build_generation_request
+    from hashlib import sha256
+    contract = load_contract(root, reference)
+    destination = output_dir(root, output)
+    report = canonical_panels(root, reference)
+    group = report["group"]
+    frozen_sources = [item["path"] for item in report["spec"]["source_refs"]]
+    (destination / "panels.json").write_text(json.dumps(group, ensure_ascii=False, indent=2) + "\n")
+    panel_mode = method_figure_layout(contract) == "panels"
+    panels = []
+    for spec in group["panels"]:
+        folder = destination / ("panel-%d%s" % (spec["panel"], spec["tag"]))
+        folder.mkdir()
+        graph_path = folder / "graph.json"
+        graph_path.write_text(json.dumps(spec["graph"], ensure_ascii=False, indent=2) + "\n")
+        graph_rel = (Path(output) / folder.name / "graph.json").as_posix()
+        blueprint = {"path": graph_rel, "sha256": sha256(graph_path.read_bytes()).hexdigest()}
+        panel = {"panel": spec["panel"], "tag": spec["tag"],
+                 "parent_graph_sha256": group["graph_sha256"]}
+        sources = [graph_rel, *frozen_sources]
+        built = build_generation_request(root, blueprint, style=json.loads(style) if style else None,
+                                         focus=json.loads(focus) if focus else None,
+                                         sources=sources, reference=reference)
+        built["panel"] = panel
+        (folder / "request.json").write_text(json.dumps(built, ensure_ascii=False, indent=2) + "\n")
+        caption = "图 1%s. 方法面板 %s。" % (spec["tag"], spec["title"])
+        (folder / "caption.md").write_text(caption + "\n")
+        panels.append({"panel": spec["panel"], "tag": spec["tag"], "title": spec["title"],
+                       "graph": graph_rel,
+                       "caption": (Path(output) / folder.name / "caption.md").as_posix(),
+                       "request": (Path(output) / folder.name / "request.json").as_posix()})
+    return {"status": "prepared", "panel_mode": panel_mode,
+            "graph_sha256": group["graph_sha256"], "panels": panels}
 
 
 if __name__ == "__main__":

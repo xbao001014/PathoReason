@@ -38,3 +38,14 @@ python scripts/manuscript_figures.py check --project PROJECT --manuscript manusc
 在实际输出尺寸用渲染器测量文字边界。曲线配在险表时，让图表共享时间轴、范围与刻度，按真实时间定位计数。逐列检查计数中心与刻度的像素位置，给首末列留空。为标题、全局图例和分面标题分配独立高度，测量它们的边界是否相交。把布局检查结果和对应图件 SHA-256 纳入 `figure_audit`，再检查实际成图。Matplotlib 图可调用 `pathoreason.figure_layout.check_at_risk` 与 `check_text_clearance`，用实际渲染对象得到检查记录。来源核验与布局核验各自记录。
 
 模型计算图与结果条件自动核验见 [执行证据语义核验](semantic-validation.md)。在已有版本、链接和几何核验基础上，按宿主固定的语义契约核对主候选、必要输入、任务头、结果主键和估计量。
+
+## 多面板方法图的门禁
+
+当冻结证据契约设置 `method_figure_layout: panels`（仅 `linear-context-abmil/1` 等已支持适配器）时，初稿/科学门禁按面板组核验：
+
+- 每面板一张独立 raster 原图、独立图注与独立 artifact，正文以图 1A–D 呈现；每幅图为独立 Markdown 图片段落，后接相邻、编号匹配（`图 1A.`）且与清单原文一致的图注。门禁只验同父图（`parent_graph_sha256` 一致）、精确全覆盖（每面板恰好一次、无多余/重复）、编号稳定，不强制共享一段图注。
+- 每面板 `diagram` 子图必须与派生 canonical 面板图**精确相等**（节点 id/标签/几何 + 每条边 `source`/`locator`），而非仅比对端点集合。
+- 面板原图的生成回执须绑定宿主不可变请求档案：`candidate.request_sha256` 直接定位 `generation-requests/<project>/requests/<sha>.json`，核验请求原字节哈希、候选 `candidate.json` 字节哈希、候选图 `sha256`、绑定 blueprint（面板图）哈希、父图与 panel identity、请求 prompt 与候选 prompt、provider/model，以及参考 PNG 经宿主 `references/<sha>.png` 档案解析。项目侧请求被移动不影响验收；缺档/换档/错图注/候选字节或图为空都阻塞。单幅全图在面板模式下被拒（`panel_figure_required`）。
+- 未设置该键的契约保持旧单图/显式 SVG 回读，不新增约束。
+
+预检命令仍为 `python scripts/manuscript_figures.py check --project PROJECT --manuscript PATH --manifest PATH`。数值文本可在出图前独立检查：`python scripts/manuscript_figures.py numeric --project PROJECT --manuscript PATH`（同一原始 CSV Decimal 注册表，摘要/正文/图注各自独立；未登记即 exit 1）。

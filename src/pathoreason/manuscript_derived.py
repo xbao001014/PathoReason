@@ -247,3 +247,129 @@ def _inside(text, body, start, end):
             return True
         pos = body.find(text, pos + 1)
     return False
+
+
+# Where a bound numeric sentence is allowed to be reproduced. The three text
+# surfaces are checked independently so a correct body can never hide a wrong
+# abstract or caption (and vice versa).
+PLACES = ("abstract", "body", "caption")
+ABSTRACT_HEADING = re.compile(
+    r"^\s*(?:#{1,6}\s*)?\**\s*(?:摘要|中文摘要|Abstract|ABSTRACT)\s*\**\s*[:：]?\s*$",
+    re.MULTILINE)
+HEADING = re.compile(r"^\s{0,3}#{1,6}\s+\S", re.MULTILINE)
+
+
+def split_places(draft, caption=None):
+    """Split a draft into abstract-like, body and caption surfaces.
+
+    ``caption`` is the registered caption text (if any). The abstract is the
+    region under an explicit 摘要/Abstract heading up to the next heading; the
+    body is the remainder of the draft with any caption spans removed; the caption
+    surface is the caption text plus any raw caption occurrences still in the
+    draft. This keeps the check independent of whether the caption is a separate
+    artifact or inline text.
+    """
+    text = draft.decode("utf-8-sig") if isinstance(draft, (bytes, bytearray)) else draft
+    abstract_span = (None, None)
+    found = ABSTRACT_HEADING.search(text)
+    if found:
+        start = found.end()
+        following = None
+        for line in HEADING.finditer(text, start):
+            if line.start() <= found.start():
+                continue
+            following = line.start()
+            break
+        abstract_span = (start, following if following is not None else len(text))
+    abstract = text[abstract_span[0]:abstract_span[1]] if abstract_span[0] is not None else ""
+    remainder = (text[:abstract_span[0]] + text[abstract_span[1]:]) if abstract_span[0] is not None else text
+    caption_text = caption if isinstance(caption, str) else ""
+    body = remainder
+    if caption_text.strip():
+        body = body.replace(caption_text, "")
+    return {"abstract": abstract, "body": body, "caption": caption_text}
+
+
+def check_places(claims, draft, round_values, caption=None):
+    """Independent per-surface compliance check returning structured findings.
+
+    Returns ``{status, findings:[{place, text, value, precision, reason, suggestion,
+    offset}], mentions}``. A finding at an abstract/caption surface where a bound
+    sentence exists is reported with the exact registered sentence as a suggestion;
+    the caller decides whether to raise (gate) or merely report (preflight).
+    """
+    if not isinstance(claims, list):
+        raise ValueError("derived_claims_invalid")
+    bound = []
+    claims_list = []
+    for claim in claims:
+        if not isinstance(claim, dict) or not isinstance(claim.get("id"), str):
+            raise ValueError("derived_claim_invalid")
+        expected = compute_claim(claim, round_values)
+        regenerated = _claim_text(claim["subject"], claim["baseline"],
+                                  claim.get("denominator", "baseline"),
+                                  claim["metric"], claim.get("precision", 2), expected)
+        if claim.get("text") != regenerated:
+            raise ValueError("derived_claim_stale: %s" % claim["id"])
+        bound.append(claim["text"])
+        claims_list.append(claim)
+    places = split_places(draft, caption)
+    findings = []
+    mentions = 0
+    for place in PLACES:
+        surface = places[place]
+        for value, precision, start, end in extract_percentages(surface):
+            mentions += 1
+            if any(_inside(text, surface, start, end) for text in bound):
+                continue
+            findings.append(_finding(place, surface, value, precision, start, end, claims_list))
+    return {"status": "passed" if not findings else "blocked",
+            "findings": findings, "mentions": mentions}
+
+
+def _finding(place, surface, value, precision, start, end, claims_list):
+    """Locate a finding and only suggest when the value maps to a unique claim.
+
+    A percentage is only unambiguous when it comes from exactly one canonical
+    sentence's value at this precision; then that full host sentence is offered,
+    annotated with the round/condition it binds. Ambiguous values (e.g. a value that
+    could come from several denominators) carry no guessed sentence; the agent must
+    re-read the registered sentence rather than change a condition to fit a gate.
+    """
+    matches = []
+    for claim in claims_list:
+        sentence = claim["text"]
+        for cand_value, cand_precision, _s, _e in extract_percentages(sentence):
+            if cand_precision == precision and cand_value == value:
+                if sentence not in matches:
+                    matches.append(sentence)
+                break
+    finding = {"place": place, "text": surface[start:end], "value": str(value),
+               "precision": precision, "offset": start,
+               "reason": "derived_unregistered_percentage"}
+    if len(matches) == 1:
+        finding["suggestion"] = matches[0]
+        finding["suggestion_note"] = "请按该原句的轮次/条件确认，不要改动条件或分母"
+    elif matches:
+        finding["suggestion"] = ""
+        finding["candidates"] = matches[:3]
+        finding["suggestion_note"] = "该数值对应多条登记句，请保留原文并确认轮次/条件，不要改动分母"
+    else:
+        finding["suggestion"] = ""
+        finding["suggestion_note"] = "该百分比不在任何登记宿主句内；请删除或替换为登记的完整派生句"
+    return finding
+
+
+def check_three_places(claims, draft, round_values, caption=None):
+    """Gate wrapper: every percentage in abstract, body and caption must be bound."""
+    result = check_places(claims, draft, round_values, caption)
+    if result["findings"]:
+        first = result["findings"][0]
+        extra = ""
+        if first.get("suggestion"):
+            extra = " 建议原句：" + first["suggestion"] + "（" + first.get("suggestion_note", "") + "）"
+        elif first.get("suggestion_note"):
+            extra = " " + first["suggestion_note"]
+        raise ValueError("derived_unregistered_percentage[%s]: '%s'%s" % (
+            first["place"], first["text"], extra))
+    return result

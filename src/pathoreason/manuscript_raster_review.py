@@ -95,10 +95,90 @@ def check_raster(root, entry, blob, graph, read_reference, review_scope=None):
                  "turn": request.get("drafting_turn")})
     check_request_binding(request,review,drafting)
     verify_attestation(review, data_root=(review_scope or {}).get("data_root"))
+    # Panel sub-graphs additionally require the real host generation archive so a
+    # panel draft cannot pass on a hand-crafted receipt with no paid provenance.
+    # Legacy single-graph figures keep their existing checks unchanged.
+    if (graph.get("semantics") or {}).get("panel") is not None:
+        check_panel_generation_archive(root, entry, blob, graph, generation,
+                                       review_scope, review)
     ok, errors = evaluate_comparison(review, nodes, edges, width, height)
     if not ok:
         raise ValueError(errors[0] if errors else "raster_visual_review_blocked")
     return len(edges)
+
+
+def check_panel_generation_archive(root, entry, blob, graph, generation, review_scope, review):
+    """Bind a panel figure to the immutable host generation archive.
+
+    The provider receipt records ``request_sha256``; the formal gate looks that
+    archive up directly and verifies the exact request bytes, the candidate bytes
+    hash, the candidate image SHA, the bound blueprint hash (the panel graph) and
+    the panel identity against the archived request. The review's recorded
+    ``caption_sha256`` must equal the panel's current caption. A missing archive,
+    a swapped archive entry or a mismatched caption blocks the panel gate.
+    """
+    from hashlib import sha256
+    scope = review_scope or {}
+    data_root = scope.get("data_root")
+    project_id = scope.get("project_id")
+    if not data_root or not project_id:
+        raise ValueError("panel_generation_archive_scope_required")
+    if generation is None:
+        raise ValueError("panel_generation_receipt_required")
+    digest = generation.get("request_sha256")
+    if not isinstance(digest, str):
+        raise ValueError("panel_generation_request_hash_missing")
+    from .manuscript_generation_archive import load_archive, verify_candidate_binding
+    try:
+        archive = load_archive(data_root, project_id, digest)
+        candidate = verify_candidate_binding(data_root, project_id, digest)
+    except ValueError as exc:
+        raise ValueError("panel_generation_archive_unverified: %s" % exc) from None
+    request = archive["request"]
+    bound = (request.get("blueprint") or {}).get("sha256")
+    if bound != entry["diagram"]["sha256"]:
+        raise ValueError("panel_generation_archive_blueprint_mismatch")
+    semantics = graph.get("semantics") or {}
+    archived_panel = request.get("panel")
+    if not isinstance(archived_panel, dict):
+        raise ValueError("panel_generation_archive_panel_missing")
+    if (archived_panel.get("panel") != semantics.get("panel")
+            or archived_panel.get("tag") != semantics.get("tag")
+            or archived_panel.get("parent_graph_sha256") != semantics.get("parent_graph_sha256")):
+        raise ValueError("panel_generation_archive_panel_mismatch")
+    # Candidate content hash must equal the registered generation receipt bytes,
+    # and the candidate image SHA must equal the registered figure bytes.
+    if candidate.get("candidate_sha256") != entry["generation"]["sha256"]:
+        raise ValueError("panel_generation_candidate_bytes_mismatch")
+    if candidate.get("image_sha256") != entry["sha256"]:
+        raise ValueError("panel_generation_candidate_image_mismatch")
+    # The archived request prompt must equal the archived provider candidate prompt,
+    # and the archived provider/model must match the candidate's recorded model.
+    document = candidate.get("document") or {}
+    cand_prompt = document.get("prompt")
+    if not isinstance(cand_prompt, str) or request.get("prompt") != cand_prompt:
+        raise ValueError("panel_generation_request_prompt_mismatch")
+    provider_config = request.get("provider_config") or {}
+    cand_model = document.get("model")
+    if cand_model is not None and provider_config.get("model") != cand_model:
+        raise ValueError("panel_generation_request_model_mismatch")
+    # Reference PNG: the request's reference receipt SHA must resolve to the host
+    # reference archive (so a moved project copy does not break acceptance).
+    ref_receipt = request.get("reference_receipt") or {}
+    ref_sha = ref_receipt.get("png_sha256")
+    if isinstance(ref_sha, str):
+        from .manuscript_generation_archive import load_reference_image
+        try:
+            load_reference_image(data_root, project_id, ref_sha)
+        except ValueError as exc:
+            raise ValueError("panel_generation_reference_archive_unverified: %s" % exc) from None
+    # The review must be bound to this exact panel caption.
+    from .manuscript_visual_review import caption_sha256
+    caption = entry.get("caption")
+    if not isinstance(caption, str) or not caption.strip():
+        raise ValueError("panel_caption_required")
+    if review.get("caption_sha256") != caption_sha256(caption):
+        raise ValueError("panel_visual_review_caption_mismatch")
 
 
 def evaluate_comparison(review, nodes, edges, width, height):

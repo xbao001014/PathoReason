@@ -288,6 +288,30 @@ def check_semantics(root, draft, manifest, reference):
     if manifest.get("semantic_contract")!=reference:
         raise ValueError("semantic_contract_binding_required")
     diagrams=[f for f in manifest.get("figures",[]) if f.get("kind")=="diagram" or f.get("diagram")]
+    # Split out panel sub-graphs (each carries semantics.panel) from a legacy single
+    # full-graph figure. Panel mode requires the complete canonical group; legacy
+    # keeps exactly one full-graph diagram, so historical packages stay readable.
+    from .manuscript_panels import (canonical_panels, method_figure_layout,
+                                    verify_panel_graph)
+    contract=json.loads(read_ref(root,reference))
+    panel_entries=[(f,json.loads(read_ref(root,f["diagram"]))) for f in diagrams
+                   if _entry_panel_number(root,f) is not None]
+    if panel_entries:
+        if method_figure_layout(contract)!="panels":
+            raise ValueError("panel_requires_panel_contract")
+        group=canonical_panels(root,reference)["group"]
+        numbers={p["panel"] for p in group["panels"]}
+        if len(panel_entries)!=len(numbers) or {g.get("semantics",{}).get("panel") for _f,g in panel_entries}!=numbers:
+            raise ValueError("panel_coverage_mismatch")
+        for figure,graph in panel_entries:
+            verify_panel_graph(group,graph,graph["semantics"]["panel"])
+            refs={(r["path"],r["sha256"]) for r in figure.get("sources",[])}
+            if not {(r["path"],r["sha256"]) for r in spec["source_refs"]}<=refs:
+                raise ValueError("semantic_figure_sources_incomplete")
+        for figure in manifest.get("figures",[]):
+            if not str(figure.get("caption","")).strip():
+                raise ValueError("semantic_caption_mismatch")
+        return _finish_semantics(root,spec,draft,contract)
     if len(diagrams)!=1:
         raise ValueError("semantic_main_diagram_required")
     diagram,=diagrams
@@ -312,17 +336,31 @@ def check_semantics(root, draft, manifest, reference):
         raise ValueError("semantic_figure_sources_incomplete")
     if diagram.get("caption")!=spec["caption"]:
         raise ValueError("semantic_caption_mismatch")
+    return _finish_semantics(root,spec,draft,contract)
+
+
+def _entry_panel_number(root,figure):
+    diagram=figure.get("diagram")
+    if not isinstance(diagram,dict) or not isinstance(diagram.get("path"),str):
+        return None
+    try:
+        graph=json.loads(read_ref(root,diagram))
+    except (ValueError,OSError,UnicodeError):
+        return None
+    return (graph.get("semantics") or {}).get("panel")
+
+
+def _finish_semantics(root,spec,draft,contract):
     body=draft.decode("utf-8-sig")
     for name,text in spec["blocks"].items():
         if body.count(text)!=1:
             raise ValueError(f"semantic_{name}_block_mismatch")
     if len(BLOCK.findall(body))!=2:
         raise ValueError("semantic_duplicate_evidence_blocks")
-    contract=json.loads(read_ref(root,reference))
-    from .manuscript_derived import check_derived, extract_percentages, strip_percentages, has_chinese_decimal
+    from .manuscript_derived import check_three_places, extract_percentages, strip_percentages, has_chinese_decimal
     if spec.get("derived"):
         round_values=_raw_round_values(root,contract,spec)
-        check_derived(spec["derived"], body, round_values)
+        check_three_places(spec["derived"], body, round_values, spec["caption"])
     narrative=BLOCK.sub("",body).replace(spec["caption"],"")
     narrative=re.sub(r"<!--.*?-->", "", narrative,flags=re.DOTALL)
     for paragraph in re.split(r"\n\s*\n",narrative):

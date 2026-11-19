@@ -2,7 +2,7 @@
 name: pathology-manuscript-figure-planning
 description: Select and review evidence-backed main and supplementary figures for computational and digital pathology manuscripts. Use for figure plans and scientific figure revisions across MIL, clinical validation, reader studies, foundation models, multimodal and spatial studies, tissue atlases, imaging pipelines, benchmarks, and evidence syntheses.
 metadata:
-  version: "0.5.0"
+  version: "0.6.0"
 ---
 
 # 病理论文配图规划
@@ -29,4 +29,4 @@ metadata:
 
 在 PathoReason 中，按 [稿件工作流接入](references/pathoreason.md) 复用 `figure_plan`、现有生成路线和审阅材料。出图和修订时，按 [图件自动核验](references/figure-validation.md) 绑定正文、图注及来源，并在登记前运行预检。
 
-涉及主模型变体、残差路径和逐条件结果的自动审核时，按 [执行证据语义核验](references/semantic-validation.md) 固定候选与指标身份，并读取宿主生成的证据块。方法图生图请求按 [独立视觉复核](references/visual-review.md) 绑定 canonical 蓝图；视觉回执由宿主隔离会话生成，不得由起草会话自写放行。正文/摘要/图注中的派生百分比逐字落在宿主生成的派生句内。研究解释仍沿用科学审核。
+涉及主模型变体、残差路径和逐条件结果的自动审核时，按 [执行证据语义核验](references/semantic-validation.md) 固定候选与指标身份，并读取宿主生成的证据块。方法图生图请求按 [独立视觉复核](references/visual-review.md) 绑定 canonical 蓝图；视觉回执由宿主隔离会话生成，不得由起草会话自写放行。复杂方法图不再一次画全图：冻结契约 `method_figure_layout: panels` 时，用 `scripts/manuscript_figures.py panels` 让宿主确定性拆成各自 Seedream 原始图的面板组（每面板独立复核、图 1A–D 分组呈现），付费入口与正式门禁逐面板精确校验 canonical 面板图与宿主请求档案。正文/摘要/图注三处百分比各自独立校验，逐字落在宿主派生句内；可用 `numeric` 子命令在无图时仍先检查全部文本。研究解释仍沿用科学审核。

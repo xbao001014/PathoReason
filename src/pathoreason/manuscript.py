@@ -148,6 +148,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
         from .manuscript_semantics import contract_ref
         scope=dict(review_scope or {})
         scope.setdefault("data_root",self.s.config["data_root"])
+        scope.setdefault("project_id",pid)
         return check_figures(root,draft_path,draft,json.loads(manifest),registered,contract_ref(self.s,pid),scope)
     def verify(self,pid,packet):
         if canonical_digest({k:v for k,v in packet.items() if k!='digest'})!=packet['digest']:raise Conflict('manuscript_review_changed')
