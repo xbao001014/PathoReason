@@ -29,7 +29,9 @@ python scripts/manuscript_figures.py check --project PROJECT --manuscript manusc
 }
 ```
 
-方法图默认按宿主配置调用生图模型并保留原始 PNG/JPEG。graph.json 作为蓝图绑定主模型及连线语义，按 [语义核验](semantic-validation.md) 绑定生成回执与实际成图视觉核查。用户明确开启 SVG 后，可用 `python scripts/manuscript_figures.py diagram --enable-svg-generation --graph PATH --svg PATH` 生成可编辑 SVG。图件清单中设 `kind: "diagram"`，并添加 `"diagram":{"path":"…","sha256":"…"}` 绑定该 JSON。所有边的 `source` 必须出现在该图的 `sources`。SVG 必须是渲染器的原始输出。核验会复算绘制树，逐条验证实际箭杆、箭头、起点和终点；透明辅助线的 ID 无法替代可见几何。若版面拥挤，调整图 JSON 的网格与换行，然后重出新版本。
+方法图默认按宿主配置调用生图模型并保留原始 PNG/JPEG。graph.json 作为蓝图绑定主模型及连线语义，按 [语义核验](semantic-validation.md) 绑定生成回执与实际成图视觉核查。生图请求必须绑定宿主生成的 canonical graph（与冻结执行证据契约一致），由 study_io.py image 在付费调用前校验 prompt 中的确定性语义简报；样式说明只能包裹简报、不得复述任何节点维度/变体/边/公式。用户明确开启 SVG 后，可用 `python scripts/manuscript_figures.py diagram --enable-svg-generation --graph PATH --svg PATH` 生成可编辑 SVG。图件清单中设 `kind: "diagram"`，并添加 `"diagram":{"path":"…","sha256":"…"}` 绑定该 JSON。所有边的 `source` 必须出现在该图的 `sources`。SVG 必须是渲染器的原始输出。核验会复算绘制树，逐条验证实际箭杆、箭头、起点和终点；透明辅助线的 ID 无法替代可见几何。若版面拥挤，调整图 JSON 的网格与换行，然后重出新版本。
+
+栅格方法图的独立视觉复核由宿主入口生成，见 [独立视觉复核](visual-review.md)。生成正文的同一会话不得自行编写并放行 visual_review JSON；回执须绑定原图字节、图契约、生成提示词、复核协议/模型/上下文版本，并对完整评估 payload 做宿主签名。视觉模型先盲读原图得到 observation，再独立与图契约比对，未匹配/缺失/多余边或看不到的节点都必须阻塞。
 
 ## 数据图布局
 

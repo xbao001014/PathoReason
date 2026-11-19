@@ -59,7 +59,7 @@ def _read(root, ref, name):
         raise ValueError(f"figure_{name}_changed_or_missing: {ref['path']}") from exc
 
 
-def check_figures(root, draft_path, draft, manifest, registered=None, semantic_contract=None):
+def check_figures(root, draft_path, draft, manifest, registered=None, semantic_contract=None, review_scope=None):
     paragraphs = _paragraphs(draft.decode("utf-8-sig"))
     links = {}
     for i, paragraph in enumerate(paragraphs):
@@ -128,7 +128,7 @@ def check_figures(root, draft_path, draft, manifest, registered=None, semantic_c
                     edges = verify_diagram(blob, graph)
                 else:
                     from .manuscript_raster_review import check_raster
-                    edges = check_raster(root,entry,blob,graph,_read)
+                    edges = check_raster(root,entry,blob,graph,_read,review_scope)
                 if any(edge["source"] not in source_paths for edge in graph["edges"]):
                     raise ValueError("diagram_edge_source_not_bound")
             except (ValueError, OSError, UnicodeError) as exc:

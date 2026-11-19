@@ -26,8 +26,25 @@ def read_ref(root, reference):
         raise ValueError(f"semantic_source_changed: {reference['path']}") from exc
 
 
+def _raw_round_values(root, contract, spec):
+    """Re-read the frozen result CSV to get raw Decimal values per round/condition."""
+    sources = contract.get("sources")
+    if not isinstance(sources, dict) or "results" not in sources:
+        raise ValueError("semantic_contract_sources_invalid")
+    metrics = contract.get("metrics")
+    raw_rows = {}
+    rows = list(csv.DictReader(io.StringIO(read_ref(root, sources["results"]).decode("utf-8-sig"))))
+    for row in rows:
+        round_id = row.get("round")
+        cid = row.get("condition")
+        raw = {}
+        for metric in metrics:
+            raw[metric] = Decimal(row[metric])
+        raw_rows.setdefault(round_id, {})[cid] = raw
+    return raw_rows
+
+
 def contract_ref(service, project):
-    """Resolve the frozen requirement from the approved blueprint or intake."""
     with service.store.connect() as db:
         state = service.manuscripts.get(db, project)
     ref = state.get("semantic_contract")
@@ -237,25 +254,32 @@ def expected(root, reference):
     table = ["| 轮次 | 条件 | 查询/模块模式 | 候选索引 | " + " | ".join(metrics) + " |",
              "| --- | --- | --- | --- | " + " | ".join("---" for _ in metrics) + " |"]
     seen,keyed = set(),[]
+    raw_rows={}
     for row in rows:
         round_id,cid = row.get("round"),row.get("condition")
         if not round_id or not re.fullmatch(r"[A-Za-z0-9_-]+",round_id) or cid not in by_id or (round_id,cid) in seen:
             raise ValueError("semantic_result_condition_invalid")
         seen.add((round_id,cid))
-        values=[]
+        values=[];raw={}
         for metric in metrics:
             try:value=Decimal(row[metric])
             except (KeyError,InvalidOperation,TypeError) as exc:raise ValueError("semantic_result_value_invalid") from exc
             if not value.is_finite():raise ValueError("semantic_result_value_invalid")
             values.append(format(value,".8f"))
+            raw[metric]=value
         condition=by_id[cid]
         table.append("| "+" | ".join([round_id,cid,condition["mode"],str(condition["candidate_index"]),*values])+" |")
         keyed.append({"round":round_id,"condition":cid,"mode":condition["mode"],"values":dict(zip(metrics,values))})
+        raw_rows[(round_id,cid)]=raw
     if not rows or any({cid for current,cid in seen if current==round_id}!=by_id.keys() for round_id,_ in seen):
         raise ValueError("semantic_result_coverage_missing")
     blocks={"method":_block("method",method),"results":_block("results","\n".join(table))}
+    from .manuscript_derived import generate_derived_claims
+    derived=generate_derived_claims(by_id,main,metrics,keyed,raw_rows)
+    derived_text="\n\n".join(claim["text"] for claim in derived)
     return {"adapter":ADAPTER,"main_condition":main,"mode":mode,"graph":graph,"caption":caption,
-            "blocks":blocks,"results":keyed,"contract_sha256":reference["sha256"],
+            "blocks":blocks,"results":keyed,"derived":derived,"derived_text":derived_text,
+            "contract_sha256":reference["sha256"],
             "source_refs":list(sources.values())}
 
 
@@ -294,12 +318,22 @@ def check_semantics(root, draft, manifest, reference):
             raise ValueError(f"semantic_{name}_block_mismatch")
     if len(BLOCK.findall(body))!=2:
         raise ValueError("semantic_duplicate_evidence_blocks")
+    contract=json.loads(read_ref(root,reference))
+    from .manuscript_derived import check_derived, extract_percentages, strip_percentages, has_chinese_decimal
+    if spec.get("derived"):
+        round_values=_raw_round_values(root,contract,spec)
+        check_derived(spec["derived"], body, round_values)
     narrative=BLOCK.sub("",body).replace(spec["caption"],"")
     narrative=re.sub(r"<!--.*?-->", "", narrative,flags=re.DOTALL)
     for paragraph in re.split(r"\n\s*\n",narrative):
-        if re.search(r"\d+\.\d+|\d+(?:\.\d+)?\s*[%％]",paragraph):
+        bare=strip_percentages(paragraph)
+        if not spec.get("derived") and extract_percentages(paragraph):
+            raise ValueError("semantic_unbound_numeric_claim: host has generated derived claims; place them verbatim or keep numbers in the results block")
+        if re.search(r"\d+\.\d+|\d+(?:\.\d+)?\s*[%％]",bare):
             raise ValueError("semantic_unbound_numeric_claim: put numeric results in the generated results block")
-        if re.search(r"\d",paragraph) and re.search(r"RMSE|MAE|收益|改善|降低|提高|患者|例|样本|显著",paragraph,re.I):
+        if re.search(r"\d",bare) and re.search(r"RMSE|MAE|收益|改善|降低|提高|患者|显著",bare,re.I):
+            raise ValueError("semantic_unbound_result_claim")
+        if has_chinese_decimal(bare) and re.search(r"RMSE|MAE|收益|改善|降低|提高|显著",bare):
             raise ValueError("semantic_unbound_result_claim")
         if re.search(r"bag_shared|mean\s*\(\s*Q\s*\)|q_i|LayerNorm|task_head|0\.1|0\.5",paragraph):
             raise ValueError("semantic_unbound_method_claim: keep mechanistic assertions in the generated method block")

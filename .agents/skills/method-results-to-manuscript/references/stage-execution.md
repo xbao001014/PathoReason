@@ -111,16 +111,14 @@ matplotlib/SVG block diagram, another provider, or a textual promise.
 
 Issue one candidate request within the authorized scope, preserve candidate.json
 and original bytes in a new version directory, and inspect the image/caption.
-Use the current model/runtime image-input capability, not an earlier model's
-limitation. After a model change, if image input is advertised, attempt the native
-image read and record whether image content was delivered before declaring visual
-inspection unavailable. Keep model visual review distinct from author approval.
-No automatic paid retry. OCR supports label review but cannot certify morphology,
-topology or visual quality; unavailable visual inspection remains an explicit
-pending check. Do not assert renderer geometry for an API-generated raster.
-Register the image, receipt and audit, link the actual image in the draft, and
-keep it pending the existing author gate. A failed required figure is a declared
-blocker, never a silently substituted box chart.
+
+For a method figure the independent visual review is host-orchestrated: run
+`scripts/manuscript_visual_review.py --project PROJECT --figure <rel> --blueprint <rel>
+--candidate <rel> --output <audit dir> --source-conversation CONV --source-turn TURN`.
+Do not author a `visual_review` JSON yourself nor mark it `passed`; the host performs
+the isolated blind-read and comparison, signs the receipt, and the draft gate
+(`check_figures`) re-validates it. A `blocked` review is a declared blocker, not a
+pending "inspect yourself" note until the host entry is actually run.
 For targeted edits, record requested changes separately from observed results.
 A successful provider response does not establish that a requested classifier,
 label or connection was actually corrected. Without visual evidence, summaries

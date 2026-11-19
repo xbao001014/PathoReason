@@ -28,6 +28,12 @@ def main():
     evidence = commands.add_parser("evidence")
     evidence.add_argument("--project", required=True)
     evidence.add_argument("--output", required=True)
+    genreq = commands.add_parser("genrequest")
+    genreq.add_argument("--project", required=True)
+    genreq.add_argument("--graph", required=True)
+    genreq.add_argument("--output", required=True)
+    genreq.add_argument("--style", default=None, help='JSON object of enumerated style keys')
+    genreq.add_argument("--focus", default=None, help='JSON array of canonical node ids')
     args = parser.parse_args()
     try:
         if args.command == "diagram":
@@ -54,8 +60,30 @@ def main():
             for name,value in (("method.md",report["blocks"]["method"]),("results.md",report["blocks"]["results"]),
                                ("caption.md",report["caption"])):
                 (destination/name).write_text(value+"\n")
+            derived=report.get("derived",[])
+            (destination/"derived.json").write_text(json.dumps(derived,ensure_ascii=False,indent=2)+"\n")
+            (destination/"derived.md").write_text(
+                ("<!-- 派生句（verbatim，按需粘贴到结果段落） -->\n"
+                 + "\n\n".join("- "+claim["text"] for claim in derived) + "\n"
+                 if derived else ""))
             print(json.dumps({"status":"prepared","path":args.output,"main_condition":report["main_condition"],
-                              "mode":report["mode"],"semantic_contract":reference},ensure_ascii=False))
+                              "mode":report["mode"],"semantic_contract":reference,
+                              "derived_claims":len(derived)},ensure_ascii=False))
+            return 0
+        if args.command == "genrequest":
+            from hashlib import sha256
+            from pathoreason.manuscript_generation import build_generation_request
+            graph_path = _checked_path(root, args.graph)
+            blueprint = {"path": args.graph, "sha256": sha256(graph_path.read_bytes()).hexdigest()}
+            style = json.loads(args.style) if args.style else None
+            focus = json.loads(args.focus) if args.focus else None
+            body = build_generation_request(root, blueprint, style=style, focus=focus, reference=reference)
+            destination = output_dir(root, args.output)
+            (destination / "request.json").write_text(
+                json.dumps(body, ensure_ascii=False, indent=2) + "\n")
+            print(json.dumps({"status": "prepared",
+                              "request": args.output.rstrip('/') + "/request.json"},
+                             ensure_ascii=False))
             return 0
         draft = _checked_path(root, args.manuscript).read_bytes()
         manifest = json.loads(_checked_path(root, args.manifest).read_bytes())

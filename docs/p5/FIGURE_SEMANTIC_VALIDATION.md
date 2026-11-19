@@ -33,3 +33,15 @@ v0.4.1 恢复宿主原有的生成模型原始栅格路线。此前把 SVG 验�
 PNG/JPEG 可通过同一初稿语义门禁；清单中的 diagram 是内部证据蓝图引用，成稿文件可为 kind=illustration 的原始栅格图。生成回执需绑定实际图片 SHA；视觉核查记录需绑定图片、蓝图和尺寸，并覆盖每个节点、连线、端点与图注。多模态模型或人工读取实际图片后填写观察，检查器负责版本、覆盖与坐标范围。它不会从像素中独立证明箭头正确。SVG 路线继续支持额外的可见几何核验。
 
 55 项相关测试通过，包含原始 PNG 无需 SVG 即可通过主模型、结果和来源绑定的用例，以及过期回执、过期视觉审核、遗漏连线、未解决问题和越界端点的拒绝。栅格用例使用合成夹具；本次没有重新调用付费生图模型。前节真实 CESC 记录属于修正之前的 SVG 验收路线。
+
+## 2026-11-19 门禁加固（栅格图与正文语义）
+
+针对一组失败真实验收包暴露的漏检，补齐三个可复用的公共层改进并挂到实际入口：
+
+1. **蓝图→生图请求绑定**（`manuscript_generation.py`）。付费前由 `study_io.py image` 校验：请求必须绑定冻结执行证据契约的 canonical graph（`--graph` 逐字节等于 `expected()` 生成的图），`semantics` 块由蓝图确定性推导（边为 list-of-lists，JSON 往返稳定），prompt 由宿主从蓝图 + 受限样式/焦点枚举渲染并逐字比对。样式/焦点是枚举或 canonical 节点 id，不存在自由文本样式串，因此“把 Q/K 各连到 S 和 mean(K)”“把加法节点直连最终输出”之类的中文改线在付费调用前就被拒。错误 instance/bag_shared、遗漏 V→S、缩放后同一 x 跳连、单 Add 等反例被覆盖。
+
+2. **独立视觉复核**（`manuscript_visual_review.py` / `manuscript_raster_review.py` / `scripts/manuscript_visual_review.py`）。起草同一会话不得自写 visual_review。宿主入口在隔离原生会话中用 `variant:none` 分两步：先盲读原图得到 `observations`，再逐节点/边与图契约比对；门禁验证每个 passed 节点/边引用真实盲读 observation、维度转换与 canonical 一致（如 `32→1556` vs `32→1536` 直接阻塞）、方向与坐标一致、多余/未匹配节点边与 uncertain/unresolved 都阻塞。回执对整个评估 payload（含 observations/comparison/坐标/caption）做 HMAC，密钥来自私有 `opencode-password`/环境引用，不进仓库/日志。超时后写 `review-state.json` 保留 native session/message IDs 与 observations，先核对复用再续 compare，不另开会话重费。
+
+3. **正文派生数值**（`manuscript_derived.py`）。宿主 `evidence` 命令从冻结原始结果 CSV（原始十进制，非显示舍入）逐条生成绑定轮次/指标/比较双方/分母/精度的可粘贴派生句（`derived.md`/`derived.json`）。摘要/正文/图注中的任何百分比（中文百分之、个百分点、阿拉伯数字与百分号、换种说法）都必须逐字落在某条派生句内，否则 `derived_unregistered_percentage`；中文普通小数（如 MAE 为零点一三）也被全文数值检查覆盖，但不以“例/实例/样本”等普通词误伤。
+
+门禁中配图规划 Skill 版本 0.5.0。相关工程回归见 `tests/test_manuscript_guard_hardening.py`、`tests/test_raster_method_review.py`（各反例含真实错提示词、旧 forged passed 原图、伪独立、篡改凭证、错误维度/缺线、混用分母、中文数字，及正确 PNG/JPEG 与正确派生句可通过）。真实独立视觉负例（历史错图）在 `/data/bxn/PathoReason-dev/acceptance/cesc-guard-hardening-20261119/` 完成：盲读模型独立读出上投影为 `32→1556`（canonical `32→1536`），比对阶段标 blocked，门禁确定性阻止通过。正确空白 CESC 验收留待外层审查与部署后另开窗口；付费生图与完整真实视觉验收未在本次重跑。

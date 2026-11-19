@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             if m['role']=='pdf' and not data.startswith(b'%PDF-'):raise ValueError('manuscript_pdf_invalid')
             out.append({**m,'sha256':hashlib.sha256(data).hexdigest(),'media_type':art['media_type'],'size':len(data)})
         return out
-    def figure_validation(self,pid,request,materials):
+    def figure_validation(self,pid,request,materials,review_scope=None):
         if request['gate'] not in ('draft','scientific') or request['audit_status']!='passed':
             return None
         from .study_io import workspace
@@ -146,7 +146,9 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
                 art=self.s.store.artifact(m['artifact_id'],pid)
                 registered[m['artifact_id']]=(art['source_ref']['resource_id'],m['sha256'])
         from .manuscript_semantics import contract_ref
-        return check_figures(root,draft_path,draft,json.loads(manifest),registered,contract_ref(self.s,pid))
+        scope=dict(review_scope or {})
+        scope.setdefault("data_root",self.s.config["data_root"])
+        return check_figures(root,draft_path,draft,json.loads(manifest),registered,contract_ref(self.s,pid),scope)
     def verify(self,pid,packet):
         if canonical_digest({k:v for k,v in packet.items() if k!='digest'})!=packet['digest']:raise Conflict('manuscript_review_changed')
         try:current=self.checked(pid,packet['request'])
@@ -154,7 +156,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
         if current!=packet['materials']:raise Conflict('manuscript_evidence_changed')
         if packet.get('figure_validation'):
             try:
-                report=self.figure_validation(pid,packet['request'],current)
+                report=self.figure_validation(pid,packet['request'],current,{'conversation':packet.get('source_conversation'),'turn':packet.get('source_turn')})
             except (ValueError,OSError,Missing) as exc:
                 raise Conflict('manuscript_figure_evidence_changed') from exc
             if report!=packet['figure_validation']:raise Conflict('manuscript_figure_evidence_changed')
@@ -213,7 +215,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             hashes={m['sha256'] for m in materials if m['role']=='manuscript'}
             if hashes!={req.audited_manuscript_sha256}:raise Conflict('manuscript_audit_version_mismatch')
         if req.gate=='delivery' and req.scientific_basis_digest!=w['approved'][3]['digest']:raise Conflict('manuscript_scientific_basis_changed')
-        self.figure_validation(row['project_id'],req.model_dump(mode='json'),materials)
+        self.figure_validation(row['project_id'],req.model_dump(mode='json'),materials,{'conversation':row.get('conversation_id'),'turn':row.get('id')})
         validate_presentation(self,row['project_id'],w,req,materials)
     def settled(self,db,row,goal,checkpoint):
         req=checkpoint.get('manuscript_review')
@@ -224,7 +226,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             self.chain(row['project_id'],w)
             materials=self.checked(row['project_id'],req)
             packet={'id':'mrv_'+row['id'],'project_id':row['project_id'],'goal_id':goal['id'],'source_conversation':row['conversation_id'],'source_turn':row['id'],'request':req,'materials':materials,'created_at':now()}
-            report=self.figure_validation(row['project_id'],req,materials)
+            report=self.figure_validation(row['project_id'],req,materials,{'conversation':row.get('conversation_id'),'turn':row.get('id')})
             if report is not None:packet['figure_validation']=report
             packet['digest']=canonical_digest(packet)
             directory=self.root/row['project_id']/packet['id'];directory.mkdir(parents=True,exist_ok=True,mode=0o700)

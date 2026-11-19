@@ -169,6 +169,11 @@ All paths are relative to `_manuscript_pipeline`, the review status must be
 under `06_submission/figures/_work/`; bundle construction excludes that
 subtree while retaining every accepted per-figure package.
 
+PathoReason scope note: in the current host the raster method-figure
+`visual_review` is a signed `pathoreason.raster-method-review/3` receipt produced
+only by `scripts/manuscript_visual_review.py` (isolated blind-read + comparison).
+Do not self-author a `passed` review here; register the host receipt's path/sha256.
+
 ## Required source-manifest fields
 
 - `project_root`

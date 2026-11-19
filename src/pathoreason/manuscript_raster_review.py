@@ -1,5 +1,6 @@
 """Bind a visual assessment to original raster bytes and a source-bound blueprint."""
 import json
+import re
 import struct
 from .manuscript_diagram import graph_parts
 
@@ -31,52 +32,208 @@ def image_size(blob):
     raise ValueError("raster_method_format_invalid")
 
 
-def check_raster(root, entry, blob, graph, read_reference):
+_DIMENSION = re.compile(r"\d+\s*(?:->|→)\s*\d+")
+# A standalone width may be written in English ("1536 dimensions") or Chinese
+# ("1536 维", "1536 维度"); both name the same quantity in a label.
+_DIMENSIONS_WORD = re.compile(r"(\d+)\s*(?:dimensions?|维(?:度)?)")
+
+
+def _dimension_signature(text):
+    """Ordered dimension transitions present in a label, used to catch a
+    misread projection such as 32→1556 versus the canonical 32→1536."""
+    arrows = [_norm(seg) for seg in _DIMENSION.findall(text)]
+    bare = [_norm(m) for m in _DIMENSIONS_WORD.findall(text)]
+    for base in arrows:
+        digits = re.findall(r"\d+", base)
+        if len(digits) == 2 and digits[0] != digits[1]:
+            bare.append(base)
+    return arrows, bare
+
+
+def _dimension_diagnostic(name, canonical, observed):
+    """Describe a dimension mismatch using the observed and expected values."""
+    if observed:
+        actual = ", ".join(sorted(observed))
+    else:
+        actual = "none"
+    if canonical:
+        expected = ", ".join(sorted(canonical))
+    else:
+        expected = "none"
+    return ("raster_visual_node_dimension_mismatch: %s "
+            "(observed dimensions %s; expected one of %s)" % (name, actual, expected))
+
+
+def _norm(seg):
+    return re.sub(r"\s+", "", seg).replace("→", "->")
+
+
+def check_raster(root, entry, blob, graph, read_reference, review_scope=None):
+    from .manuscript_visual_review import (
+        REVIEW_SCHEMA, check_request_binding, check_review, review_prompt_sha256,
+        verify_attestation,
+    )
     nodes,edges=graph_parts(graph)
     width,height=image_size(blob)
     digest=entry["sha256"]
     origin=entry.get("origin","generated")
     if origin not in ("generated","provided"):
         raise ValueError("raster_method_origin_invalid")
+    generation=None
     if origin=="generated":
         generation=json.loads(read_reference(root,entry.get("generation"),"generation"))
         if generation.get("sha256")!=digest or generation.get("status") not in ("pending_review","reviewed"):
             raise ValueError("raster_generation_image_mismatch")
     review=json.loads(read_reference(root,entry.get("visual_review"),"visual_review"))
-    if (review.get("schema_version")!="pathoreason.raster-method-review/1"
-        or review.get("status")!="passed"
-        or review.get("review_method") not in ("multimodal","human")
-        or not str(review.get("reviewer","")).strip()):
+    prompt_sha256 = review_prompt_sha256(generation) if generation is not None else review.get("prompt_sha256")
+    if review.get("schema_version")!=REVIEW_SCHEMA:
         raise ValueError("raster_visual_review_required")
-    if (review.get("image_sha256")!=digest or review.get("graph_sha256")!=entry["diagram"]["sha256"]
-        or review.get("image_dimensions")!=[width,height]):
-        raise ValueError("raster_visual_review_version_mismatch")
-    observed_nodes=review.get("nodes")
-    if not isinstance(observed_nodes,dict) or observed_nodes.keys()!=nodes.keys():
-        raise ValueError("raster_visual_node_coverage")
-    if any(not isinstance(value,dict) or value.get("status")!="passed" or not str(value.get("finding","")).strip()
-           for value in observed_nodes.values()):
-        raise ValueError("raster_visual_node_unresolved")
-    observed_edges=review.get("edges")
-    if not isinstance(observed_edges,list) or len(observed_edges)!=len(edges):
-        raise ValueError("raster_visual_edge_coverage")
-    wanted={(edge["from"],edge["to"]) for edge in edges}
-    seen=set()
-    for edge in observed_edges:
-        if not isinstance(edge,dict):
-            raise ValueError("raster_visual_edge_invalid")
-        pair=edge.get("from"),edge.get("to")
-        if pair not in wanted or pair in seen or edge.get("status")!="passed" or not str(edge.get("finding","")).strip():
-            raise ValueError("raster_visual_edge_unresolved")
-        seen.add(pair)
-        for field in ("from_point","to_point"):
-            point=edge.get(field)
-            if (not isinstance(point,list) or len(point)!=2
-                or any(type(v) is not int for v in point)
-                or not 0 <= point[0] < width or not 0 <= point[1] < height):
-                raise ValueError("raster_visual_endpoint_outside_image")
-    if review.get("caption_status")!="passed":
-        raise ValueError("raster_visual_caption_unresolved")
-    # Coordinates and findings are supplied by the visual reviewer. This checker
-    # binds their coverage and version; it does not infer arrows from image pixels.
+    check_review(review,digest,entry["diagram"]["sha256"],prompt_sha256,(width,height))
+    request=json.loads(read_reference(root,entry.get("review_request"),"review_request"))
+    drafting = (review_scope if review_scope else
+                {"conversation": request.get("drafting_conversation"),
+                 "turn": request.get("drafting_turn")})
+    check_request_binding(request,review,drafting)
+    verify_attestation(review, data_root=(review_scope or {}).get("data_root"))
+    ok, errors = evaluate_comparison(review, nodes, edges, width, height)
+    if not ok:
+        raise ValueError(errors[0] if errors else "raster_visual_review_blocked")
     return len(edges)
+
+
+def evaluate_comparison(review, nodes, edges, width, height):
+    """Run the observation/comparison checks and return (ok, list[error]).
+
+    ``review`` may carry a ``preview_dimensions`` native summary; observed
+    coordinates are recorded in that preview space and converted to the original
+    space before the in-canvas/observed-endpoint checks. A ``blocked`` or
+    partially-unresolved review yields ok=False with human-readable errors.
+    """
+    errors = []
+
+    def add(err):
+        errors.append(err)
+
+    if review.get("status") == "blocked":
+        add("visual_review_blocked")
+        return False, errors
+
+    observations = review.get("observations") or {}
+    observed_nodes = observations.get("nodes") or []
+    observed_edges = observations.get("edges") or []
+    node_by_id = {item.get("id"): item for item in observed_nodes
+                  if isinstance(item, dict) and item.get("id")}
+    edge_by_id = {item.get("id"): item for item in observed_edges
+                  if isinstance(item, dict) and item.get("id")}
+    comparison = review.get("comparison") or {}
+    compared_nodes = comparison.get("nodes") or {}
+    if not isinstance(compared_nodes, dict) or compared_nodes.keys() != nodes.keys():
+        add("raster_visual_node_coverage")
+        return False, errors
+
+    preview = review.get("preview_dimensions")
+    preview_size = tuple(preview) if isinstance(preview, list) and len(preview) == 2 else (width, height)
+
+    canonical_dims = {}
+    for name, node in nodes.items():
+        arrows, bare = _dimension_signature(node.get("label", ""))
+        canonical_dims[name] = {"arrows": set(arrows), "any": set(arrows) | set(bare)}
+
+    used_node_obs = set()
+    for name in nodes:
+        item = compared_nodes[name]
+        if not isinstance(item, dict) or item.get("status") != "passed" or not str(item.get("finding", "")).strip():
+            add("raster_visual_node_unresolved: %s" % name)
+            continue
+        obs = node_by_id.get(item.get("observation_id"))
+        if obs is None:
+            add("raster_visual_node_observation_unbound: %s" % name)
+            continue
+        observed_text = str(obs.get("label", "") or "")
+        o_arrows, o_bare = _dimension_signature(observed_text)
+        o_dims = set(o_arrows) | set(o_bare)
+        c_any = canonical_dims[name]["any"]
+        if c_any and not (set(o_arrows) & canonical_dims[name]["arrows"] or o_dims & c_any):
+            add(_dimension_diagnostic(name, c_any, o_dims))
+        used_node_obs.add(item["observation_id"])
+
+    compared_edges = comparison.get("edges") or []
+    wanted = {(edge["from"], edge["to"]) for edge in edges}
+    if not isinstance(compared_edges, list) or len(compared_edges) != len(edges):
+        # A coverage gap is its own error; still scan to report direction/endpoint issues.
+        if not isinstance(compared_edges, list) or len(compared_edges) != len(edges):
+            add("raster_visual_edge_coverage: got %d, want %d" % (len(compared_edges) if isinstance(compared_edges, list) else -1, len(edges)))
+    seen = set()
+    used_edge_obs = set()
+    for edge in (compared_edges if isinstance(compared_edges, list) else []):
+        if not isinstance(edge, dict):
+            add("raster_visual_edge_invalid")
+            continue
+        pair = edge.get("from"), edge.get("to")
+        if pair not in wanted or pair in seen:
+            if pair in seen:
+                add("raster_visual_edge_duplicate_%s" % str(pair))
+            elif pair not in wanted:
+                add("raster_visual_edge_extra: %s" % str(pair))
+            continue
+        if edge.get("status") != "passed" or not str(edge.get("finding", "")).strip():
+            add("raster_visual_edge_unresolved: %s" % str(pair))
+            continue
+        obs = edge_by_id.get(edge.get("observation_id"))
+        if obs is None:
+            add("raster_visual_edge_observation_unbound: %s" % str(pair))
+            continue
+        obs_from = obs.get("from_label") or obs.get("from")
+        obs_to = obs.get("to_label") or obs.get("to")
+        from_node_obs = node_by_id.get(compared_nodes.get(edge["from"], {}).get("observation_id"))
+        to_node_obs = node_by_id.get(compared_nodes.get(edge["to"], {}).get("observation_id"))
+        if (obs_from is None or obs_to is None
+                or (from_node_obs is not None and obs_from not in (edge["from"], from_node_obs.get("id"), from_node_obs.get("label")))
+                or (to_node_obs is not None and obs_to not in (edge["to"], to_node_obs.get("id"), to_node_obs.get("label")))):
+            add("raster_visual_edge_direction_mismatch: %s" % str(pair))
+        seen.add(pair)
+        used_edge_obs.add(edge["observation_id"])
+        for field in ("from_point", "to_point"):
+            point = edge.get(field)
+            # The compared point is in preview space; convert to original space.
+            point_orig = convert_point(point, preview_size, (width, height))
+            if (not isinstance(point_orig, list) or len(point_orig) != 2
+                    or any(type(v) is not int for v in point_orig)
+                    or not 0 <= point_orig[0] < width or not 0 <= point_orig[1] < height):
+                add("raster_visual_endpoint_outside_image: %s %s" % (str(pair), field))
+                continue
+            obs_point = obs.get(field)
+            obs_point_orig = convert_point(obs_point, preview_size, (width, height))
+            if (not isinstance(obs_point_orig, list) or len(obs_point_orig) != 2
+                    or any(type(v) is not int for v in obs_point_orig)):
+                add("raster_visual_observation_endpoint_missing: %s %s" % (str(pair), field))
+                continue
+            if abs(point_orig[0] - obs_point_orig[0]) > 12 or abs(point_orig[1] - obs_point_orig[1]) > 12:
+                add("raster_visual_endpoint_not_observed: %s %s" % (str(pair), field))
+
+    unaccounted_edges = set(edge_by_id) - used_edge_obs
+    if unaccounted_edges:
+        add("raster_visual_edge_unaccounted: %s" % sorted(unaccounted_edges))
+    unaccounted_nodes = set(node_by_id) - used_node_obs
+    if unaccounted_nodes:
+        add("raster_visual_node_unaccounted: %s" % sorted(unaccounted_nodes))
+
+    if review.get("caption_status") != "passed":
+        add("raster_visual_caption_unresolved")
+
+    uncertain = (observations.get("uncertain") or []) + (comparison.get("unresolved") or [])
+    if any(isinstance(i, str) and i.strip() for i in uncertain):
+        add("raster_visual_unresolved_issues")
+
+    return (not errors), errors
+
+
+def convert_point(point, src_size, dst_size):
+    """Scale a coordinate from one pixel space to another."""
+    if not isinstance(point, list) or len(point) != 2:
+        return point
+    if not src_size or not dst_size or src_size[0] == 0 or src_size[1] == 0:
+        return point
+    sx, sy = src_size
+    dx, dy = dst_size
+    return [round(point[0] * dx / sx), round(point[1] * dy / sy)]

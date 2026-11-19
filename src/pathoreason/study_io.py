@@ -57,7 +57,20 @@ def generate_image(project_id,request,relative,cfg=None):
     if not private.get('model') or not private.get('api_key'):raise ValueError('seedream_configuration_missing')
     if not body.get('sources'):raise ValueError('method_sources_required')
     # Do not permit a request to override the configured provider or inject credentials.
-    if set(body)-{'prompt','sources','reference_images'}:raise ValueError('image_request_fields_invalid')
+    if set(body)-{'prompt','style','focus','sources','reference_images','blueprint','semantics'}:raise ValueError('image_request_fields_invalid')
+    # Reject a brief that drifts from its verified, canonical blueprint before any paid call.
+    # Enrolled semantic projects bind a canonical blueprint; generic (non-enrolled)
+    # conceptual figures are not forced into the enrolled method-figure contract.
+    reference=None
+    try:
+        from .service import Service
+        from .manuscript_semantics import contract_ref
+        reference=contract_ref(Service(),project_id)
+    except (ValueError,OSError):
+        reference=None
+    if reference is not None:
+        from .manuscript_generation import check_generation_request
+        check_generation_request(root, body, reference=reference)
     for key in ['sources','reference_images']:
         body[key]=[str(_checked_path(root,p)) for p in body.get(key,[])]
     body['config']={k:private[k] for k in ['provider','model','api_key_env','size']}

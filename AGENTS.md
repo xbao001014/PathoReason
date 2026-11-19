@@ -48,6 +48,8 @@
 
 # PathoReason 开发交接
 
+2026-11-19：配图规划 Skill v0.5.0 补齐三处门禁加固（蓝图→生图请求绑定、独立视觉复核宿主入口、正文派生数值）并挂到实际付费/初稿入口。真实独立视觉负例已用历史错图跑通（盲读读出上投影 32→1556 而 canonical 32→1536，被确定性阻止）。工程回归见 tests/test_manuscript_guard_hardening.py 与 tests/test_raster_method_review.py。真实空白 CESC 验收仍留待部署后另开窗口。见 [门禁加固](docs/p5/FIGURE_SEMANTIC_VALIDATION.md#2026-11-19-门禁加固栅格图与正文语义) 与 [独立视觉复核](skills/pathology-manuscript-figure-planning/references/visual-review.md)。
+
 2026-11-05：新增显式 `baseline-comparison-writing`，将基线角色、可比协议、选择依据、定量结果及文献定位接入规划/起草/审稿/科学修订。参考四篇相关原始论文；新稿由研究 Agent 输出版本绑定的 baseline_review。现有终审稿与呈现返修不追溯新增门禁，不增加实验或额度。实施与验证见 [基线对比写作](docs/p5/BASELINE_COMPARISON_WRITING.md)。
 
 2026-11-04 最新：终审后支持同项目原/新对话的图表呈现与格式返修，保留科学冻结，只审核新版交付；语义变化回科学审核，模糊意图使用既有选项澄清。新增确切版本的 presentation_audit、替换映射与工作台图件状态；部署不修改当前 v13 或其批准。72 项相关及最终 23 项专项通过、三宽度 UI 夹具通过；真实 Agent 编辑行为待下一次具体任务验证。见 [终审后呈现调整](docs/p5/PRESENTATION_REVISIONS.md)。

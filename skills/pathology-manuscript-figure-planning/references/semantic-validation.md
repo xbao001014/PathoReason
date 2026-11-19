@@ -35,7 +35,7 @@ feature 文件须提供 feature_dimension，来自已有特征过程记录。结
 
 python /PATHOREASON/scripts/manuscript_figures.py evidence --project PROJECT --output manuscript/evidence-v1
 
-宿主生成 graph.json、method.md、results.md、caption.md 和 binding.json。从 binding.json 取 semantic_contract 及来源引用写入 figure_manifest。graph.json 是内部证据蓝图，保存节点、语义配置和数据依赖。默认把它与方法说明交给宿主已配置的生图模型，沿用 methodology-figures.md 与 raster-generation.md，保留原始 PNG/JPEG 和生成回执。内部 JSON 不要求转换成 SVG。
+宿主生成 graph.json、method.md、results.md、caption.md、derived.json、derived.md 和 binding.json。从 binding.json 取 semantic_contract 及来源引用写入 figure_manifest。derived.md 是宿主依据冻结原始结果 CSV（原始十进制，非显示舍入）生成的、逐条绑定轮次/指标/比较双方/分母/精度的可粘贴派生句；正文/摘要/图注中的任何百分比都必须逐字落在某一条派生句内，中文（百分之/百分点）、阿拉伯数字、百分号或换种说法都不能逃过。未登记或分母混用会阻塞。graph.json 是内部证据蓝图，保存节点、语义配置和数据依赖。默认把它与方法说明交给宿主已配置的生图模型，沿用 methodology-figures.md 与 raster-generation.md，保留原始 PNG/JPEG 和生成回执。内部 JSON 不要求转换成 SVG。
 成稿图件可使用 kind=illustration 并通过 diagram 引用该蓝图，登记 generation 和 visual_review 的路径及 SHA-256。用 caption.md 原文作相邻图注。只有用户明确开启 SVG 时，才用 diagram 子命令及 --enable-svg-generation 生成可编辑图。
 
 在正文 Methods 放入 method.md 的完整证据块，在 Results 放入 results.md 的完整证据块。数值表中条件、模式、候选与指标来自同一数据行。证据块外写研究背景、定性解释和限制；将数值结果、百分比及具体计算路径集中在这些可验证的块中。参考文献库单独登记，正文可使用引用键。若需要其他量化论证，先扩展对应估计量的支持，保留明确来源和变换。
@@ -45,5 +45,4 @@ python /PATHOREASON/scripts/manuscript_figures.py evidence --project PROJECT --o
 适配器验证已支持的执行结构及受控证据块。科研解释、因果结论、文献支持强度和未结构化主张仍需科学审核。
 
 
-栅格方法图的 visual_review 使用 pathoreason.raster-method-review/1，字段包括 status=passed、review_method（multimodal 或 human）、reviewer、image_sha256、graph_sha256、image_dimensions。nodes 按蓝图 ID 逐项记录 status 与具体 finding；edges 按 from、to 逐条记录 status、finding、实际成图中的 from_point 和 to_point 像素坐标；caption_status 记录图注对应情况。须先实际读取原图再出具报告。
-检查器验证回执与原图哈希、报告覆盖范围、版本和坐标范围。箭头与图像内容的对应由视觉模型或人工核查，保留具体发现。SVG 路线可额外执行可见路径的确定性几何核验。
+栅格方法图的 visual_review 使用 pathoreason.raster-method-review/3，由宿主脚本 scripts/manuscript_visual_review.py 在隔离原生会话中生成，不允许多个模型自行填写并放行。检查器验证回执与原图哈希、报告覆盖范围、版本和坐标范围。坐标/结论由视觉模型在原图（原生会先转成附带缩略图）上盲读，宿主绑定原始提交 SHA 与原生附件 SHA/尺寸并把坐标换算回原图空间，避免模型自行猜测缩放。
