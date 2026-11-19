@@ -47,7 +47,8 @@
     "kind": {
       "enum": [
         "clarification",
-        "next_step"
+        "next_step",
+        "figure_design"
       ],
       "title": "Kind",
       "type": "string"

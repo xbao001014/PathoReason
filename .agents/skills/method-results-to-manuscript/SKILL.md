@@ -96,7 +96,7 @@ Use `scripts/bootstrap_project.py <project-path>` when a durable inventory and f
 - `intake`: source inventory, truth map, test-use classification, conflicts, and author questions only.
 - `plan`: paper structure, research question, contribution boundary, claim registry, and missing-evidence list. Do not draft full prose.
 - `literature`: search, metadata verification, full-text evidence matrix, thematic synthesis, and citation library.
-- `draft`: produce a new manuscript version and actual method figure from verified project facts and evidence; review the original image at the draft author gate before M5.
+- `draft`: produce a new manuscript version with the evidence-backed figures selected for its study claims; review the actual figures at the draft author gate before M5.
 - `audit`: citation, claim, number, method–result, provenance, and AI research failure-mode checks; do not silently rewrite the source manuscript.
 - `review-revise`: evidence-bounded review, author adjudication, revision matrix, dated revised manuscript, and change log.
 - `full`: run the staged workflow in [references/workflow.md](references/workflow.md), pausing at its author and integrity gates.
@@ -116,7 +116,7 @@ scientific prose and internal traceability artifacts.
 ### Research object and method-promotion gate
 
 When the host supplies an author-confirmed `research-subject/1` ResearchSubjectSpec,
-use its explicit kind, question, models and claim boundaries. Prediction,
+use its explicit kind, question, models and claim boundaries. For pathology figure planning, load `pathology-manuscript-figure-planning` and use the existing figure plan. Prediction,
 prognosis and model-comparison studies do not require promoting a new method;
 their primary figure explains the study design and evaluation. Exploratory-method
 studies require an implemented mechanism figure. Keep negative results. The

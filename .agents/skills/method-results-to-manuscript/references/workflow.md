@@ -34,6 +34,8 @@ For prediction/model-comparison content, load `baseline-comparison-writing` and
 read its paper-patterns reference. Plan comparator roles and claim boundaries in
 the argument; unavailable optional comparisons do not authorize new experiments.
 
+For pathology manuscripts, load `pathology-manuscript-figure-planning` and apply it to the existing figure plan before author review.
+
 **Deliverables:** paper blueprint, claim registry, missing-evidence list, figure/table plan.
 
 **Author checkpoint:** approve the research question, contribution boundary, primary result framing, and target language before full drafting.
@@ -99,9 +101,10 @@ commentary and workflow narration belong in sidecars. Follow
 `anti-defensive-writing` skill load. Save draft semantic/voice records; a temporary
 M4 lint finding must be identified and resolved before the M6 clean revision.
 
-**Deliverables:** dated Markdown draft, actual method figure originals and captions,
-tables, change log, unresolved-author-input list. Generate the method-centered
-conceptual illustration during M4 using the configured raster route (Codex image
+**Deliverables:** dated Markdown draft, actual figure originals and captions selected
+from the approved figure plan, tables, change log, unresolved-author-input list.
+When the plan calls for a conceptual illustration, generate it during M4 using
+the configured raster route (Codex image
 tool or registered image API), not for the first time during final typesetting.
 Store images, brief, exact labels/connections, source hashes, generation receipts
 and visual review under `03_manuscript/figures/<figure-id>/`. Link the real local
@@ -111,7 +114,7 @@ that a figure exists is not a deliverable. See manuscript-to-latex's
 `references/raster-generation.md`; using that figure capability during M4 does
 not authorize LaTeX conversion, future-stage outputs or submission approval.
 
-**Author checkpoint:** review the scientific narrative AND actual method image (labels, arrows, caption and implementation fidelity); approval binds the original figure bytes alongside the manuscript. Explicitly adjudicate unresolved factual or claim-strength decisions.
+**Author checkpoint:** review the scientific narrative and actual selected figures, including captions, evidence fidelity and implementation fidelity where applicable. Approval binds the original figure bytes alongside the manuscript. Explicitly adjudicate unresolved factual or claim-strength decisions.
 
 ## Stage M5 — Pre-review integrity gate
 

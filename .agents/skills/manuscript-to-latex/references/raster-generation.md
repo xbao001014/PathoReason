@@ -35,6 +35,35 @@ patient material outside the user's authorized scope.
 For API generation write request JSON with `config` (provider, model, api_key_env,
 size), `prompt` and `sources` (file paths). Run:
 
+### Composition reference (canonical method graphs only)
+
+Prompt-only generation rewires the same graph even with correct labels: arrows
+land on the wrong node, numerator/denominator swap, and the residual -> AB-MIL ->
+regression-head edge is mis-drawn. When the request binds a canonical method graph
+(the enrolled semantic contract), `scripts/study_io.py image` renders a
+deterministic **PNG composition reference** from that graph and sends it to
+Seedream as the *only* reference image:
+
+- The reference is host-owned. Do not pass `reference_images` yourself on this
+  path; a caller-supplied list is rejected (`raster_reference_images_host_managed`)
+  before any paid call. Only generic, non-enrolled figures keep the manual
+  `reference_images` route.
+- The reference PNG is written under `<output>/reference/composition-reference.png`
+  with `reference/receipt.json` (graph SHA-256, PNG SHA-256, dimensions, exact
+  prompt). It is a layout aid, never the final figure and never an SVG.
+- The request `prompt` stays the host-rendered brief (style preamble, variant
+  title, every node label and directed edge) plus one fixed line requiring the
+  attached reference's nodes, endpoints, labels and arrow directions to be kept
+  verbatim; style may only decorate. Do not hand-edit this prompt.
+- The Seedream **original PNG/JPEG** remains the only body candidate and still
+  requires the real independent visual review; the reference never substitutes
+  for it. A failed generation leaves the reference on disk only for inspection and
+  must not be repackaged as the figure.
+
+Inspect the reference before assuming it is usable; if a node label, connector or
+arrow is wrong there, fix the canonical graph/evidence and regenerate — do not
+patch the PNG.
+
 For a targeted correction after inspecting an existing candidate, optionally add
 `reference_images` (up to four local PNG/JPEG paths). The adapter sends those
 images, records their source hashes and writes a new candidate; it never

@@ -1,0 +1,25 @@
+{
+  "linear-context-abmil/1": {
+    "feature_dimension": 256,
+    "symbols": {
+      "architecture": {
+        "LinearContextResidual": "c375c69a870f560da9dbca799b73a4ae360f2c97d36e384f09871fb14a8b9544",
+        "ArchitectureMIL.forward": "4e07df7d8beaec5c9c49467cd3ff3b74c09bf35be9f15b18356fa0e5f273c397"
+      },
+      "architecture_spec": {
+        "ModuleSpec": "ab7363633a23e99476deb0e2c0b4ce8b6ff22f504faf06bb459529d5e9a9d633"
+      },
+      "abmil": {
+        "AB_MIL": "38ec71bcb5b663f7fbc98cdfc83d07b289e2063d0102e1ff98ab10c937b70028"
+      },
+      "outcome": {
+        "_vendored_outcome_backbone": "21a6cb91831b1540a961bcb1dc60bdd543ee3c5effc32afe49d2b4b7872de7da",
+        "OutcomeMIL": "1f9ec2e434b4ecf4c83381c4609c2e6cbe7d485b7d38480fa219de56f8c47100"
+      },
+      "execution": {
+        "DevelopmentBagDataset.__getitem__": "f0794cdd1039c15882793165f1fc7a43d33593797b8ac90c3de9a6b8e517e716",
+        "train_fold": "22d3a38ce0a7c784cd99f89d0759b962f097ac47d95005f8b2740251ea0e7ed0"
+      }
+    }
+  }
+}

@@ -2,6 +2,7 @@ import asyncio,hashlib,json
 from pathlib import Path
 import pytest
 from pathoreason.manuscript import RevisionRoute,ReviewRequest
+from pathoreason.manuscript_figures import SCHEMA
 from pathoreason.goals import GoalCheckpoint
 from pathoreason.stages import StageHandoff
 from pathoreason.persistence import Conflict
@@ -21,7 +22,20 @@ async def completed(fixture,with_figure=False):
                 image.write_text('<svg xmlns="http://www.w3.org/2000/svg"><text y="20">AUC 0.5</text></svg>')
                 a=publish_artifact(s,v.project_id,'figures/original.svg','Original figure')
                 manifest=next(m for m in body.manuscript_review.materials if m.role=='figure_manifest')
-                value={'artifact_ids':[a.id],'figures':[{'artifact_id':a.id,'figure_number':1,'file':'figures/original.svg','caption':'Synthetic unchanged value'}]}
+                caption='Figure 1. Synthetic unchanged value.'
+                root=Path(v.workspace)
+                source='outputs/measurements.csv'
+                (root/source).write_text('metric,value\nAUC,0.5\n')
+                value={'schema_version':SCHEMA,'artifact_ids':[a.id],'figures':[{
+                    'artifact_id':a.id,'figure_number':1,'file':'figures/original.svg','kind':'plot',
+                    'caption':caption,'sha256':a.sha256,
+                    'sources':[{'path':source,'sha256':hashlib.sha256((root/source).read_bytes()).hexdigest()}]}]}
+                draft=next(m for m in body.manuscript_review.materials if m.role=='manuscript')
+                draft_path='outputs/scientific-with-figure.md'
+                (root/draft_path).write_text(f'![AUC](../figures/original.svg)\n\n{caption}\n')
+                draft_art=publish_artifact(s,v.project_id,draft_path,'Scientific manuscript')
+                draft.artifact_id=draft_art.id
+                body.manuscript_review.audited_manuscript_sha256=draft_art.sha256
                 file='manuscript/with-figure.json';(Path(v.workspace)/file).parent.mkdir(exist_ok=True);(Path(v.workspace)/file).write_text(json.dumps(value))
                 ma=publish_artifact(s,v.project_id,file,'Manifest');manifest.artifact_id=ma.id
                 audit='manuscript/figure-audit.md';(Path(v.workspace)/audit).write_text('Synthetic figure check')

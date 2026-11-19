@@ -10,6 +10,7 @@ from pydantic import BaseModel,ConfigDict,Field
 from .settings import ROOT,settings,credential
 from .stages import ResearchStageView,StageAssign,StageSwitch
 from .manuscript import ReviewDecision,RevisionRoute
+from .manuscript_preflight import ManuscriptPreflightInput
 from .service import Service,NotReady
 from .persistence import Conflict,Missing,Gone,encoded
 from .conversation_lifecycle import ManagedConversation,ConversationLifecycleView,DeleteConversationInput
@@ -272,6 +273,13 @@ async def goal_checkpoint(body:GoalCheckpoint,request:Request):
     if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'goal_bridge_auth_required')
     async with service().lock:return service().goals.checkpoint(body)
 
+@app.post('/internal/manuscript-preflight',include_in_schema=False)
+async def manuscript_preflight(body:ManuscriptPreflightInput,request:Request):
+    expected='Bearer '+service().guidance.token()
+    if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'manuscript_preflight_bridge_auth_required')
+    return await asyncio.to_thread(service().manuscript_preflight.call,body)
+
+
 @app.post('/internal/manuscript-revision-route',include_in_schema=False)
 async def manuscript_revision_route(body:RevisionRoute,request:Request):
     expected='Bearer '+service().guidance.token()
@@ -336,7 +344,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.59-p5-review-ux'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.60-p5-manuscript-figures'}
 @app.get('/api/v1/research-projects',response_model=list[ManagedProject])
 async def projects(include_archived:bool=False):return service().projects.list(include_archived)
 @app.get('/api/v1/research-projects/{pid}/lifecycle',response_model=ProjectLifecycleView)
