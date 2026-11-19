@@ -2,7 +2,7 @@
 name: pathology-manuscript-figure-planning
 description: Select and review evidence-backed main and supplementary figures for computational and digital pathology manuscripts. Use for figure plans and scientific figure revisions across MIL, clinical validation, reader studies, foundation models, multimodal and spatial studies, tissue atlases, imaging pipelines, benchmarks, and evidence syntheses.
 metadata:
-  version: "0.6.0"
+  version: "0.7.0"
 ---
 
 # 病理论文配图规划
@@ -27,6 +27,6 @@ metadata:
 
 同一分析的多面板使用可比较的坐标、顺序和颜色。暂缓的面板保留在计划中，成稿仅引用实际生成并核查的图件。
 
-在 PathoReason 中，按 [稿件工作流接入](references/pathoreason.md) 复用 `figure_plan`、现有生成路线和审阅材料。出图和修订时，按 [图件自动核验](references/figure-validation.md) 绑定正文、图注及来源，并在登记前运行预检。
+在 PathoReason 中，按 [稿件工作流接入](references/pathoreason.md) 复用 `figure_plan`、现有生成路线和审阅材料。普通文件读取/检索用原生 read/glob/grep；稿件 numeric/check/status 用 typed `pathoreason_dialogue_preflight`（当前 turn_id/grant，不传 project_id），不要用 shell 做这些只读检查。出图和修订时，按 [图件自动核验](references/figure-validation.md) 绑定正文、图注及来源，并在登记前预检。
 
-涉及主模型变体、残差路径和逐条件结果的自动审核时，按 [执行证据语义核验](references/semantic-validation.md) 固定候选与指标身份，并读取宿主生成的证据块。方法图生图请求按 [独立视觉复核](references/visual-review.md) 绑定 canonical 蓝图；视觉回执由宿主隔离会话生成，不得由起草会话自写放行。复杂方法图不再一次画全图：冻结契约 `method_figure_layout: panels` 时，用 `scripts/manuscript_figures.py panels` 让宿主确定性拆成各自 Seedream 原始图的面板组（每面板独立复核、图 1A–D 分组呈现），付费入口与正式门禁逐面板精确校验 canonical 面板图与宿主请求档案。正文/摘要/图注三处百分比各自独立校验，逐字落在宿主派生句内；可用 `numeric` 子命令在无图时仍先检查全部文本。研究解释仍沿用科学审核。
+涉及主模型变体、残差路径和逐条件结果的自动审核时，按 [执行证据语义核验](references/semantic-validation.md) 固定候选与指标身份，并读取宿主生成的证据块。方法图生图请求按 [独立视觉复核](references/visual-review.md) 绑定 canonical 蓝图；视觉回执由宿主隔离会话生成，不得由起草会话自写放行。复杂方法图不再一次画全图。对受支持的 `linear-context-abmil/1` 新复杂方法蓝图，默认提案即冻结 `method_figure_layout: panels` 与 `method_panel_geometry: lanes-v2`；已经冻结且没有这些字段的历史契约继续表示 `single`/`canonical`，不追溯改写。面板模式默认用宿主 `scripts/manuscript_figures.py render-panels`：它按稳定 job 复用已独立通过的原始面板，只有在该面板收到已认证的终端视觉阻断后才按显式累积 `--max-image-calls` 与每面板上限追加新候选；付费范围必须事先由用户授权，CLI 确认只是确认不是提权。每面板独立原始 PNG/JPEG、独立签名复核、图 1A–D 分组呈现；付费入口与正式门禁逐面板精确校验 canonical 面板图、宿主请求档案、provider reference 哈希与来源。正文/摘要/图注三处百分比各自独立校验，逐字落在宿主派生句内；可用 `numeric` 子命令在无图时仍先检查全部文本。研究解释仍沿用科学审核。

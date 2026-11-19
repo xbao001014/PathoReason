@@ -40,9 +40,9 @@ python /PATHOREASON/scripts/manuscript_figures.py evidence --project PROJECT --o
 
 在正文 Methods 放入 method.md 的完整证据块，在 Results 放入 results.md 的完整证据块。数值表中条件、模式、候选与指标来自同一数据行。证据块外写研究背景、定性解释和限制；将数值结果、百分比及具体计算路径集中在这些可验证的块中。参考文献库单独登记，正文可使用引用键。若需要其他量化论证，先扩展对应估计量的支持，保留明确来源和变换。
 
-再运行 check 子命令并登记 figure_audit 与完整性报告。正式审核会从已固定契约重新生成预期路径及条件表，逐项检查正文、图注、实际成图的核查记录、来源及版本。删图、漏边、把两个输入画成一个、共享查询混入实例查询、经备用 logits 支路重复连接外层任务头、修改表内条件数值、漏交契约都不能声明通过。错误回执用于 Agent 自行修复新版本。
+再运行 typed `pathoreason_dialogue_preflight operation=check`（CLI 同名检查共用实现）并登记 figure_audit 与完整性报告。正式审核会从已固定契约重新生成预期路径及条件表，逐项检查正文、图注、实际成图的核查记录、来源及版本。删图、漏边、把两个输入画成一个、共享查询混入实例查询、经备用 logits 支路重复连接外层任务头、修改表内条件数值、漏交契约都不能声明通过。错误回执用于 Agent 自行修复新版本。
 
 适配器验证已支持的执行结构及受控证据块。科研解释、因果结论、文献支持强度和未结构化主张仍需科学审核。
 
 
-栅格方法图的 visual_review 使用 pathoreason.raster-method-review/3，由宿主脚本 scripts/manuscript_visual_review.py 在隔离原生会话中生成，不允许多个模型自行填写并放行。检查器验证回执与原图哈希、报告覆盖范围、版本和坐标范围。坐标/结论由视觉模型在原图（原生会先转成附带缩略图）上盲读，宿主绑定原始提交 SHA 与原生附件 SHA/尺寸并把坐标换算回原图空间，避免模型自行猜测缩放。
+复杂方法图在受支持适配器的新契约中默认冻结 `method_figure_layout=panels` 与 `method_panel_geometry=lanes-v2`，由宿主 `render-panels` 复用已通过面板并逐面板出图/复核；已冻结且无这些字段的历史契约继续按 single/canonical 读取。栅格方法图的 visual_review 使用 pathoreason.raster-method-review/3，由宿主脚本 scripts/manuscript_visual_review.py 在隔离原生会话中生成，不允许多个模型自行填写并放行。检查器验证回执与原图哈希、报告覆盖范围、版本和坐标范围。坐标/结论由视觉模型在原图（原生会先转成附带缩略图）上盲读，宿主绑定原始提交 SHA 与原生附件 SHA/尺寸并把坐标换算回原图空间，避免模型自行猜测缩放。

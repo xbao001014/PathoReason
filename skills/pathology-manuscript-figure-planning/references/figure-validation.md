@@ -45,7 +45,8 @@ python scripts/manuscript_figures.py check --project PROJECT --manuscript manusc
 
 - 每面板一张独立 raster 原图、独立图注与独立 artifact，正文以图 1A–D 呈现；每幅图为独立 Markdown 图片段落，后接相邻、编号匹配（`图 1A.`）且与清单原文一致的图注。门禁只验同父图（`parent_graph_sha256` 一致）、精确全覆盖（每面板恰好一次、无多余/重复）、编号稳定，不强制共享一段图注。
 - 每面板 `diagram` 子图必须与派生 canonical 面板图**精确相等**（节点 id/标签/几何 + 每条边 `source`/`locator`），而非仅比对端点集合。
-- 面板原图的生成回执须绑定宿主不可变请求档案：`candidate.request_sha256` 直接定位 `generation-requests/<project>/requests/<sha>.json`，核验请求原字节哈希、候选 `candidate.json` 字节哈希、候选图 `sha256`、绑定 blueprint（面板图）哈希、父图与 panel identity、请求 prompt 与候选 prompt、provider/model，以及参考 PNG 经宿主 `references/<sha>.png` 档案解析。项目侧请求被移动不影响验收；缺档/换档/错图注/候选字节或图为空都阻塞。单幅全图在面板模式下被拒（`panel_figure_required`）。
+- 面板原图的生成回执须绑定宿主不可变请求档案：`candidate.request_sha256` 直接定位 `generation-requests/<project>/requests/<sha>.json`，核验请求原字节哈希、候选 `candidate.json` 字节哈希、候选图 `sha256`、绑定 blueprint（面板图）哈希、父图与 panel identity、请求 prompt 与候选 prompt、规范化 `config.provider`/`config.model`、且请求与候选 provider/model 一致。provider 实际读取的 `sources` 必须与请求来源逐项同哈希；必须恰有一个 `role=reference_image`、`reference_image_count=1`，其 SHA 等于请求绑定的 `reference_receipt.png_sha256`，并能从宿主 `references/<sha>.png` 档案解析。缺参考回执、缺 provider sources、reference 数量/哈希不符、缺档/换档/错图注/候选字节或图为空都阻塞；项目侧请求被移动不影响验收。单幅全图在面板模式下被拒（`panel_figure_required`）。
+- 面板默认通过宿主 `render-panels` 生成；它复用已独立通过的原始面板，只在已认证终端视觉阻断后按冻结的每面板上限和显式累积上限重试单个面板。未发现这些字段的历史冻结契约继续按 `single`/`canonical` 读取；新支持的复杂方法蓝图默认提案冻结 `panels` + `lanes-v2`。
 - 未设置该键的契约保持旧单图/显式 SVG 回读，不新增约束。
 
-预检命令仍为 `python scripts/manuscript_figures.py check --project PROJECT --manuscript PATH --manifest PATH`。数值文本可在出图前独立检查：`python scripts/manuscript_figures.py numeric --project PROJECT --manuscript PATH`（同一原始 CSV Decimal 注册表，摘要/正文/图注各自独立；未登记即 exit 1）。
+普通读取/检索用原生 read/glob/grep。初稿阶段优先用 typed `pathoreason_dialogue_preflight operation=check`（manuscript 与 manifest 均须在 `manuscript/` 内）；数值文本用 `operation=numeric`（可带 `manuscript/` 内 manifest 以校验图注），摘要/正文/图注各自独立，未登记即 blocked。宿主 CLI 的 `check`/`numeric` 与正式门禁共用同一验证实现，便于离线复验。

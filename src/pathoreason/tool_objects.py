@@ -175,6 +175,13 @@ def tool_objects(name, inputs):
                         found.append(('website', label, None))
             except ValueError:
                 pass
+    elif name == 'pathoreason_dialogue_preflight':
+        raw = inputs.get('operation')
+        if isinstance(raw, str) and raw in {'check', 'numeric', 'status'}:
+            operation = raw
+        found.append(('file', inputs.get('manuscript'), 'read'))
+        found.append(('file', inputs.get('manifest'), 'read'))
+        found.append(('directory', inputs.get('output'), 'read'))
     elif name == 'pathoreason_dialogue_training':
         raw = inputs.get('operation')
         if isinstance(raw, str) and raw in TRAINING_OPERATIONS:

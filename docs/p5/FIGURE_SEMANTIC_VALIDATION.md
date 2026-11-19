@@ -75,3 +75,16 @@ PNG/JPEG 可通过同一初稿语义门禁；清单中的 diagram 是内部证�
 4. **盲读与提示词约束**（`manuscript_visual_review.py`、`manuscript_generation.py`）。盲读明确：只在沿连续箭杆追到箭头时才报告有向边，同一行近邻不算连线，纯近似转折/坐标不确定不等于边不确定；方向、箭头终点或标签归属的疑问仍判不确定。lanes-v2 面板的比较提示额外声明不要因同行近邻或框外文字/近线当作新节点/新标签/新连接。lanes-v2 面板生成 brief 不再打印框外“仅本面板出现的量”维度行（各节点标签已自含维度），并要求不得把维度当作框外新文字或新连接；canonical 默认 brief 逐字不变。
 
 工程回归见 `tests/test_manuscript_panels.py` 新增：默认即 canonical 且未知几何拒绝、lanes-v2 实例逐坐标、lanes-v2 与 canonical 结构互等、真实 bag_shared 25 边全覆盖与路由零穿越（`query→shared_query` 不穿 kv 框）、bag_shared 在两种几何下自验、lanes-v2 面板 brief 去框外维度行、lanes-v2 整组正式门禁通过。合成参考样图 `/tmp/opencode/refs/*.png`（程序渲染，非付费生成）用于人工核对 A–D 与 bag_shared-B。本轮为隔离 worktree 合成夹具，未改运行配置/研究材料，未调用付费生图或模型，未提交；是否冻结部署由当前验收结果决定。
+
+
+## 2026-11-19 默认面板渲染、无 shell 预检与生产档案收紧
+
+针对 CESC 实际运行中反复出现的只读 shell 权限中断和逐面板手工编排问题，新增两项默认入口并收紧面板付费档案：
+
+1. **无 shell 只读预检**。普通读取/检索回到原生 read/glob/grep。稿件 `check`、`numeric` 与面板 job `status` 通过既有 dialogue bridge 的 typed `pathoreason_dialogue_preflight` 提供，只接受当前 turn_id/grant 与 `manuscript/` 内的 manuscript/manifest/caption/output；项目、阶段和执行范围全部取自当前 turn，不能传 project_id、任意命令或路径。`dialogue` scope、显式 read deny、非 manuscript 阶段和 symlink/traversal 均拒绝；numeric 可从 manifest 图注做同一三处数值检查，不读取无关项目文件。普通 CLI 与正式门禁共用同一验证函数。
+
+2. **宿主面板渲染 job**。`scripts/manuscript_figures.py render-panels` 复用 `panels` 的 canonical 图/图注/请求准备、`study_io.generate_image` 与 `manuscript_visual_review.py`。job 与锁位于部署可信数据根的 `panel-renders/<project>/<冻结组哈希>/`，绑定唯一项目相对稿件输出；不持久化运行时 cfg、provider 或凭据。首次 job 冻结累积 `--max-image-calls` 与每面板上限（默认 5），重跑只能省略或重复相同值，不能用新输出重置；CLI 付费确认只是对既有用户范围的确认，不是提权。已独立通过的原始面板字节直接复用；只有 `blocked` 且签名/档案/图注均已认证的终端视觉阻断，才为该面板追加候选。未知/歧义派发、provider failed、缺参考或损坏档案保持 blocked/reconcilable，绝不自动重付；review transport 失败只恢复同一 review 状态。初始 review 身份由第一次派发固定，CLI resume 不改成新调用 turn。
+
+3. **生产档案严格绑定**。面板 route 现在必须同时具备：请求 `reference_receipt.png_sha256`、唯一 `reference_images` 与宿主 reference 档案、provider candidate 的完整 `sources`、恰一个 `role=reference_image` 且 `reference_image_count=1`、reference SHA 一致、每个请求来源在 provider sources 中同路径同哈希、规范化 `config.provider/model` 与候选一致，以及请求/candidate/原图/图注/父图/panel identity 绑定。缺任一字段不再被 legacy 省略绕过；单图/显式 SVG 历史路径保持原检查。`study_io.generate_image` 在建档后把不可变归档 request 交给 provider（路径已绝对化），使门禁验证的字节就是实际消费的字节；既有 CESC 档案无需改写即可继续复验。
+
+工程回归新增 `tests/test_manuscript_panel_render.py` 与 `tests/test_manuscript_preflight.py`，并扩展 `tests/test_manuscript_panels.py` 的生产形状 reference/source 用例。全部使用合成夹具与 fake provider，不调用付费生图或视觉模型；真实空白 CESC 验收仍留待部署后另开窗口。

@@ -72,15 +72,17 @@ def _signed_review(graph, image_sha, graph_sha, prompt_sha, dimensions, source_t
     return review
 
 
-def _write_archive(tmp_root, project_id, request_body, index):
-    """Write the immutable host request archive + candidate receipt for one panel.
+def _write_archive(tmp_root, project_id, request_body, index, root=None,
+                   reference_path=None, reference_sha=None):
+    """Write a production-shaped immutable request + provider candidate receipt.
 
-    Returns ``(request_sha256, candidate_path)``. The request bytes are exactly what
-    the paid entry would archive; ``request_sha256`` is what the provider receipt
-    records and what the formal gate looks up.
+    Every real panel receipt carries the host reference image, the provider's own
+    reference source hash and each source it actually read. The test stubs model
+    that complete shape instead of using a weaker legacy bypass.
     """
     from pathoreason.manuscript_generation_archive import (
         archive_request_bytes, append_event, bind_candidate_receipt,
+        load_reference_image,
     )
     request_bytes = json.dumps(request_body, ensure_ascii=False, indent=2).encode("utf-8") + b"\n"
     request_sha = sha256(request_bytes).hexdigest()
@@ -89,13 +91,23 @@ def _write_archive(tmp_root, project_id, request_body, index):
     candidate_dir = Path(tmp_root) / "candidates"
     candidate_dir.mkdir(parents=True, exist_ok=True)
     candidate_path = candidate_dir / ("candidate-%d.json" % index)
+    root = Path(root)
+    sources = []
+    for source in request_body.get("sources", []):
+        path = Path(source)
+        path = path if path.is_absolute() else root / path
+        sources.append({"path": str(path.resolve()), "sha256": sha256(path.read_bytes()).hexdigest()})
+    reference = Path(reference_path)
+    reference = reference if reference.is_absolute() else root / reference
+    sources.append({"path": str(reference.resolve()), "role": "reference_image",
+                    "sha256": reference_sha})
     candidate = {
         "schema": "method-figure-candidate/1.0", "status": "pending_review",
         "sha256": request_body["_image_sha"], "request_sha256": request_sha,
         "image": "original.png", "prompt": request_body["prompt"],
         "provider": request_body["config"]["provider"],
         "model": request_body["config"]["model"],
-        "reference_image_count": 1,
+        "reference_image_count": 1, "sources": sources,
     }
     candidate_path.write_text(json.dumps(candidate, ensure_ascii=False))
     bind_candidate_receipt(tmp_root, project_id, request_sha, str(candidate_path), candidate)
@@ -156,17 +168,24 @@ def _panel_packet(packet, layout="panels", data_root=None, geometry=None):
         prompt = "面板 %d%s 的宿主渲染提示" % (panel, tag)
         caption = "图 1%s. 面板 %s。" % (tag, spec["title"])
         panel_id = {"panel": panel, "tag": tag, "parent_graph_sha256": group["graph_sha256"]}
+        from pathoreason.manuscript_generation_archive import archive_reference_image
+        reference_ref = put("manuscript/panel-%s-reference.png" % tag, png(96, 72))
+        reference_sha = archive_reference_image(data_root, PROJECT_ID, (root / reference_ref["path"]).read_bytes())
         archive_request = {
             "prompt": prompt, "style": {}, "focus": None,
             "semantics": {"schema_version": "pathoreason.method-figure-brief/1",
                           "variant": "instance", "panel": panel_id},
             "blueprint": {"path": graph_ref["path"], "sha256": graph_ref["sha256"]},
             "sources": [graph_ref["path"], *[s["path"] for s in _spec["source_refs"]]],
+            "reference_images": [str((root / reference_ref["path"]).resolve())],
+            "reference_receipt": {"png_sha256": reference_sha, "path": reference_ref["path"]},
             "panel": panel_id, "_image_sha": image_ref["sha256"],
             "config": {"provider": "seedream", "model": "seedream-test",
                        "api_key_env": "ARK_API_KEY", "size": "2K"},
         }
-        request_sha, candidate_path = _write_archive(data_root, PROJECT_ID, archive_request, panel)
+        request_sha, candidate_path = _write_archive(
+            data_root, PROJECT_ID, archive_request, panel, root=root,
+            reference_path=reference_ref["path"], reference_sha=reference_sha)
         # The registered generation receipt must be the EXACT archived candidate
         # bytes so the gate can recompute candidate_sha256 and compare equal.
         candidate_blob = Path(candidate_path).read_bytes()
@@ -758,6 +777,41 @@ def test_panel_candidate_bytes_must_match_generation_receipt(packet, tmp_path):
         _validate(root, ref, manifest, body, data_root)
 
 
+def test_panel_requires_real_provider_reference_archive(packet, tmp_path):
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    request = json.loads((root / manifest["figures"][0]["generation"]["path"]).read_bytes())
+    reference = data_root / "generation-requests" / PROJECT_ID / "references" / (
+        request["request_sha256"] + ".png")
+    # The request digest is not a reference digest; find the archived reference the
+    # fixture actually wrote and remove it.
+    references = list((data_root / "generation-requests" / PROJECT_ID / "references").glob("*.png"))
+    assert references
+    references[0].unlink()
+    with pytest.raises(ValueError, match="panel_generation_reference_archive_unverified"):
+        _validate(root, ref, manifest, body, data_root)
+
+
+def test_panel_provider_reference_hash_must_match_archive(packet, tmp_path):
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    entry = next(e for e in manifest["figures"] if e["figure_number"] == "1A")
+    def tamper(candidate):
+        refs = [s for s in candidate["sources"] if s.get("role") == "reference_image"]
+        assert len(refs) == 1
+        refs[0]["sha256"] = "0" * 64
+    _rewrite_panel_archive(root, entry, data_root, mutate_candidate=tamper)
+    with pytest.raises(ValueError, match="panel_generation_reference_hash_mismatch"):
+        _validate(root, ref, manifest, body, data_root)
+
+
+def test_panel_candidate_must_list_provider_sources(packet, tmp_path):
+    root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
+    entry = next(e for e in manifest["figures"] if e["figure_number"] == "1B")
+    _rewrite_panel_archive(root, entry, data_root,
+                           mutate_candidate=lambda cand: cand.pop("sources"))
+    with pytest.raises(ValueError, match="panel_generation_candidate_sources_required"):
+        _validate(root, ref, manifest, body, data_root)
+
+
 def test_panel_archive_provider_must_match_candidate(packet, tmp_path):
     root, ref, manifest, body, data_root = _panel_packet(packet, data_root=tmp_path / "dr")
     entry = next(e for e in manifest["figures"] if e["figure_number"] == "1A")
@@ -828,16 +882,30 @@ def test_generate_image_archives_real_normalized_panel_request(packet, tmp_path,
     monkeypatch.setattr(service_mod, "Service", lambda: object())
     monkeypatch.setattr(sem, "contract_ref", lambda svc, pid: ref)
     image = png(360, 240)
+    consumed = []
 
     def run(argv, **kwargs):
         request_path = Path(argv[argv.index("--request") + 1])
+        consumed.append(request_path)
         output_dir = Path(argv[argv.index("--output-dir") + 1])
         request = json.loads(request_path.read_bytes())
         output_dir.mkdir(parents=True)
+        provider_sources = []
+        for source in request.get("sources", []):
+            path = Path(source)
+            path = path if path.is_absolute() else request_path.parent / path
+            provider_sources.append({"path": str(path.resolve()),
+                                     "sha256": sha256(path.read_bytes()).hexdigest()})
+        for reference in request.get("reference_images", []):
+            path = Path(reference)
+            path = path if path.is_absolute() else request_path.parent / path
+            provider_sources.append({"path": str(path.resolve()), "role": "reference_image",
+                                     "sha256": sha256(path.read_bytes()).hexdigest()})
         candidate = {"schema": "method-figure-candidate/1.0", "status": "pending_review",
                      "sha256": sha256(image).hexdigest(), "image": "original.png",
                      "provider": "seedream", "model": request["config"]["model"],
-                     "prompt": request["prompt"],
+                     "prompt": request["prompt"], "reference_image_count": 1,
+                     "sources": provider_sources,
                      "request_sha256": sha256(request_path.read_bytes()).hexdigest()}
         (output_dir / "candidate.json").write_text(json.dumps(candidate, ensure_ascii=False))
         return types.SimpleNamespace(returncode=0)
@@ -854,6 +922,13 @@ def test_generate_image_archives_real_normalized_panel_request(packet, tmp_path,
     binding = verify_candidate_binding(data_root, PROJECT_ID, candidate["request_sha256"])
     assert binding["document"]["provider"] == archive["config"]["provider"]
     assert binding["document"]["model"] == archive["config"]["model"]
+    # The provider consumed the immutable archive bytes, not the editable
+    # project-side request.json.
+    assert consumed and consumed[0] == Path(
+        data_root / "generation-requests" / PROJECT_ID / "requests" /
+        (candidate["request_sha256"] + ".json"))
+    assert consumed[0].read_bytes() == json.dumps(
+        json.loads(consumed[0].read_bytes()), ensure_ascii=False, indent=2).encode() + b"\n"
 
 
 # ---------------------------------------------------------------------------

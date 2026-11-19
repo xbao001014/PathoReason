@@ -122,8 +122,14 @@ def generate_image(project_id,request,relative,cfg=None):
     if archive is not None:
         from .manuscript_generation_archive import append_event
         append_event(cfg['data_root'],project_id,archive['request_sha256'],'dispatched')
+    # For enrolled studies the provider consumes the immutable archive bytes, not
+    # the editable project-side request.json. Sources and reference images are
+    # already absolute in the archived request, so the helper's relative path
+    # resolution is unchanged while the exact bytes verified at the gate are the
+    # bytes actually sent.
+    provider_request = Path(archive['path']) if archive is not None else bound
     try:
-        result=subprocess.run([str(python),str(script),'--request',str(bound),'--output-dir',str(out/'candidate')],env=env,capture_output=True,timeout=210)
+        result=subprocess.run([str(python),str(script),'--request',str(provider_request),'--output-dir',str(out/'candidate')],env=env,capture_output=True,timeout=210)
     except Exception as exc:
         if archive is not None:
             from .manuscript_generation_archive import append_event

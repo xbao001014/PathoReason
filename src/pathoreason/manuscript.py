@@ -409,11 +409,14 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             v['next_work']+=(
                 ' 病理稿件先显式加载 pathology-manuscript-figure-planning 并读取适用参考，再完成现有 figure_plan。'
                 ' 按核心主张、研究设计、终点和已有证据逐面板选择主图或补图，记录来源、分析单位、分母及证据或实现缺口。'
+                ' 对支持 linear-context-abmil/1 的新复杂方法蓝图，默认冻结 method_figure_layout=panels 与 method_panel_geometry=lanes-v2；已冻结且无这些字段的历史契约保持 single/canonical，不追溯改写。'
             )
         elif v['gate'] in ('draft','scientific'):
             v['next_work']+=(
                 ' 病理稿件出图或实质调整图件前，显式加载 pathology-manuscript-figure-planning，读取适用参考并核对蓝图 figure_plan 与当前主张、证据。'
                 ' 使用现有图件生成和登记路径，按实际执行在 skill_usage 和图件审计记录证据。'
+                ' 普通读取与检索用原生 read/glob/grep；numeric/check/status 用 typed pathoreason_dialogue_preflight（当前 turn_id/grant），不要改用 bash 执行这些预检。'
+                ' 面板方法图默认由宿主 scripts/manuscript_figures.py render-panels 在已授权付费范围内按稳定 job 编排；不要手工重复付费或自写 visual_review。'
             )
         if v['gate'] in ('blueprint','draft','scientific'):
             v['next_work']+=' 对预测模型/比较研究显式调用 baseline-comparison-writing，完整读取 references/paper-patterns.md。blueprint 将比较目的和基线角色纳入 argument；draft/scientific 核对基线选择理由、实际公平条件、宿主/检查点/阈值各自的选择依据，展示主指标及已有不确定性，分开同条件实验、文献定位、消融和稳定性检验。提交绑定确切正文 SHA 的 baseline_comparison_review.json，作为 baseline_review 登记、纳入 checkpoint evidence 与 skill_usage，并由 integrity 引用。阴性结果同样适用；缺少额外实验可收窄论断，不新增训练或额度，不伪造显著性或将跨任务指标直接排名。适用性及未解决问题由研究 Agent 据实际证据判断；报告不是作者批准。'
@@ -431,7 +434,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
         statements=[{k:h.get(k) for k in ('at','action','comment','issues','target_gate','question_response')} for h in v['history'] if h['event']=='author_decision']
         if v['gate'] in ('draft','scientific'):
             v['next_work']+=' 位图按需运行 scripts/inspect_figure_text.py 辅助读图；精确 SVG 直接核验可编辑文字、箭头和端点。逐图核对标签、图注、manifest 与稿件；登记绑定图件哈希的 figure_audit 材料。OCR 仅是辅助证据，无法核验关键标签时必须阻塞完整性审计，不能转嫁给作者。对确定性生成的图表还必须在渲染后验证文字边界完全位于所属面板内、面板互不重叠，并把图件 SHA、尺寸和几何结果纳入 figure_audit；每次返工另存新版本，禁止覆盖已登记源文件。'
-            v['next_work']+=' 提交前运行 scripts/manuscript_figures.py check --project PROJECT --manuscript PATH --manifest PATH；修复逐图错误后再提交。新版非空清单使用 pathoreason.figure-manifest/2；图件须有独立的相对 Markdown 图片段落和紧邻编号图注，登记文件和来源绑定 SHA-256。方法图默认走配置的生图模型并保留原始 PNG/JPEG，先从执行证据提取结构化蓝图、主张和连线。原图须绑定生成回执及实际成图的视觉核查；用户明确开启 SVG 时才调用 diagram 子命令并传 --enable-svg-generation。平台按同一规则复算，失败的包不能声明通过。'
+            v['next_work']+=' 提交前优先调用 pathoreason_dialogue_preflight operation=check（manuscript/manifest 均须位于 manuscript/）；修复逐图错误后再提交。新版非空清单使用 pathoreason.figure-manifest/2；图件须有独立的相对 Markdown 图片段落和紧邻编号图注，登记文件和来源绑定 SHA-256。方法图默认走配置的生图模型并保留原始 PNG/JPEG，先从执行证据提取结构化蓝图、主张和连线。原图须绑定生成回执及实际成图的视觉核查；面板方法图默认走 render-panels（复用已通过面板、仅在已认证终端视觉阻断后按显式累积上限重试该面板），用户明确开启 SVG 时才调用 diagram 子命令并传 --enable-svg-generation。平台按同一规则复算，失败的包不能声明通过。'
         if v['gate'] in ('blueprint','draft','scientific'):
             from .manuscript_semantics import contract_ref
             reference=contract_ref(self.s,self.s.store.conversation(cid)['project_id'])

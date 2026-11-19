@@ -10,6 +10,7 @@ from pydantic import BaseModel,ConfigDict,Field
 from .settings import ROOT,settings,credential
 from .stages import ResearchStageView,StageAssign,StageSwitch
 from .manuscript import ReviewDecision,RevisionRoute
+from .manuscript_preflight import ManuscriptPreflightInput
 from .service import Service,NotReady
 from .persistence import Conflict,Missing,Gone,encoded
 from .conversation_lifecycle import ManagedConversation,ConversationLifecycleView,DeleteConversationInput
@@ -271,6 +272,13 @@ async def goal_checkpoint(body:GoalCheckpoint,request:Request):
     expected='Bearer '+service().guidance.token()
     if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'goal_bridge_auth_required')
     async with service().lock:return service().goals.checkpoint(body)
+
+@app.post('/internal/manuscript-preflight',include_in_schema=False)
+async def manuscript_preflight(body:ManuscriptPreflightInput,request:Request):
+    expected='Bearer '+service().guidance.token()
+    if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'manuscript_preflight_bridge_auth_required')
+    return await asyncio.to_thread(service().manuscript_preflight.call,body)
+
 
 @app.post('/internal/manuscript-revision-route',include_in_schema=False)
 async def manuscript_revision_route(body:RevisionRoute,request:Request):

@@ -69,26 +69,33 @@ python scripts/manuscript_visual_review.py \
 - **逐面板审核**：每张面板原图单独生成、单独盲审、单独带 `caption`/`graph`/`receipt`/`hash`，登记为独立 artifact。
 - **门禁**：面板模式下稿件须呈现完整 group——每面板一个 Markdown 图片＋相邻、编号匹配（图 1A…D）、原文一致的独立图注；正文可按同一分组章节呈现。门禁只验同父图、精确全覆盖、编号稳定，不强制共享一段图注。单幅全图在面板模式下被拒（`panel_figure_required`）。
 
-最短执行命令（PROJECT 为当前项目，OUTPUT 为新目录）：
+默认宿主执行命令（PROJECT 为当前项目；OUTPUT 是稳定、项目相对的稿件目录，重跑不得换路径来重置计数；N 为用户已批准的累积付费图像调用上限）：
 
 ```sh
-# 1) 宿主生成确定性面板组、每面板 graph/caption/request（同一契约）
-python scripts/manuscript_figures.py panels --project PROJECT --output manuscript/figures/method-panels-v1
-# 2) 逐面板付费生图（付费入口逐个再校验面板子图与来源，并留存请求档案）
-python scripts/study_io.py image --project PROJECT --request manuscript/figures/method-panels-v1/panel-1A/request.json --output manuscript/figures/method-panels-v1/panel-1A/generation
-# 3) 逐面板独立视觉复核（盲读原图后再比对图契约）
-python scripts/manuscript_visual_review.py --project PROJECT \
-  --figure manuscript/figures/method-panels-v1/panel-1A/generation/candidate/original.jpg \
-  --blueprint manuscript/figures/method-panels-v1/panel-1A/graph.json \
-  --candidate manuscript/figures/method-panels-v1/panel-1A/generation/candidate/candidate.json \
-  --caption manuscript/figures/method-panels-v1/panel-1A/caption.md \
-  --output manuscript/figures/method-panels-v1/panel-1A/audit \
+# 默认：宿主准备 canonical 面板组并在已授权付费范围内完成原始出图 + 独立签名复核。
+python scripts/manuscript_figures.py render-panels --project PROJECT \
+  --output manuscript/figures/method-panels-v1 \
+  --max-image-calls N --per-panel-cap 5 --approve-paid-image-calls \
   --source-conversation CONV --source-turn TURN
-# 4) 登记四面板 artifact/figure_manifest 后运行正式门禁预检
-python scripts/manuscript_figures.py check --project PROJECT --manuscript manuscript/v1/draft.md --manifest manuscript/figure_manifest.json
 ```
 
-无论图是否已通过，都可用独立数值预检检查全部文本：`python scripts/manuscript_figures.py numeric --project PROJECT --manuscript manuscript/v1/draft.md`（摘要/正文/图注任一出现未登记百分比即 exit 1，并给出位置与合规替代提示；不要因图阻断而跳过该检查）。
+只读状态、稿件检查和数值检查默认走 typed dialogue tool，不启动 shell：
+
+```json
+{"turn_id":"TURN","grant":"GRANT","operation":"status","output":"manuscript/figures/method-panels-v1"}
+{"turn_id":"TURN","grant":"GRANT","operation":"check","manuscript":"manuscript/v1/draft.md","manifest":"manuscript/figure_manifest.json"}
+{"turn_id":"TURN","grant":"GRANT","operation":"numeric","manuscript":"manuscript/v1/draft.md","manifest":"manuscript/figure_manifest.json"}
+```
+
+`render-panels` 复用已独立通过的面板原始字节；只有该面板已经收到签名认证的终端视觉阻断时，才会在每面板上限和显式累积 `--max-image-calls N` 内为这一个面板追加候选。缺失/歧义的付费派发或损坏的 provider 档案保持 blocked/reconcilable，绝不自动重付。job 与锁位于部署可信存储（按项目 + 冻结面板组哈希），绑定唯一稿件输出；已有 job 的上限冻结，重跑只能省略或重复相同上限，不能扩大或用新输出重置。CLI 确认只表示既有用户付费范围，不新增授权。
+
+一次 render 命令可能运行数分钟。原生 bash 超时应设在已批准回合墙钟预算之内；若被中断，先调用 typed `operation=status` 核对并恢复同一 job，不要新建输出目录或再次付费。
+
+普通读取/检索用原生 read/glob/grep；稿件 check/numeric/status 用 typed `pathoreason_dialogue_preflight`（当前 turn_id/grant，manuscript/manifest 须在 `manuscript/` 内），不要用 shell 跑这些只读预检。离线维护或诊断需要复验时，才使用同一实现的 CLI fallback：`scripts/manuscript_figures.py check|numeric` 或 `render-panels --status`；它们不是默认工作流。
+
+旧的手工 `panels` → `study_io.py image` → `manuscript_visual_review.py` 路径仅用于兼容/诊断；它不是默认路线，也不能用来绕过 job 上限或重复付费。
+
+历史 CESC 真实四面板档案已用当前严格门禁独立复验（四面板 24 条边、正文 SHA 一致），本轮不得再次调用 provider。
 
 ## 付费请求留存（真实产物回执）与三处数值
 

@@ -52,7 +52,9 @@ class Service:
         from .stages import Stages
         self.stages=Stages(self)
         from .manuscript import Manuscripts
+        from .manuscript_preflight import ManuscriptPreflight
         self.manuscripts=Manuscripts(self)
+        self.manuscript_preflight=ManuscriptPreflight(self)
         from .budget_settings import BudgetSettings
         self.budgets=BudgetSettings(self)
     def seed(self):

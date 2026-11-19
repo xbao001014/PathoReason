@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from pathoreason.legacy import _checked_path
 from pathoreason.manuscript_diagram import render_diagram
 from pathoreason.manuscript_figures import check_figures
+from pathoreason.manuscript_panel_render import prepare_panels, render_panels
 from pathoreason.settings import settings
 from pathoreason.study_io import workspace
 from pathoreason.manuscript_semantics import contract_ref, expected
@@ -40,6 +41,23 @@ def main():
                         help="new project-relative directory for the deterministic panel group + one request per panel")
     panels.add_argument("--style", default=None, help='JSON object of enumerated style keys')
     panels.add_argument("--focus", default=None, help='JSON array of canonical node ids')
+    render = commands.add_parser("render-panels")
+    render.add_argument("--project", required=True)
+    render.add_argument("--output", required=True,
+                        help="stable project-relative panel job directory (reused on rerun)")
+    render.add_argument("--max-image-calls", type=int, default=None,
+                        help="explicit cumulative paid-image call limit for this job")
+    render.add_argument("--per-panel-cap", type=int, default=None,
+                        help="maximum attempts for any single panel (default 5 when the job is created)")
+    render.add_argument("--approve-paid-image-calls", dest="approve_paid_image_calls",
+                        action="store_true",
+                        help="acknowledge the already-authorized paid image scope; never self-grants authority")
+    render.add_argument("--source-conversation", default=None)
+    render.add_argument("--source-turn", default=None)
+    render.add_argument("--style", default=None, help='JSON object of enumerated style keys')
+    render.add_argument("--focus", default=None, help='JSON array of canonical node ids')
+    render.add_argument("--status", action="store_true",
+                        help="read-only job status; never writes, reviews or pays")
     numeric = commands.add_parser("numeric")
     numeric.add_argument("--project", required=True)
     numeric.add_argument("--manuscript", required=True, help="project-relative draft path")
@@ -101,6 +119,16 @@ def main():
             out = _panels(root, reference, args.output, args.style, args.focus)
             print(json.dumps(out, ensure_ascii=False, indent=2))
             return 0
+        if args.command == "render-panels":
+            result = render_panels(
+                args.project, args.output, max_image_calls=args.max_image_calls,
+                per_panel_cap=args.per_panel_cap,
+                approve_paid_image_calls=args.approve_paid_image_calls,
+                source_conversation=args.source_conversation,
+                source_turn=args.source_turn, style=args.style, focus=args.focus,
+                status_only=args.status, cfg=settings())
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0 if result.get("status") == "passed" else 1
         if args.command == "numeric":
             from pathoreason.manuscript_derived import check_places
             from pathoreason.manuscript_semantics import _raw_round_values
@@ -143,42 +171,7 @@ def _panels(root, reference, output, style, focus):
     and gate all read the same paths. This only prepares reviewable inputs; the
     paid call still goes through study_io.py image, which re-verifies each panel.
     """
-    from pathlib import Path
-    from pathoreason.study_io import output_dir
-    from pathoreason.manuscript_panels import canonical_panels, method_figure_layout, load_contract
-    from pathoreason.manuscript_generation import build_generation_request
-    from hashlib import sha256
-    contract = load_contract(root, reference)
-    destination = output_dir(root, output)
-    report = canonical_panels(root, reference)
-    group = report["group"]
-    frozen_sources = [item["path"] for item in report["spec"]["source_refs"]]
-    (destination / "panels.json").write_text(json.dumps(group, ensure_ascii=False, indent=2) + "\n")
-    panel_mode = method_figure_layout(contract) == "panels"
-    panels = []
-    for spec in group["panels"]:
-        folder = destination / ("panel-%d%s" % (spec["panel"], spec["tag"]))
-        folder.mkdir()
-        graph_path = folder / "graph.json"
-        graph_path.write_text(json.dumps(spec["graph"], ensure_ascii=False, indent=2) + "\n")
-        graph_rel = (Path(output) / folder.name / "graph.json").as_posix()
-        blueprint = {"path": graph_rel, "sha256": sha256(graph_path.read_bytes()).hexdigest()}
-        panel = {"panel": spec["panel"], "tag": spec["tag"],
-                 "parent_graph_sha256": group["graph_sha256"]}
-        sources = [graph_rel, *frozen_sources]
-        built = build_generation_request(root, blueprint, style=json.loads(style) if style else None,
-                                         focus=json.loads(focus) if focus else None,
-                                         sources=sources, reference=reference)
-        built["panel"] = panel
-        (folder / "request.json").write_text(json.dumps(built, ensure_ascii=False, indent=2) + "\n")
-        caption = "图 1%s. 方法面板 %s。" % (spec["tag"], spec["title"])
-        (folder / "caption.md").write_text(caption + "\n")
-        panels.append({"panel": spec["panel"], "tag": spec["tag"], "title": spec["title"],
-                       "graph": graph_rel,
-                       "caption": (Path(output) / folder.name / "caption.md").as_posix(),
-                       "request": (Path(output) / folder.name / "request.json").as_posix()})
-    return {"status": "prepared", "panel_mode": panel_mode,
-            "graph_sha256": group["graph_sha256"], "panels": panels}
+    return prepare_panels(root, reference, output, style=style, focus=focus, reuse=False)
 
 
 if __name__ == "__main__":

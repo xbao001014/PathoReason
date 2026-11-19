@@ -1,5 +1,6 @@
 """Bind a visual assessment to original raster bytes and a source-bound blueprint."""
 import json
+from pathlib import Path
 import re
 import struct
 from .manuscript_diagram import graph_parts
@@ -181,28 +182,82 @@ def check_panel_generation_archive(root, entry, blob, graph, generation, review_
     if cand_model != model:
         raise ValueError("panel_generation_request_model_mismatch")
     # Reference PNG: the request's reference receipt SHA must resolve to the host
-    # reference archive (so a moved project copy does not break acceptance).
-    ref_receipt = request.get("reference_receipt") or {}
-    ref_sha = ref_receipt.get("png_sha256")
-    if isinstance(ref_sha, str):
-        from .manuscript_generation_archive import load_reference_image
+    # reference archive (so a moved project copy does not break acceptance), and
+    # the provider receipt's own reference source must carry that exact hash. The
+    # provider receipt records every input it actually read, so checking it closes
+    # the gap where a request archived a reference that was never sent.
+    # Panel receipts are a paid production route: every panel must carry the
+    # host composition reference, the provider's actual reference source and the
+    # exact regular sources it read. There is no legacy bypass here; the single
+    # raster/SVG path keeps its historical checks separate.
+    ref_receipt = request.get("reference_receipt")
+    if (not isinstance(ref_receipt, dict)
+            or not re.fullmatch(r"[a-f0-9]{64}", str(ref_receipt.get("png_sha256", "")))):
+        raise ValueError("panel_generation_reference_receipt_required")
+    ref_sha = ref_receipt["png_sha256"]
+    reference_images = request.get("reference_images")
+    if not isinstance(reference_images, list) or len(reference_images) != 1:
+        raise ValueError("panel_generation_reference_image_required")
+    from .manuscript_generation_archive import load_reference_image
+    try:
+        load_reference_image(data_root, project_id, ref_sha)
+    except ValueError as exc:
+        raise ValueError("panel_generation_reference_archive_unverified: %s" % exc) from None
+    cand_sources = document.get("sources")
+    if not isinstance(cand_sources, list) or not cand_sources:
+        raise ValueError("panel_generation_candidate_sources_required")
+    if not all(isinstance(item, dict) for item in cand_sources):
+        raise ValueError("panel_generation_candidate_sources_invalid")
+    provider_refs = [item for item in cand_sources if item.get("role") == "reference_image"]
+    if len(provider_refs) != 1:
+        raise ValueError("panel_generation_reference_source_required")
+    if provider_refs[0].get("sha256") != ref_sha:
+        raise ValueError("panel_generation_reference_hash_mismatch")
+    if document.get("reference_image_count") != 1:
+        raise ValueError("panel_generation_reference_count_mismatch")
+    # Every request source must be one the provider actually read, with the same
+    # bytes. This binds request sources, candidate sources and the paid call
+    # together instead of trusting each file independently.
+    request_sources = request.get("sources")
+    if not isinstance(request_sources, list) or not request_sources:
+        raise ValueError("panel_generation_request_sources_required")
+    provider_files = {str(Path(item["path"]).resolve()): item.get("sha256")
+                      for item in cand_sources
+                      if item.get("role") != "reference_image"
+                      and isinstance(item.get("path"), str)}
+    for source in request_sources:
+        if not isinstance(source, str):
+            raise ValueError("panel_generation_request_sources_invalid")
+        source_path = Path(source)
+        resolved = str((source_path if source_path.is_absolute() else root / source_path).resolve())
+        if resolved not in provider_files:
+            raise ValueError("panel_generation_request_source_unread: %s" % source)
+        from .legacy import read_verified_file
         try:
-            load_reference_image(data_root, project_id, ref_sha)
-        except ValueError as exc:
-            raise ValueError("panel_generation_reference_archive_unverified: %s" % exc) from None
+            path = Path(source)
+            if path.is_absolute():
+                path = path.relative_to(root)
+            read_verified_file(root, path.as_posix(), provider_files[resolved])
+        except (OSError, ValueError) as exc:
+            raise ValueError("panel_generation_request_source_changed: %s" % source) from exc
     # The review must be bound to this exact panel caption. The generated
     # ``caption.md`` transport stores one terminal LF while the manifest and the
     # adjacent Markdown caption carry the same visible text without it. Accept
     # only that single optional trailing-LF variant; every other character,
     # including interior whitespace, must match exactly.
-    from .manuscript_visual_review import caption_sha256
-    caption = entry.get("caption")
-    if not isinstance(caption, str) or not caption.strip():
-        raise ValueError("panel_caption_required")
-    signed = review.get("caption_sha256")
-    transport = caption[:-1] if caption.endswith("\n") else caption + "\n"
-    if signed not in (caption_sha256(caption), caption_sha256(transport)):
-        raise ValueError("panel_visual_review_caption_mismatch")
+    # The paid archive can be verified before the blind review exists (the render
+    # entry does this immediately before dispatching the reviewer). In that case
+    # the caption binding has no signed review to compare yet; every paid,
+    # provider and source binding above is still required.
+    if review is not None:
+        from .manuscript_visual_review import caption_sha256
+        caption = entry.get("caption")
+        if not isinstance(caption, str) or not caption.strip():
+            raise ValueError("panel_caption_required")
+        signed = review.get("caption_sha256")
+        transport = caption[:-1] if caption.endswith("\n") else caption + "\n"
+        if signed not in (caption_sha256(caption), caption_sha256(transport)):
+            raise ValueError("panel_visual_review_caption_mismatch")
 
 
 def evaluate_comparison(review, nodes, edges, width, height):
