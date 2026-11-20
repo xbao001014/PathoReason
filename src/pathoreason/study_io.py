@@ -57,7 +57,7 @@ def generate_image(project_id,request,relative,cfg=None):
     if not private.get('model') or not private.get('api_key'):raise ValueError('seedream_configuration_missing')
     if not body.get('sources'):raise ValueError('method_sources_required')
     # Do not permit a request to override the configured provider or inject credentials.
-    if set(body)-{'prompt','style','focus','sources','reference_images','blueprint','semantics','panel','reference_receipt'}:raise ValueError('image_request_fields_invalid')
+    if set(body)-{'prompt','style','focus','sources','reference_images','blueprint','semantics','panel','reference_receipt','tissue_condition_sha256'}:raise ValueError('image_request_fields_invalid')
     # Reject a brief that drifts from its verified, canonical blueprint before any paid call.
     # Enrolled semantic projects bind a canonical blueprint; generic (non-enrolled)
     # conceptual figures are not forced into the enrolled method-figure contract.
@@ -65,11 +65,25 @@ def generate_image(project_id,request,relative,cfg=None):
     try:
         from .service import Service
         from .manuscript_semantics import contract_ref
-        reference=contract_ref(Service(),project_id)
+        service=Service(config=cfg) if "tissue_condition_sha256" in body else Service()
+        reference=contract_ref(service,project_id)
     except (ValueError,OSError):
+        if "tissue_condition_sha256" in body:
+            raise
         reference=None
     for key in ['sources','reference_images']:
         body[key]=[str(_checked_path(root,p)) for p in body.get(key,[])]
+    if 'tissue_condition_sha256' in body:
+        expected=body['tissue_condition_sha256']
+        if not isinstance(expected,str) or not re.fullmatch(r'[0-9a-f]{64}',expected):
+            raise ValueError('invalid_tissue_condition_sha256')
+        if reference is not None:
+            raise ValueError('tissue_condition_not_supported_by_frozen_graph')
+        if not body['reference_images']:
+            raise ValueError('tissue_condition_requires_first_image')
+        first=Path(body['reference_images'][0])
+        if first.stat().st_size>30*1024*1024 or hashlib.sha256(first.read_bytes()).hexdigest()!=expected:
+            raise ValueError('tissue_condition_first_image_mismatch')
     body['config']={k:private[k] for k in ['provider','model','api_key_env','size']}
     panel_binding=_panel_binding(body.get('panel'))
     # Validate everything that can fail BEFORE allocating the output directory, so a

@@ -28,8 +28,8 @@ The orchestrator supplies `method_figure_generation` settings:
 - `manual`: consume reviewed existing assets and prepare a manual handoff.
 
 Freeze methodology, module specification, exact labels and connectors, caption,
-alt text and a deidentified conceptual visual brief. Only the brief is transmitted;
-source files are hashed locally. Do not transmit an unpublished manuscript or
+alt text and a deidentified conceptual visual brief. The provider receives the brief and the explicitly attached reference images.
+The adapter hashes methodology source files locally. Do not transmit an unpublished manuscript or
 patient material outside the user's authorized scope.
 
 For API generation write request JSON with `config` (provider, model, api_key_env,
@@ -63,6 +63,28 @@ Seedream as the *only* reference image:
 Inspect the reference before assuming it is usable; if a node label, connector or
 arrow is wrong there, fix the canonical graph/evidence and regenerate — do not
 patch the PNG.
+
+### First-pass modality references (generic method figures)
+
+Compose the initial figure from the verified inputs, operations and outputs.
+Use color, symbols and imagery when they convey a distinction or explain a
+step. For generic single pathology methods figures, follow pathology-manuscript-figure-planning/references/method-composition.md: attach the study-specific composition board and any selected modality references in the documented order.
+
+For a modality transition, identify the input, operation and target in the verified
+blueprint. Attach matching licensed public images in the first request using
+`reference_images` (project-relative PNG/JPEG paths, up to four total). Order
+selected modality references by data flow. When the first image is tissue,
+bind it with `tissue_condition_sha256`.
+Map each index to a node and role in the brief. Keep private case images local.
+Use a small recognizable window at the appropriate node. Reserve the main area
+for the method, its branches and outputs. For a visual translation study, a
+separate detail panel may show the modalities at a comparable scale.
+
+Save each reference's source, license, credit and hash with the design. Compare
+the request order and candidate reference hashes to the design. Inspect the
+original raster at manuscript size for legible mechanisms, correct edges and
+visual balance. A target appearance reference illustrates the modality; a claim
+of registration or measured model output requires corresponding project evidence.
 
 For a targeted correction after inspecting an existing candidate, optionally add
 `reference_images` (up to four local PNG/JPEG paths). The adapter sends those

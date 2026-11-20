@@ -1,3 +1,5 @@
+2026-11-20：0.6.61 交付版通用单幅方法图接入病理配图规划技能 0.10.4（B），由项目构图样张和适用模态参照引导首轮生图。见 [方法图构图与首轮输入](skills/pathology-manuscript-figure-planning/references/method-composition.md)。
+
 2026-11-19：0.6.59 简化审稿裁定：接受说明选填，其余按动作填写；批量只接受未裁定项，显式统一提交。开发验证后按用户授权准备交付发布。见 [审稿交互优化](docs/p5/MANUSCRIPT_REVIEW_EXPERIENCE.md)。
 
 2026-11-17：0.6.58 将训练预算修改与恢复合并为一次用户请求，保留仅保存；不足额度恢复不再留下假就绪状态，派发失败明确记录并保留已保存预算。见 [训练预算与恢复](docs/p5/TRAINING_BUDGET_RESUME.md)。
