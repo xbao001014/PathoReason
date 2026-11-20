@@ -28,8 +28,8 @@ The orchestrator supplies `method_figure_generation` settings:
 - `manual`: consume reviewed existing assets and prepare a manual handoff.
 
 Freeze methodology, module specification, exact labels and connectors, caption,
-alt text and a deidentified conceptual visual brief. Only the brief is transmitted;
-source files are hashed locally. Do not transmit an unpublished manuscript or
+alt text and a deidentified conceptual visual brief. The provider receives the brief and the explicitly attached reference images.
+The adapter hashes methodology source files locally. Do not transmit an unpublished manuscript or
 patient material outside the user's authorized scope.
 
 For API generation write request JSON with `config` (provider, model, api_key_env,
@@ -63,6 +63,20 @@ Seedream as the *only* reference image:
 Inspect the reference before assuming it is usable; if a node label, connector or
 arrow is wrong there, fix the canonical graph/evidence and regenerate — do not
 patch the PNG.
+
+### First-pass tissue-conditioned illustration (generic method figures)
+
+Send the approved public micrograph with the very first generation request. Put
+its project-relative path first in `reference_images` and its SHA-256 in
+`tissue_condition_sha256`. Optionally attach the permitted prior illustration
+second to carry over its composition and palette. Keep private clinical images
+local, including tissue embedded in style references. In the prompt, identify
+each attachment's role, the surfaces to illustrate and the verified data paths.
+Record the public source, license and attribution with the design materials.
+Review the original candidate for tissue integration and every branch endpoint.
+The adapter records the tissue digest at provider field `image`, index 0, the
+serialized payload digest, and the original raster digest in `candidate.json`.
+A source path in `sources` alone does not attach its pixels.
 
 For a targeted correction after inspecting an existing candidate, optionally add
 `reference_images` (up to four local PNG/JPEG paths). The adapter sends those

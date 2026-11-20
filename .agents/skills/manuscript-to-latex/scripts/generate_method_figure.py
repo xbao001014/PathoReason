@@ -69,6 +69,13 @@ def generate(request_path: Path, output: Path):
         mime = "png" if fmt == "PNG" else "jpeg"
         encoded.append(f"data:image/{mime};base64," + base64.b64encode(data).decode())
         sources.append({"path": str(path.resolve()), "sha256": digest(data), "role": "reference_image"})
+    # Bind the condition to the very bytes encoded for the outgoing image field.
+    condition = None
+    if "tissue_condition_sha256" in request:
+        refs = [source for source in sources if source.get("role") == "reference_image"]
+        if not refs or refs[0]["sha256"] != request["tissue_condition_sha256"]:
+            raise ValueError("tissue_condition_first_image_mismatch")
+        condition = {"field": "image", "index": 0, "sha256": refs[0]["sha256"]}
     if encoded:
         payload["image"] = encoded
     # Exclusive directory creation is the retry/concurrent-call guard. Never overwrite a candidate.
@@ -78,13 +85,17 @@ def generate(request_path: Path, output: Path):
                "created_at": datetime.now(timezone.utc).isoformat(), "sources": sources,
                "prompt": prompt, "request_sha256": digest(request_bytes), "size": size,
                "author_approved": False, "editable": False}
+    payload_bytes = json.dumps(payload).encode()
+    receipt["provider_payload_sha256"] = digest(payload_bytes)
+    if condition is not None:
+        receipt["tissue_condition"] = condition
     receipt["reference_image_count"] = len(encoded)
     receipt_path = output / "candidate.json"
     def save():
         receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2), encoding="utf-8")
     save()
     try:
-        req = urllib.request.Request(ENDPOINT, data=json.dumps(payload).encode(),
+        req = urllib.request.Request(ENDPOINT, data=payload_bytes,
             headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
         # Redirects must not forward credentials to another host.
         class NoRedirect(urllib.request.HTTPRedirectHandler):
