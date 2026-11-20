@@ -2,7 +2,7 @@
 name: pathology-manuscript-figure-planning
 description: Select and review evidence-backed main and supplementary figures for computational and digital pathology manuscripts. Use for figure plans and scientific figure revisions across MIL, clinical validation, reader studies, foundation models, multimodal and spatial studies, tissue atlases, imaging pipelines, benchmarks, and evidence syntheses.
 metadata:
-  version: "0.7.0"
+  version: "0.8.0"
 ---
 
 # 病理论文配图规划
@@ -17,6 +17,8 @@ metadata:
 4. 在有证据的面板中，优先正文安排读者理解设计和判断主结论所需的信息。比较面板优先相邻摆放，只有两者共享单位和分析口径才共用坐标。组织案例尽量让读者沿着切片、ROI 和局部对照核验同一个发现。补充材料承载完整的分层、敏感性、更多病例或长表。可能改变主结论的阴性结果、失败条件和关键分母随主结果呈现。每幅图围绕一个读者问题，按正文首次引用顺序编号。按投稿版宽判断哪些面板适合合并、拆分或转成表格。
 5. 使用合适的生成路线。定量数据用可复现代码，精确的队列流用代码原生对象。方法图默认由宿主配置的生图模型根据已核对的结构化蓝图生成，并保留原始 PNG/JPEG；显式开启 SVG 后才使用矢量生成或重建路线，病例面板用真实组织/ROI。仅在需要概念插图时采用配置的插图路线，明确标注示意。配图不得把示意像素、推测坐标或论文参考图当作项目证据。
 6. 起草和修订时核对计划与成图、图注、正文主张及证据版本。按最终版宽检查面板顺序、字体、裁切、尺度、图例、颜色、统计标记和 PDF 效果。核对图注能说明每个面板、分析单位、缩写和统计量。发生科学内容变化时走宿主的科学修订流程。
+
+涉及二分类决策曲线、概率校准、少量重复的基线比较或方法图中的 H&E 输入时，读取[临床预测图与真实切片示例](references/clinical-figure-design.md)。成图前先锁定各面板自己的比较组、分析单位、事件与分母。作者提供配图时在设计确认中说明借用哪些视觉元素；按需加载该指南中的对应 PNG 对照。真实组织优先查找项目原片并本地置入或单列面板。
 
 ## 图件计划交付
 
