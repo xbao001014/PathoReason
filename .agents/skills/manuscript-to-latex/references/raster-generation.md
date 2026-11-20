@@ -64,19 +64,23 @@ Inspect the reference before assuming it is usable; if a node label, connector o
 arrow is wrong there, fix the canonical graph/evidence and regenerate — do not
 patch the PNG.
 
-### First-pass tissue-conditioned illustration (generic method figures)
+### First-pass modality references (generic method figures)
 
-Send the approved public micrograph with the very first generation request. Put
-its project-relative path first in `reference_images` and its SHA-256 in
-`tissue_condition_sha256`. Optionally attach the permitted prior illustration
-second to carry over its composition and palette. Keep private clinical images
-local, including tissue embedded in style references. In the prompt, identify
-each attachment's role, the surfaces to illustrate and the verified data paths.
-Record the public source, license and attribution with the design materials.
-Review the original candidate for tissue integration and every branch endpoint.
-The adapter records the tissue digest at provider field `image`, index 0, the
-serialized payload digest, and the original raster digest in `candidate.json`.
-A source path in `sources` alone does not attach its pixels.
+For a modality transition, identify the input, operation and target in the verified
+blueprint. Attach matching licensed public images in the first request using
+`reference_images` (project-relative PNG/JPEG paths, up to four total). Order
+modality references by data flow, then append a permitted style reference if
+needed. When the first image is tissue, bind it with `tissue_condition_sha256`.
+Map each index to a node and role in the brief. Keep private case images local.
+Use a small recognizable window at the appropriate node. Reserve the main area
+for the method, its branches and outputs. For a visual translation study, a
+separate detail panel may show the modalities at a comparable scale.
+
+Save each reference's source, license, credit and hash with the design. Compare
+the request order and candidate reference hashes to the design. Inspect the
+original raster at manuscript size for legible mechanisms, correct edges and
+visual balance. A target appearance reference illustrates the modality; a claim
+of registration or measured model output requires corresponding project evidence.
 
 For a targeted correction after inspecting an existing candidate, optionally add
 `reference_images` (up to four local PNG/JPEG paths). The adapter sends those
