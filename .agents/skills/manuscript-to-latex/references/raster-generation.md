@@ -66,11 +66,15 @@ patch the PNG.
 
 ### First-pass modality references (generic method figures)
 
+Compose the initial figure from the verified inputs, operations and outputs.
+Use color, symbols and imagery when they convey a distinction or explain a
+step. A conceptual diagram can be generated directly from its verified brief.
+
 For a modality transition, identify the input, operation and target in the verified
 blueprint. Attach matching licensed public images in the first request using
 `reference_images` (project-relative PNG/JPEG paths, up to four total). Order
-modality references by data flow, then append a permitted style reference if
-needed. When the first image is tissue, bind it with `tissue_condition_sha256`.
+selected modality references by data flow. When the first image is tissue,
+bind it with `tissue_condition_sha256`.
 Map each index to a node and role in the brief. Keep private case images local.
 Use a small recognizable window at the appropriate node. Reserve the main area
 for the method, its branches and outputs. For a visual translation study, a
