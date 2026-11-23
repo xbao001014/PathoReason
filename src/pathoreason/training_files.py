@@ -144,11 +144,13 @@ def validate_arguments(units):
                 raise ValueError('training_argument_placeholder_unknown:'+unit['id'])
 
 
-def input_identity(path):
-    """Metadata guard for reusing a verified digest on the same filesystem object."""
-    p=canonical(path);s=p.stat()
+def stat_identity(s):
     if not stat.S_ISREG(s.st_mode) or s.st_nlink!=1:raise ValueError('training_regular_unlinked_file_required')
     return [s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns,s.st_mode,s.st_nlink]
+
+def input_identity(path):
+    """Metadata guard for reusing a verified digest on the same filesystem object."""
+    return stat_identity(canonical(path).stat())
 
 
 class InputVerifier:
