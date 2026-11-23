@@ -14,13 +14,14 @@ def availability():
     except (OSError,RuntimeError) as exc:return {'capability':'training_execution','available':False,'owner':'platform','reason':str(exc)}
 
 
-def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,allowance,check_limits,memory_gib=16,record_launch=None):
+def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,allowance,check_limits,memory_gib=16,record_launch=None,fast_inputs=None):
     running,remaining=check_limits()
     if not running:raise InterruptedError('training_stop_requested')
     if remaining<=0:raise TimeoutError('training_budget_or_unit_deadline')
     allowance=min(allowance,remaining)
     inputs=canonical(inputs)
-    policy=inputs/'read-access.json';atomic(policy,{'files':shared_files})
+    policy=inputs/'read-access.json'
+    atomic(policy,{'files':shared_files,**({'fast_inputs':fast_inputs} if fast_inputs else {})})
     output=canonical(output);(output/'tmp').mkdir();(output/'home').mkdir()
     root=Path(environment['path'])/'runtime';binding=environment['binding'];python=root/binding['python']
     env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','HOME':str(output/'home'),'TMPDIR':str(output/'tmp'),'PYTHONDONTWRITEBYTECODE':'1','CUDA_VISIBLE_DEVICES':gpu['uuid'] if gpu else '',
@@ -35,9 +36,14 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
         'assert libc.prctl(1,signal.SIGKILL,0,0,0)==0',
         f'assert os.getppid()=={os.getpid()}',
         f'namespace=runpy.run_path({restriction!r})',
+        f'policy=json.load(open({str(policy)!r}))',
+        *((
+            f'mounts=namespace["mount_input_copies"](policy["fast_inputs"],policy["files"],{os.readlink("/proc/self/ns/mnt")!r})',
+        ) if fast_inputs else ()),
         'resource.setrlimit(resource.RLIMIT_CORE,(0,0))',
         # A unit cannot raise limits after restrictions install.
-        f'receipt=namespace["restrict"](code={str(code)!r},inputs={str(inputs)!r},output={str(output)!r},gpu_minor={gpu["minor"] if gpu else None!r},parent_network_namespace={os.readlink("/proc/self/ns/net")!r},shared_read_files=json.load(open({str(policy)!r}))["files"])',
+        f'receipt=namespace["restrict"](code={str(code)!r},inputs={str(inputs)!r},output={str(output)!r},gpu_minor={gpu["minor"] if gpu else None!r},parent_network_namespace={os.readlink("/proc/self/ns/net")!r},shared_read_files=policy["files"])',
+        *(('receipt.update(filesystem_namespace=True,input_storage=mounts)',) if fast_inputs else ()),
         f'with open({str(output/"isolation.json")!r},"x") as f:json.dump(receipt,f)',
         f'sys.path[:0]={[str(code),*[str(root/p) for p in binding["extra_paths"]],str(root/binding["site"]) ]!r}',
         # Verify PyTorch can really use the selected device before task code can
@@ -50,10 +56,13 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
         f'runpy.run_path({str(code/entrypoint)!r},run_name="__main__")',
     ])
     command=[str(python),'-I','-S','-B','-c',bootstrap]
-    if gpu:
+    if gpu or fast_inputs:
         unshare=shutil.which('unshare')
         if not unshare:raise ValueError('training_gpu_namespace_unavailable')
-        command=[unshare,'--user','--map-root-user','--net',*command]
+        flags=['--net'] if gpu else []
+        if fast_inputs:
+            flags+=['--mount','--propagation','private']
+        command=[unshare,'--user','--map-root-user',*flags,*command]
     command=['systemd-run','--user','--scope','--quiet','--unit=pr-unit-'+str(os.getpid())+'-'+str(time.time_ns()),'-p','MemoryMax='+str(memory_gib)+'G','-p','TasksMax=128','-p','RuntimeMaxSec='+str(allowance)+'s',*command]
     if record_launch:
         record_launch({'schema':'training-launch-spec/1','stage':'before_subprocess_dispatch',
@@ -64,7 +73,7 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
             'input_manifest':{'path':str(inputs/'manifest.json'),'sha256':file_digest(inputs/'manifest.json')},
             'read_access_manifest':{'path':str(policy),'sha256':file_digest(policy),'file_count':len(shared_files)},
             'limits':{'memory_gib':memory_gib,'allowance_seconds':allowance,'gpu':gpu},
-            'task_runtime_observed':False})
+            'task_runtime_observed':False,**({'fast_input_mount_count':len(fast_inputs)} if fast_inputs else {})})
     with open(output/'worker.log','xb') as log:
         p=subprocess.Popen(command,cwd=code,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,close_fds=True,start_new_session=True)
         started=time.monotonic()

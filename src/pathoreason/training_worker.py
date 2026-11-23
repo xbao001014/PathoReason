@@ -3,6 +3,7 @@ import fcntl,json,os,stat,subprocess,sys,time,xml.etree.ElementTree as ET
 from pathlib import Path
 from .training_account import TrainingAccount
 from .training_files import canonical,file_digest,manifest,verify_tree,relative,atomic,InputVerifier,validate_input_references
+from .training_fast_inputs import FastInputs
 from .training_input_supply import InputPageCache
 from .training_sandbox import run_unit
 
@@ -24,6 +25,7 @@ def main(root):
         doc=account.claim(eid,run_id)
         if not doc:return
         gpu_lock=None
+        fast_inputs=FastInputs(request.get('training_fast_cache'))
         try:
             plan=doc['plan'];gpu=None
             validate_input_references(plan)
@@ -86,8 +88,12 @@ def main(root):
                             dependencies.append({'unit_id':dependency,'name':name,'path':path,'sha256':sha})
                     atomic(inputs/'manifest.json',{'files':files,'dependencies':dependencies,'parameters':unit['parameters'],'phase':unit['phase']})
                     args=[arg.replace('{inputs}',str(inputs/'manifest.json')).replace('{output}',str(output)).replace('{device}','cuda:0' if gpu else 'cpu') for arg in unit['args']]
-                    input_supply=input_cache.prepare(verified,check)
-                    run_unit(environment=env,code=code,inputs=inputs,output=output,entrypoint=unit['entrypoint'],args=args,shared_files=[f['path'] for f in [*files,*dependencies]],gpu=gpu,allowance=a['allowance'],check_limits=lambda:account.limits(eid,a['id']),memory_gib=plan['memory_gib'],record_launch=lambda value:account.record_launch(eid,a['id'],{**value,'input_supply':input_supply}))
+                    mounted,fast_receipt=fast_inputs.prepare(verified,{f['path']:f['sha256'] for f in files},check)
+                    if mounted or fast_receipt['status']=='staging_time_limit':
+                        input_supply={'schema':'training-input-supply/1','status':'fast_storage','fast_storage':fast_receipt}
+                    else:
+                        input_supply={**input_cache.prepare(verified,check),'fast_storage':fast_receipt}
+                    run_unit(environment=env,code=code,inputs=inputs,output=output,entrypoint=unit['entrypoint'],args=args,shared_files=[f['path'] for f in [*files,*dependencies]],gpu=gpu,allowance=a['allowance'],check_limits=lambda:account.limits(eid,a['id']),memory_gib=plan['memory_gib'],fast_inputs=mounted,record_launch=lambda value:account.record_launch(eid,a['id'],{**value,'input_supply':input_supply}))
                     for f in files:
                         verifier.verify(f['path'],f['sha256'],check,error='training_input_changed_after_execution')
                     for f in dependencies:
@@ -105,6 +111,8 @@ def main(root):
             message=str(exc);status='budget_exhausted' if 'budget_exhausted' in message or 'attempt_limit' in message else 'stopped' if 'stop_requested' in message else 'failed'
             account.state(eid,run_id,status,message)
         finally:
-            if gpu_lock:gpu_lock.close()
+            try:fast_inputs.close()
+            finally:
+                if gpu_lock:gpu_lock.close()
 
 if __name__=='__main__':main(sys.argv[1])
