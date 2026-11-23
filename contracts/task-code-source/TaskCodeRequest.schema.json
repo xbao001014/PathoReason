@@ -72,9 +72,16 @@
       "title": "Idempotency Key"
     },
     "template": {
-      "default": "mil-classification/1.0.1",
-      "title": "Template",
-      "type": "string"
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Template"
     },
     "objective": {
       "anyOf": [
