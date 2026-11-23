@@ -1,9 +1,10 @@
-"""Mount-free restrictions for a single reviewed Linux x86-64 worker.
+"""Restrictions for a single reviewed Linux x86-64 worker.
 
 Landlock controls file contents; a default-deny seccomp filter closes ABI-1
 truncation gaps, network, new processes, metadata mutation and cross-process
-access. This is NOT a PID/mount namespace or a defence against the host/kernel,
-GPU-driver exploits, GPU side channels, or file-existence metadata disclosure.
+access. The optional private mount namespace serves verified input copies.
+The boundary excludes host kernel, PID, GPU driver, GPU side-channel
+and file-existence metadata isolation.
 Only the fixed worker and validated pure feature grammar are supported.
 Install before importing numerical libraries or creating any thread.
 """
@@ -118,6 +119,42 @@ def _seccomp(gpu=False):
         if result < 0: raise OSError(-result, 'Cannot install seccomp filter')
     finally:
         sec.seccomp_release(ctx)
+
+
+def mount_input_copies(copies, shared_files, parent_namespace):
+    """Bind exact file copies before Landlock binds the reviewed paths."""
+    if not copies:
+        return {'status': 'source', 'mounted_files': 0}
+    if os.readlink('/proc/self/ns/mnt') == parent_namespace:
+        raise RuntimeError('Private input mount namespace required')
+    if set(copies) - set(shared_files):
+        raise ValueError('Fast copy target is outside shared input paths')
+    libc = C.CDLL(None, use_errno=True)
+    libc.mount.argtypes = (C.c_char_p, C.c_char_p, C.c_char_p, C.c_ulong, C.c_void_p)
+    libc.umount2.argtypes = (C.c_char_p, C.c_int)
+    bind, remount = 4096, 32
+    readonly_nosuid_nodev_noexec = 1 | 2 | 4 | 8
+    mounted = []
+    try:
+        for original, copy in copies.items():
+            target, staged = Path(original), Path(copy)
+            if target.resolve(strict=True) != target or staged.resolve(strict=True) != staged:
+                raise ValueError('Verified input paths must be absolute and link-free')
+            original_stat, staged_stat = target.stat(), staged.stat()
+            if (not stat.S_ISREG(original_stat.st_mode) or not stat.S_ISREG(staged_stat.st_mode)
+                    or staged_stat.st_nlink != 1 or staged_stat.st_mode & 0o222
+                    or staged_stat.st_size != original_stat.st_size):
+                raise ValueError('Invalid verified input copy')
+            encoded = os.fsencode(target)
+            _check(libc.mount(os.fsencode(staged), encoded, None, bind, None), 'Bind verified input copy')
+            mounted.append(encoded)
+            _check(libc.mount(None, encoded, None, bind | remount | readonly_nosuid_nodev_noexec, None),
+                   'Make input copy read-only')
+    except OSError:
+        for target in reversed(mounted):
+            _check(libc.umount2(target, 2), 'Restore original input')
+        return {'status': 'mount_unavailable', 'mounted_files': 0}
+    return {'status': 'fast_storage', 'mounted_files': len(mounted)}
 
 
 def restrict(*, code, inputs, output, gpu_minor=None, parent_network_namespace=None, shared_read_files=()):
