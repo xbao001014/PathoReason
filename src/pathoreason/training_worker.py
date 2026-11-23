@@ -3,6 +3,7 @@ import fcntl,json,os,stat,subprocess,sys,time,xml.etree.ElementTree as ET
 from pathlib import Path
 from .training_account import TrainingAccount
 from .training_files import canonical,file_digest,manifest,verify_tree,relative,atomic,InputVerifier,validate_input_references
+from .training_input_supply import InputPageCache
 from .training_sandbox import run_unit
 
 
@@ -28,6 +29,7 @@ def main(root):
             validate_input_references(plan)
             verification=plan.get('input_verification','sha256_each_use')
             verifier=InputVerifier(request.get('input_digest_cache') if verification=='sha256_cached' else None,reuse=verification in ('sha256_per_run','sha256_cached'))
+            input_cache=InputPageCache()
             code=Path(request['snapshot']['path'])/'code';env=request['environment']
             verify_tree(code,request['source_files']);verify_tree(Path(env['path'])/'runtime',env['binding']['files'])
             if plan['gpu_uuid']:
@@ -61,10 +63,18 @@ def main(root):
                     running,remaining=account.limits(eid,a['id'])
                     if not running:raise InterruptedError('training_stop_requested')
                     if remaining<=0:raise TimeoutError('training_budget_or_unit_deadline')
+                    return remaining
                 try:
                     files=[f for f in plan['inputs'] if f['id'] in unit['input_ids']]
+                    verified={}
                     for f in files:
-                        verifier.verify(f['path'],f['sha256'],check,error='training_input_changed')
+                        path=f['path']
+                        hash_reads=verifier.hash_reads
+                        verifier.verify(path,f['sha256'],check,error='training_input_changed')
+                        identity=verifier.entries[path]['identity']
+                        verified[path]=identity
+                        if verifier.hash_reads!=hash_reads:
+                            input_cache.warmed[path]=identity
                     verifier.save()
                     dependencies=[]
                     for dependency in unit['depends_on']:
@@ -76,7 +86,8 @@ def main(root):
                             dependencies.append({'unit_id':dependency,'name':name,'path':path,'sha256':sha})
                     atomic(inputs/'manifest.json',{'files':files,'dependencies':dependencies,'parameters':unit['parameters'],'phase':unit['phase']})
                     args=[arg.replace('{inputs}',str(inputs/'manifest.json')).replace('{output}',str(output)).replace('{device}','cuda:0' if gpu else 'cpu') for arg in unit['args']]
-                    run_unit(environment=env,code=code,inputs=inputs,output=output,entrypoint=unit['entrypoint'],args=args,shared_files=[f['path'] for f in [*files,*dependencies]],gpu=gpu,allowance=a['allowance'],check_limits=lambda:account.limits(eid,a['id']),memory_gib=plan['memory_gib'],record_launch=lambda value:account.record_launch(eid,a['id'],value))
+                    input_supply=input_cache.prepare(verified,check)
+                    run_unit(environment=env,code=code,inputs=inputs,output=output,entrypoint=unit['entrypoint'],args=args,shared_files=[f['path'] for f in [*files,*dependencies]],gpu=gpu,allowance=a['allowance'],check_limits=lambda:account.limits(eid,a['id']),memory_gib=plan['memory_gib'],record_launch=lambda value:account.record_launch(eid,a['id'],{**value,'input_supply':input_supply}))
                     for f in files:
                         verifier.verify(f['path'],f['sha256'],check,error='training_input_changed_after_execution')
                     for f in dependencies:
