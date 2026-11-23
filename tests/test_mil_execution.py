@@ -189,3 +189,120 @@ print(json.dumps({'good':report['trainability'],'bad_default':failed}))
     command[-1]=str(tmp_path/'failed.json')
     assert subprocess.run(command,env=env,capture_output=True,text=True,timeout=70).returncode==2
     assert json.loads((tmp_path/'failed.json').read_text())['status']=='failed'
+
+
+def test_mapped_features_and_no_copy_batches_preserve_training(tmp_path):
+    python = os.environ.get('PATHOREASON_MIL_TEST_PYTHON')
+    if not python:
+        pytest.skip('training environment not configured')
+    root = Path(__file__).resolve().parents[1]
+    from pathoreason.persistence import Store
+    from pathoreason.task_workspaces import TaskWorkspaces
+
+    workspace = TaskWorkspaces(Store(tmp_path/'state/test.sqlite3'), tmp_path)
+    _, files = workspace.template('mil-classification/1.0.2')
+    payload = tmp_path/'payload'
+    for name, content in files.items():
+        path = payload/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    assert files['mil_execution.py'] == (root/'src/pathoreason/mil_execution.py').read_bytes()
+    cfg = tmp_path/'config.json'
+    cfg.write_text(json.dumps(config(tmp_path/'data.csv')))
+    code = r'''
+import csv
+from pathlib import Path
+import sys
+from unittest.mock import patch
+from zipfile import ZipFile, ZIP_DEFLATED
+
+import h5py
+import numpy as np
+import torch
+from torch.utils.data import default_collate
+import mil_execution as mil
+
+cfg, vendor, directory = sys.argv[1:]
+vendor, directory = Path(vendor), Path(directory)
+sys.path.insert(0, str(vendor))
+from utils.feature_io import decode_feature
+
+torch.set_num_threads(1)
+features = torch.arange(320, dtype=torch.float16).reshape(5, 64)
+coords = torch.arange(10).reshape(5, 2)
+mapped = directory/'mapped.pt'
+legacy = directory/'legacy.pt'
+compressed = directory/'compressed.pt'
+hdf5 = directory/'feature.h5'
+torch.save(features, mapped)
+with ZipFile(mapped) as source, ZipFile(compressed, 'w', ZIP_DEFLATED) as target:
+    for name in source.namelist():
+        target.writestr(name, source.read(name))
+torch.save({'features': features.numpy(), 'coords': coords}, legacy, _use_new_zipfile_serialization=False)
+with h5py.File(hdf5, 'w') as handle:
+    handle['features'] = features.numpy()
+    handle['coords'] = coords.numpy()
+
+with patch.object(torch, 'load', wraps=torch.load) as load:
+    tensor, _ = decode_feature(mapped)
+    assert load.call_args.kwargs['mmap'] is True
+    a, b = decode_feature(legacy)
+    assert load.call_args.kwargs['mmap'] is False
+    fallback, _ = decode_feature(compressed)
+    assert load.call_args.kwargs['mmap'] is False
+    c, d = decode_feature(hdf5)
+    assert load.call_count == 3
+assert all(torch.equal(t, features) for t in (tensor, a, c, fallback))
+assert torch.equal(b, coords) and torch.equal(d, coords)
+
+label = torch.tensor(2)
+batch = mil._single_bag_batch([(tensor, label)])
+expected = default_collate([(tensor, label)])
+assert all(torch.equal(x, y) for x, y in zip(batch, expected))
+assert batch[0].data_ptr() == tensor.data_ptr() and batch[1].data_ptr() == label.data_ptr()
+strided = tensor.t()
+batch = mil._single_bag_batch([(strided, label)])
+assert torch.equal(batch[0], strided.unsqueeze(0)) and batch[0].is_contiguous()
+assert batch[0].data_ptr() != strided.data_ptr()
+
+config = mil.load_config(cfg)
+rows = []
+generator = torch.Generator().manual_seed(777)
+for index in range(6):
+    train = directory/f'train-{index}.pt'
+    val = directory/f'val-{index}.pt'
+    torch.save(torch.randn(4+index, 64, generator=generator), train,
+               _use_new_zipfile_serialization=(index % 2 == 0))
+    torch.save(torch.randn(5+index, 64, generator=generator), val)
+    rows.append([str(train), index%3, str(val), index%3, '', ''])
+with open(config['Dataset']['dataset_csv_path'], 'w', newline='') as stream:
+    writer = csv.writer(stream)
+    writer.writerow(['train_slide_path','train_label','val_slide_path','val_label','test_slide_path','test_label'])
+    writer.writerows(rows)
+
+load = torch.load
+def old_load(*args, **kwargs):
+    return load(*args, **{**kwargs, 'mmap': False})
+
+def run(old):
+    model = mil.build_components(config, vendor)
+    train, val = mil.trainval_loaders(model)
+    if old:
+        train.collate_fn = val.collate_fn = default_collate
+    with patch.object(torch, 'load', old_load if old else load):
+        loss, _ = mil.train_epoch(model, train, 'cpu', 1)
+        result = mil.validate_epoch(model, val, 'cpu')
+    return loss, result, model.model.state_dict()
+
+for model in ('MEAN_MIL', 'MAX_MIL', 'AB_MIL'):
+    config['General']['MODEL_NAME'] = model
+    reference, optimized = run(True), run(False)
+    assert reference[0] == optimized[0], model
+    np.testing.assert_equal(reference[1], optimized[1])
+    assert all(torch.equal(reference[2][name], value) for name, value in optimized[2].items()), model
+'''
+    env = dict(os.environ, PYTHONPATH=str(payload), PYTHONDONTWRITEBYTECODE='1',
+               CUDA_VISIBLE_DEVICES='', OMP_NUM_THREADS='1', MKL_NUM_THREADS='1')
+    completed = subprocess.run([python, '-c', code, str(cfg), str(payload/'vendor'), str(tmp_path)],
+                               capture_output=True, text=True, env=env, timeout=150)
+    assert completed.returncode == 0, completed.stdout + completed.stderr

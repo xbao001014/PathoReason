@@ -317,6 +317,15 @@ def prepare_training(config_path, vendor_root, report_path, device='cpu'):
     return build_components(config, vendor_root, device=device)
 
 
+def _single_bag_batch(samples):
+    """Add the batch dimension without copying a contiguous feature bag."""
+    (features, label), = samples
+    if not features.is_contiguous():
+        from torch.utils.data import default_collate
+        return default_collate(samples)
+    return [features.unsqueeze(0), label.unsqueeze(0)]
+
+
 def trainval_loaders(components):
     """Use paired train/val metadata, the configured sampler and seeded generator.
 
@@ -330,10 +339,12 @@ def trainval_loaders(components):
     dataset = importlib.import_module('utils.wsi_utils').WSI_Dataset
     train, val = dataset(d['dataset_csv_path'], 'train'), dataset(d['dataset_csv_path'], 'val')
     sampler = train.get_balanced_sampler(replacement=d['balanced_sampler']['replacement']) if d['balanced_sampler']['use'] else None
+    workers = g['num_workers']
+    collate = _single_bag_batch if workers == 0 else None
     return (
-        DataLoader(train, batch_size=1, num_workers=g['num_workers'], generator=components.generator,
-                   sampler=sampler, shuffle=sampler is None),
-        DataLoader(val, batch_size=1, num_workers=g['num_workers'], shuffle=False),
+        DataLoader(train, batch_size=1, num_workers=workers, generator=components.generator,
+                   sampler=sampler, shuffle=sampler is None, collate_fn=collate),
+        DataLoader(val, batch_size=1, num_workers=workers, shuffle=False, collate_fn=collate),
     )
 
 

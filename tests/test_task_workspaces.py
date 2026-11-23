@@ -210,3 +210,24 @@ def test_update_comparison_exposes_published_catalog(setup):
     manifest['entrypoints']=[]
     (ws.templates/'example/1/manifest.json').write_text(json.dumps(manifest))
     with pytest.raises(Conflict,match='template_catalog_changed'):ws.catalog()
+
+
+def test_default_template_adopts_catalog_and_replays_legacy_key(setup):
+    from pathoreason.task_workspaces import TaskCodeRequest
+
+    fixture, pid, _ = setup
+    ws = TaskWorkspaces(fixture.store, fixture.data)
+    actor = {'kind': 'engineering_fixture', 'turn_id': None}
+    request = TaskCodeRequest(
+        turn_id='turn_fixture', grant='fixture', operation='create',
+        idempotency_key='legacy-default', objective='Synthetic classification',
+    ).model_dump(mode='json')
+    old = ws.act(pid, {**request, 'template': 'mil-classification/1.0.1'}, actor)
+    assert ws.act(pid, request, actor) == old
+    with pytest.raises(Conflict, match='idempotency_key_conflict'):
+        ws.act(pid, {**request, 'template': 'mil-classification/1.0.2'}, actor)
+    current = ws.act(pid, {**request, 'idempotency_key': 'current-default'}, actor)
+    assert current['template'] == ws.catalog()['recommended_template'] == 'mil-classification/1.0.2'
+    files = {f['file'] for f in ws.inspect_update(pid, old['id'], current['template'])['files']}
+    assert {'mil_execution.py', 'vendor/utils/feature_io.py'} <= files
+    assert ws.template('mil-classification/1.0.0')[0]['version'] == '1.0.0'

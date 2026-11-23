@@ -1,5 +1,5 @@
 {
-  "recommended_template": "mil-classification/1.0.1",
+  "recommended_template": "mil-classification/1.0.2",
   "templates": [
     {
       "template": "mil-classification/1.0.0",
@@ -26,6 +26,21 @@
       "changes": [
         "Self-contained allowlisted source package; future public checkout changes cannot invalidate this template version.",
         "Set dont_write_bytecode before importing the task-local builder."
+      ]
+    },
+    {
+      "template": "mil-classification/1.0.2",
+      "manifest_sha256": "4c70e307f5a5dd44938e2243aeeaaf32eb5781cb987e83c02d0b62ac71a042ab",
+      "supported_models": [
+        "MEAN_MIL",
+        "MAX_MIL",
+        "AB_MIL"
+      ],
+      "execution_ready": false,
+      "changes": [
+        "Map uncompressed ZIP-format PyTorch feature storage and retain stream loading for other PyTorch files.",
+        "Add a batch dimension by view for contiguous single-bag inputs in the serial loader.",
+        "Materialize unchanged dependencies from their pinned template bytes."
       ]
     }
   ]

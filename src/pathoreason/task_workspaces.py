@@ -28,6 +28,7 @@ from .settings import ROOT
 SCHEMA = 'pathoreason.task-code/1'
 MAX_FILE = 4 * 1024 * 1024
 MAX_TREE = 32 * 1024 * 1024
+LEGACY_DEFAULT_TEMPLATE = 'mil-classification/1.0.1'
 
 
 class TaskCodeRequest(BaseModel):
@@ -38,7 +39,7 @@ class TaskCodeRequest(BaseModel):
     task_id: Identifier | None = None
     expected_revision: int | None = Field(default=None, ge=1)
     idempotency_key: Identifier | None = None
-    template: str = 'mil-classification/1.0.1'
+    template: str | None = None
     objective: str | None = Field(default=None, min_length=1, max_length=4000)
     parent_task_id: Identifier | None = None
     reason: str | None = Field(default=None, min_length=1, max_length=2000)
@@ -266,7 +267,8 @@ class TaskWorkspaces:
         op = request['operation']; tid=request.get('task_id')
         if op=='list':return {'tasks': self.list(pid),'catalog':self.catalog()}
         if op=='inspect':return self.inspect(pid,tid)
-        if op=='inspect_update':return self.inspect_update(pid,tid,request['template'])
+        if op=='inspect_update':
+            return self.inspect_update(pid,tid,self.resolve_template(request.get('template')))
         key=request.get('idempotency_key')
         if not key:raise ValueError('idempotency_key_required')
         intent={k:v for k,v in request.items() if k not in ('grant','turn_id')}
@@ -277,7 +279,11 @@ class TaskWorkspaces:
                 self.store.check_project(db,pid,writable=True)
                 previous=db.execute('SELECT * FROM task_code_actions WHERE project_id=? AND request_key=?',(pid,key)).fetchone()
                 if previous:
-                    if previous['digest']!=digest:raise Conflict('idempotency_key_conflict')
+                    if previous['digest']!=digest:
+                        # Earlier clients normalized an omitted template to 1.0.1.
+                        legacy = {**intent, 'template': LEGACY_DEFAULT_TEMPLATE}
+                        if intent.get('template') is not None or previous['digest']!=canonical_digest(legacy):
+                            raise Conflict('idempotency_key_conflict')
                     saved=json.loads(previous['document'])
                     if previous['status']=='completed':return saved['result']
                     raise Conflict('task_action_'+previous['status']+':inspect_original_receipt')
@@ -306,18 +312,24 @@ class TaskWorkspaces:
                     self.event(db,pid,tid,actor,op+'_failed',{'request_key':key,'error':str(exc)})
                 raise
 
+    def resolve_template(self, template):
+        if template is not None:
+            return template
+        return self.catalog()['recommended_template'] or LEGACY_DEFAULT_TEMPLATE
+
     def create(self,pid,request,actor):
         if not request.get('objective'):raise ValueError('objective_required')
         parent=request.get('parent_task_id')
         if parent:self.get(pid,parent)
-        manifest,files=self.template(request['template'])
+        template=self.resolve_template(request.get('template'))
+        manifest,files=self.template(template)
         tid=uid('task'); directory,storage=self.paths(pid,tid)
         directory.parent.mkdir(parents=True,exist_ok=True)
         staging=directory.with_name('.creating-'+tid)
         staging.mkdir(); code=staging/'code'; code.mkdir()
         try:
             for name,content in files.items():write_new(code/name,content)
-            origin={'template':request['template'],'manifest_sha256':canonical_digest(manifest),
+            origin={'template':template,'manifest_sha256':canonical_digest(manifest),
                     'manifest':manifest,'actor':actor,'created_at':now()}
             write_new(code/'TEMPLATE_ORIGIN.json',(encoded(origin)+'\n').encode())
             git_command(code,'init','--initial-branch=task')
@@ -327,7 +339,7 @@ class TaskWorkspaces:
             git_command(code,'-c','user.name=PathoReason','-c','user.email=pathoreason@localhost','commit','-m','Import versioned task template')
             rev=revision(code)
             record={'schema_version':SCHEMA,'id':tid,'project_id':pid,'objective':request['objective'],
-                    'parent_task_id':parent,'revision':1,'template':request['template'],
+                    'parent_task_id':parent,'revision':1,'template':template,
                     'template_digest':canonical_digest(manifest),'origin':origin,
                     'code_path':str(directory/'code'),'storage_path':str(storage),
                     'code':rev,'created_at':now(),'actor':actor,'execution_ready':False}
