@@ -263,6 +263,8 @@ class Training:
                 if d['plan']['gpu_uuid'] and b['max_gpu_seconds']<=0:raise ValueError('training_gpu_budget_required')
                 before=d['budget'];d['budget']=b
                 if body.action!='resume' or before!=b:self.account.event(db,eid,'budget_changed',actor=actor,before=before,after=b,used_wall_seconds=wall,used_gpu_seconds=gpu)
+            if body.action in ('authorize','resume'):
+                self.account.validate_pending_holdouts(db,d,self.account.attempts(db,eid))
             if body.action=='authorize':
                 if d['status'] not in ('draft','ready','failed','stopped','budget_exhausted','needs_reconciliation'):raise Conflict('training_not_awaiting_approval')
                 if any(a['status']=='running' for a in attempts):raise Conflict('training_attempt_still_active')
@@ -313,6 +315,7 @@ class Training:
             if d['revision']!=revision:raise Conflict('training_revision_conflict')
             if not d['authorized'] or d.get('approved_scope')!=d['scope_digest'] or not d['budget']:raise Conflict('training_user_budget_and_launch_decision_required')
             if d['status'] not in ('ready','failed'):raise Conflict('training_not_launchable')
+            self.account.validate_pending_holdouts(db,d,self.account.attempts(db,eid))
             selected=self.s.gpu_settings.frozen(d['conversation_id'])
             if selected and d['plan']['gpu_uuid']!=selected.gpu_uuid and d.get('execution_gpu_override')!={'gpu_uuid':d['plan']['gpu_uuid'],'gpu_selection_revision':selected.revision}:raise Conflict('training_gpu_selection_mismatch')
             wall,gpu=self.account.usage(db,eid)
