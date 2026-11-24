@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 from pydantic import BaseModel,Field
 from .persistence import Missing,now
-from .training_account import boot_id,identity,window_attempts
+from .training_account import boot_id,identity,input_preparation_wall,window_attempts
 
 class TrainingProgressView(BaseModel):
     schema_version:Literal['pathoreason.training-progress/1']='pathoreason.training-progress/1'
@@ -84,9 +84,11 @@ def project_progress(service,pid):
         experiments.append({k:d.get(k) for k in ('id','conversation_id','revision','status','authorized','run_id','error','plan_digest','scope_digest','budget')}|{
             'plan':{k:plan.get(k) for k in ('title','task_id','snapshot_id','environment_id','protocol','evaluation','gpu_uuid','memory_gib')},
             'units':units,'counts':counts,'current':current,'controller_alive':alive,
-            'used_wall_seconds':sum(elapsed(a) for a in attempts),'used_gpu_seconds':sum(elapsed(a) for a in attempts if a.get('gpu')),
+            'used_wall_seconds':input_preparation_wall(d)+sum(elapsed(a) for a in attempts),
+            'used_gpu_seconds':sum(elapsed(a) for a in attempts if a.get('gpu')),
+            'input_preparation':{k:d['input_preparation'][k] for k in ('unit_id','allowance')} if d.get('input_preparation') else None,
             'attempts':[attempt_view(a,scope) for a in attempts],
-            'events':[{k:e[k] for k in ('at','kind','run_id','attempt_id','status','error','reason','budget') if k in e} for e in events],
+            'events':[{k:e[k] for k in ('at','kind','run_id','attempt_id','unit_id','status','error','reason','budget') if k in e} for e in events],
             'scientific_approval':False})
     return TrainingProgressView(project_id=pid,observed_at=now(),experiments=experiments)
 
