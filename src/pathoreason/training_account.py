@@ -49,8 +49,10 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
     def event(self,db,eid,kind,**value):
         db.execute('INSERT INTO training_events(experiment_id,document) VALUES(?,?)',(eid,json.dumps({'at':time.time(),'kind':kind,**value})))
     def attempts(self,db,eid):return [json.loads(x[0]) for x in db.execute('SELECT document FROM training_attempts WHERE experiment_id=? ORDER BY rowid',(eid,))]
-    def usage(self,db,eid):
-        wall=gpu=0.
+    def usage(self,db,eid,doc=None):
+        doc=doc if doc is not None else self.get(db,eid)
+        wall=input_preparation_wall(doc)
+        gpu=0.
         for a in self.attempts(db,eid):
             elapsed=a.get('charged_seconds')
             if elapsed is None:elapsed=max(a.get('observed_seconds',0),time.monotonic()-a['started_monotonic']) if a.get('boot_id')==boot_id() else a['allowance']
@@ -59,7 +61,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
         return wall,gpu
     def view(self,eid,pid=None):
         with self.db() as db:
-            doc=self.get(db,eid,pid);wall,gpu=self.usage(db,eid)
+            doc=self.get(db,eid,pid);wall,gpu=self.usage(db,eid,doc)
             return {**doc,'used_wall_seconds':wall,'used_gpu_seconds':gpu,'attempts':self.attempts(db,eid),'events':[json.loads(x[0]) for x in db.execute('SELECT document FROM training_events WHERE experiment_id=? ORDER BY id DESC LIMIT 30',(eid,))]}
     def claim(self,eid,run_id):
         with self.db() as db:
@@ -68,18 +70,68 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             d.update(status='running',controller={'pid':os.getpid(),'identity':identity(os.getpid()),'boot_id':boot_id()},error=None)
             self.save(db,d);self.event(db,eid,'controller_started',run_id=run_id)
             return d
+    def _unit_budget(self,db,doc,unit,prior):
+        count=sum(a['unit_id']==unit['id'] for a in window_attempts(doc,prior))
+        budget=doc['budget']
+        if count>=budget['max_attempts_per_unit']:raise ValueError('training_unit_attempt_limit')
+        wall,gpu=self.usage(db,doc['id'],doc)
+        if wall>=budget['max_wall_seconds'] or (doc['plan']['gpu_uuid'] and gpu>=budget['max_gpu_seconds']):
+            raise ValueError('training_budget_exhausted')
+        return budget,wall,gpu
+
+    def start_input_preparation(self,eid,run_id,unit,max_seconds):
+        with self.db() as db:
+            doc=self.get(db,eid)
+            if doc['run_id']!=run_id or doc['status']!='running' or not doc['authorized']:
+                raise InterruptedError('training_stop_requested')
+            prior=self.attempts(db,eid)
+            if doc.get('input_preparation') or any(a['status']=='running' for a in prior):
+                raise ValueError('training_unit_preparation_still_active')
+            budget,wall,_=self._unit_budget(db,doc,unit,prior)
+            prep={'run_id':run_id,'unit_id':unit['id'],'started_monotonic':time.monotonic(),
+                  'boot_id':boot_id(),'allowance':min(max_seconds,budget['max_wall_seconds']-wall)}
+            doc['input_preparation']=prep
+            self.save(db,doc)
+            self.event(db,eid,'input_preparation_started',run_id=run_id,unit_id=unit['id'],
+                       allowance=prep['allowance'])
+            return prep
+
+    def input_preparation_limit(self,eid,run_id):
+        with self.db() as db:
+            doc=self.get(db,eid)
+            prep=doc.get('input_preparation')
+            if not prep or doc['run_id']!=run_id or doc['status']!='running':
+                raise InterruptedError('training_stop_requested')
+            remaining=prep['allowance']-input_preparation_elapsed(prep)
+            if remaining<=0:raise TimeoutError('training_input_preparation_deadline')
+            return remaining
+
+    def _finish_input_preparation(self,db,doc,status,receipt=None):
+        prep=doc.pop('input_preparation',None)
+        if prep is None:return
+        elapsed=input_preparation_elapsed(prep)
+        doc['input_preparation_wall_seconds']=doc.get('input_preparation_wall_seconds',0.)+elapsed
+        self.event(db,doc['id'],'input_preparation_finished',run_id=prep['run_id'],unit_id=prep['unit_id'],
+                   status=status,charged_seconds=elapsed,receipt=receipt)
+
+    def finish_input_preparation(self,eid,run_id,status,receipt=None):
+        with self.db() as db:
+            doc=self.get(db,eid)
+            if doc['run_id']!=run_id:return
+            self._finish_input_preparation(db,doc,status,receipt)
+            self.save(db,doc)
+
     def begin(self,eid,run_id,unit,output):
         with self.db() as db:
             d=self.get(db,eid)
-            if d['run_id']!=run_id or d['status']!='running' or not d['authorized']:raise ValueError('training_stop_requested')
+            if d['run_id']!=run_id or d['status']!='running' or not d['authorized']:raise InterruptedError('training_stop_requested')
             prior=self.attempts(db,eid)
             if any(a['status']=='running' for a in prior):raise ValueError('training_attempt_still_active')
+            if d.get('input_preparation'):raise ValueError('training_unit_preparation_still_active')
             if any(a['unit_id']==unit['id'] and a['status']=='completed' and a.get('scope_digest')==d['scope_digest'] for a in prior):return None
-            count=sum(a['unit_id']==unit['id'] for a in window_attempts(d,prior))
-            if count>=d['budget']['max_attempts_per_unit']:raise ValueError('training_unit_attempt_limit')
-            wall,gpu=self.usage(db,eid);b=d['budget'];remaining=min(b['max_unit_seconds'],b['max_wall_seconds']-wall)
+            b,wall,gpu=self._unit_budget(db,d,unit,prior)
+            remaining=min(b['max_unit_seconds'],b['max_wall_seconds']-wall)
             if d['plan']['gpu_uuid']:remaining=min(remaining,b['max_gpu_seconds']-gpu)
-            if remaining<=0:raise ValueError('training_budget_exhausted')
             # Fit completion is checked from authoritative attempts, never Agent prose.
             if unit['phase']=='evaluate':
                 done={a['unit_id'] for a in prior if a['status']=='completed' and a.get('scope_digest')==d['scope_digest']}
@@ -126,7 +178,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
     def limits(self,eid,aid):
         with self.db() as db:
             d=self.get(db,eid);a=next(x for x in self.attempts(db,eid) if x['id']==aid)
-            elapsed=max(0,time.monotonic()-a['started_monotonic']);wall,gpu=self.usage(db,eid);b=d['budget']
+            elapsed=max(0,time.monotonic()-a['started_monotonic']);wall,gpu=self.usage(db,eid,d);b=d['budget']
             a['observed_seconds']=max(a['observed_seconds'],elapsed)
             db.execute('UPDATE training_attempts SET document=? WHERE id=?',(json.dumps(a),aid))
             return d['status']=='running',min(a['allowance']-elapsed,b['max_wall_seconds']-wall,(b['max_gpu_seconds']-gpu) if a['gpu'] else float('inf'))
@@ -136,6 +188,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             if d['run_id']!=run_id:return
             if d['status']=='cancelled':status='cancelled'
             elif d['status'] in ('stopping','stopped') and status!='completed':status='stopped'
+            self._finish_input_preparation(db,d,status)
             d.update(status=status,error=error);self.save(db,d);self.event(db,eid,'run_finished',run_id=run_id,status=status,error=error)
     def reconcile(self,eid):
         with self.db() as db:
@@ -146,11 +199,20 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             if d['status']=='queued' and time.time()-d['queued_at']<15:return
             # Revoke the run before reconciling unknown attempts. A delayed worker
             # cannot claim it; an old worker has parent-death-bound children.
+            self._finish_input_preparation(db,d,'controller_lost')
             d.update(status='needs_reconciliation',error='training_controller_lost');self.save(db,d)
             for a in self.attempts(db,eid):
                 if a['charged_seconds'] is None:
                     a.update(status='unknown',charged_seconds=max(a['observed_seconds'],a['allowance']),error='controller_lost')
                     db.execute('UPDATE training_attempts SET document=? WHERE id=?',(json.dumps(a),a['id']))
             self.event(db,eid,'controller_lost',run_id=d['run_id'])
+
+def input_preparation_elapsed(preparation):
+    if preparation['boot_id']!=boot_id():return preparation['allowance']
+    return min(preparation['allowance'],max(0.,time.monotonic()-preparation['started_monotonic']))
+
+def input_preparation_wall(doc):
+    prep=doc.get('input_preparation')
+    return doc.get('input_preparation_wall_seconds',0.)+(input_preparation_elapsed(prep) if prep else 0.)
 
 def boot_id():return open('/proc/sys/kernel/random/boot_id').read().strip()

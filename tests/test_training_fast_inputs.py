@@ -8,6 +8,7 @@ import tempfile
 
 import pytest
 
+from pathoreason import training_fast_inputs
 from pathoreason.training_contracts import TrainingPlan
 from pathoreason.training_fast_inputs import FastInputs, rotational
 from pathoreason.training_files import file_digest, input_identity
@@ -24,6 +25,59 @@ def test_fast_copy_rejects_mismatched_bytes_and_removes_partial(tmp_path):
         cache._copy(str(source), input_identity(source), '0' * 64, target, float('inf'), lambda: None)
     assert not target.exists() and not target.with_suffix('.partial').exists()
 
+
+
+def test_stopping_copy_preserves_verified_objects_for_a_new_controller(tmp_path, monkeypatch):
+    cache_root = tmp_path / 'cache'
+    filesystem = tmp_path.stat().st_dev
+    fast_device = filesystem + 1
+
+    def open_cache(self, device):
+        self.objects.mkdir(parents=True, exist_ok=True)
+        return True
+
+    monkeypatch.setattr(FastInputs, '_device', lambda self: fast_device)
+    monkeypatch.setattr(FastInputs, '_open', open_cache)
+    monkeypatch.setattr(training_fast_inputs, 'rotational', lambda device: device != fast_device)
+    monkeypatch.setattr(training_fast_inputs, 'MIN_BYTES', 1)
+    monkeypatch.setattr(training_fast_inputs, 'RESERVE_BYTES', 0)
+    source = [tmp_path / name for name in ('one', 'two')]
+    for path in source:
+        path.write_bytes(path.name.encode())
+    verified = {str(path): input_identity(path) for path in source}
+    digests = {str(path): file_digest(path) for path in source}
+    first = FastInputs(cache_root)
+    copy = first._copy
+    calls = []
+
+    def interrupted(*args):
+        if calls:
+            raise InterruptedError('training_stop_requested')
+        calls.append(args[0])
+        return copy(*args)
+
+    monkeypatch.setattr(first, '_copy', interrupted)
+    with pytest.raises(InterruptedError, match='training_stop_requested'):
+        first.prepare(verified, digests, lambda: 300)
+    first.close()
+
+    second = FastInputs(cache_root)
+    bindings, receipt = second.prepare(verified, digests, lambda: 300)
+    second.close()
+    assert receipt['staged_files'] == 2
+    assert receipt['copied_bytes'] == 3
+    assert all(file_digest(Path(copy)) == digests[path] for path, copy in bindings.items())
+
+    # Modified cache bytes must be re-verified against the registered source.
+    changed = Path(bindings[str(source[0])])
+    changed.chmod(0o600)
+    changed.write_bytes(b'bad')
+    changed.chmod(0o400)
+    third = FastInputs(cache_root)
+    bindings, receipt = third.prepare(verified, digests, lambda: 300)
+    third.close()
+    assert receipt['copied_bytes'] == 3
+    assert Path(bindings[str(source[0])]).read_bytes() == b'one'
 
 
 def test_mount_failure_restores_original_file_before_worker(tmp_path):
@@ -107,6 +161,12 @@ for name in ('checkpoint.json', 'result.json'):
         receipts = [a['launch_spec']['input_supply']['fast_storage'] for a in result.attempts]
         assert [r['copied_bytes'] for r in receipts] == [source.stat().st_size, 0]
         assert all(r['status'] == 'staged' and r['staged_files'] == 1 for r in receipts)
+        preparations = [e for e in result.events if e['kind'] == 'input_preparation_finished']
+        assert len(preparations) == 2 and all(e['status'] == 'completed' for e in preparations)
+        assert result.used_wall_seconds == pytest.approx(sum(
+            a['charged_seconds'] for a in result.attempts) + sum(e['charged_seconds'] for e in preparations))
+        assert result.used_gpu_seconds == 0
+        assert receipts[0]['staged_files'] == receipts[0]['candidate_files']
         for attempt in result.attempts:
             out = Path(attempt['output'])
             isolation = json.loads((out / 'isolation.json').read_text())
@@ -115,4 +175,5 @@ for name in ('checkpoint.json', 'result.json'):
             assert json.loads((out / 'result.json').read_text()) == {
                 'path': str(source), 'device': tmp_path.stat().st_dev}
         assert file_digest(source) == digest and input_identity(source) == source_identity
-        assert not (cache_root / 'active').exists()
+        assert (cache_root / 'persistent-v1' / 'objects' / digest).is_file()
+        assert not list((cache_root / 'persistent-v1' / 'objects').glob('*.partial'))

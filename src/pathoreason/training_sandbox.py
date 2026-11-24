@@ -14,7 +14,7 @@ def availability():
     except (OSError,RuntimeError) as exc:return {'capability':'training_execution','available':False,'owner':'platform','reason':str(exc)}
 
 
-def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,allowance,check_limits,memory_gib=16,record_launch=None,fast_inputs=None):
+def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,allowance,check_limits,memory_gib=16,record_launch=None,fast_inputs=None,require_fast_storage=False):
     running,remaining=check_limits()
     if not running:raise InterruptedError('training_stop_requested')
     if remaining<=0:raise TimeoutError('training_budget_or_unit_deadline')
@@ -40,6 +40,9 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
         *((
             f'mounts=namespace["mount_input_copies"](policy["fast_inputs"],policy["files"],{os.readlink("/proc/self/ns/mnt")!r})',
         ) if fast_inputs else ()),
+        *((
+            'if mounts["mounted_files"]!=len(policy["fast_inputs"]): raise RuntimeError("training_fast_input_mount_incomplete")',
+        ) if require_fast_storage else ()),
         'resource.setrlimit(resource.RLIMIT_CORE,(0,0))',
         # A unit cannot raise limits after restrictions install.
         f'receipt=namespace["restrict"](code={str(code)!r},inputs={str(inputs)!r},output={str(output)!r},gpu_minor={gpu["minor"] if gpu else None!r},parent_network_namespace={os.readlink("/proc/self/ns/net")!r},shared_read_files=policy["files"])',
@@ -94,6 +97,7 @@ def run_unit(*,environment,code,inputs,output,entrypoint,args,shared_files,gpu,a
         # Keep the raw log, but surface actionable classes instead of only an exit code.
         with open(output/'worker.log','rb') as failed_log:
             failed_log.seek(0,2);failed_log.seek(max(0,failed_log.tell()-16384));tail=failed_log.read().decode('utf-8',errors='replace')
+        if 'training_fast_input_mount_incomplete' in tail:raise RuntimeError('training_fast_input_mount_incomplete')
         if 'training_gpu_unavailable' in tail:raise RuntimeError('training_gpu_unavailable')
         if 'PermissionError: [Errno 13]' in tail:raise RuntimeError('training_file_access_denied')
         raise RuntimeError('training_worker_exit_'+str(p.returncode))
