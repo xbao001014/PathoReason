@@ -73,6 +73,11 @@ def test_stopping_copy_preserves_verified_objects_for_a_new_controller(tmp_path,
     changed.chmod(0o600)
     changed.write_bytes(b'bad')
     changed.chmod(0o400)
+    # Simulate two different contents reporting the same identity in one tick.
+    catalog = second.catalog
+    saved = json.loads(catalog.read_text())
+    saved[changed.name]['identity'] = input_identity(changed)
+    catalog.write_text(json.dumps(saved))
     third = FastInputs(cache_root)
     bindings, receipt = third.prepare(verified, digests, lambda: 300)
     third.close()

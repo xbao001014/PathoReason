@@ -10,7 +10,7 @@ import stat
 import subprocess
 import time
 
-from .training_files import atomic, canonical, stat_identity
+from .training_files import atomic, canonical, file_digest, stat_identity
 
 GIB = 1024**3
 MIN_BYTES = 128 * 1024**2
@@ -64,7 +64,7 @@ class FastInputs:
                 return canonical(parent).stat().st_dev
         raise OSError('training_fast_filesystem_unknown')
 
-    def _read_catalog(self):
+    def _read_catalog(self, check):
         entries = {}
         try:
             with canonical(self.catalog).open() as stream:
@@ -75,11 +75,15 @@ class FastInputs:
             if not re.fullmatch('[a-f0-9]{64}', key) or not isinstance(entry, dict):
                 continue
             try:
-                info = (self.objects / key).lstat()
+                path = self.objects / key
+                info = path.lstat()
                 if (stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.getuid()
                         and not info.st_mode & 0o222 and entry['identity'] == stat_identity(info)
                         and isinstance(entry.get('last_use'), (int, float))):
-                    entries[key] = entry
+                    # A rapid same-size rewrite can alias Linux timestamp ticks.
+                    # Only settled cache identities can skip a fresh content hash.
+                    if time.time_ns() - info.st_ctime_ns >= 2_000_000_000 or file_digest(path, check) == key:
+                        entries[key] = entry
             except (FileNotFoundError, KeyError, TypeError):
                 continue
         return entries
@@ -143,7 +147,7 @@ class FastInputs:
                     except BlockingIOError:
                         time.sleep(0.25)
 
-                entries = self._read_catalog()
+                entries = self._read_catalog(check)
                 try:
                     return self._prepare_locked(candidates, digests, entries, result, deadline, check, finish)
                 finally:
