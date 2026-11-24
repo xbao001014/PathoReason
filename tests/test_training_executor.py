@@ -186,7 +186,10 @@ def test_frozen_input_change_is_failure_not_false_completion(fixture,environment
     p=s.training.prepare(v.project_id,cid,body,{'kind':'fixture'});file.write_text('[9,9,9]')
     approve(s,cid,p);failed=wait(s,p.id,v.project_id)
     assert failed.status=='failed' and failed.error=='training_input_changed'
-    assert failed.used_wall_seconds>0 and len(failed.attempts)==1
+    assert failed.used_wall_seconds>0 and failed.used_gpu_seconds==0 and not failed.attempts
+    preparation=next(e for e in failed.events if e['kind']=='input_preparation_finished')
+    assert preparation['status']=='failed' and preparation['receipt']['error']=='training_input_changed'
+    assert failed.used_wall_seconds==pytest.approx(preparation['charged_seconds'])
 
 
 def test_sealed_inputs_and_exposure_cannot_be_renamed_or_reset(fixture,environment):
