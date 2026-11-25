@@ -146,12 +146,22 @@ def test_failure_repair_reuses_budget_and_plan_scope_but_keeps_original(fixture,
     check=op('check','repair-check',task_id=task['id'],expected_revision=2)
     snap=op('freeze','repair-freeze',task_id=task['id'],expected_revision=2,check_id=check['id'])
     body=body.model_copy(update={'experiment_id':p.id,'expected_revision':failed.revision,'plan':body.plan.model_copy(update={'snapshot_id':snap['id']})})
-    repaired=s.training.prepare(v.project_id,cid,body,{'kind':'engineering_fixture'})
-    assert repaired.authorized and repaired.used_wall_seconds==failed.used_wall_seconds
-    s.training.launch(p.id,v.project_id,{'kind':'engineering_fixture'},repaired.revision)
+    actor = {'kind': 'engineering_fixture'}
+    changed = body.model_copy(update={'plan': body.plan.model_copy(update={'protocol': 'Unreviewed edit'})})
+    draft = s.training.prepare(v.project_id, cid, changed, actor)
+    assert draft.status == 'draft' and not draft.authorized
+    with pytest.raises(Conflict, match='user_budget'):
+        s.training.launch(p.id, v.project_id, actor, draft.revision)
+    repaired = s.training.prepare(v.project_id, cid, body.model_copy(update={'expected_revision': draft.revision}), actor)
+    assert repaired.status == 'ready' and repaired.authorized
+    assert repaired.used_wall_seconds == failed.used_wall_seconds
+    assert repaired.attempt_window == failed.attempt_window and repaired.budget == failed.budget
+    assert any(e['kind'] == 'approved_scope_restored' for e in repaired.events)
+    s.training.launch(p.id, v.project_id, actor, repaired.revision)
     done=wait(s,p.id,v.project_id);assert done.status=='completed',done.model_dump()
     assert done.attempts[0]==old and done.used_wall_seconds>failed.used_wall_seconds
-    with s.training.account.db() as db:assert db.execute('SELECT count(*) FROM training_plan_revisions WHERE experiment_id=?',(p.id,)).fetchone()[0]==2
+    assert done.attempts[1]['attempt_window_id'] == old['attempt_window_id']
+    with s.training.account.db() as db:assert db.execute('SELECT count(*) FROM training_plan_revisions WHERE experiment_id=?',(p.id,)).fetchone()[0]==3
     from pathoreason.training_contracts import TrainingAuditQuery
     old_audit=s.training.audit(v.project_id,p.id,TrainingAuditQuery(run_id=old['run_id']))
     assert old_audit['attempts'][0]['status']=='failed'
@@ -297,9 +307,12 @@ def test_agent_launch_during_goal_turn_does_not_invalidate_checkpoint(fixture,en
         tid=first['turn']['id'];await accepted(s,tid)
         linked=s.training.prepare(v.project_id,cid,body.model_copy(update={'experiment_id':p.id,'expected_revision':failed.revision}),{'kind':'agent','turn_id':tid})
         revision=s.goals.view(cid).revision
-        launched=s.training.launch(p.id,v.project_id,{'kind':'agent','turn_id':tid},linked.revision)
+        retry = TrainingToolInput(turn_id=tid, grant=s.guidance.grant(tid), operation='retry',
+                                  experiment_id=p.id, expected_revision=linked.revision, idempotency_key='retry-goal')
+        launched = s.training.call(retry)
+        assert launched['attempt_window'] == failed.attempt_window.model_dump()
         assert s.goals.view(cid).revision==revision
-        s.goals.checkpoint(GoalCheckpoint(turn_id=tid,grant=s.guidance.grant(tid),expected_revision=revision,outcome='waiting',summary='Waiting for receipt',wait_for={'kind':'training_run','run_id':launched.run_id}))
+        s.goals.checkpoint(GoalCheckpoint(turn_id=tid,grant=s.guidance.grant(tid),expected_revision=revision,outcome='waiting',summary='Waiting for receipt',wait_for={'kind':'training_run','run_id':launched['run_id']}))
         await finish(s,r,tid)
         assert s.goals.view(cid).state=='waiting'
         done=await asyncio.to_thread(wait,s,p.id,v.project_id);assert done.status=='failed'
