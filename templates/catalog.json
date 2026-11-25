@@ -1,5 +1,5 @@
 {
-  "recommended_template": "mil-classification/1.0.2",
+  "recommended_template": "mil-classification/1.0.3",
   "templates": [
     {
       "template": "mil-classification/1.0.0",
@@ -41,6 +41,19 @@
         "Map uncompressed ZIP-format PyTorch feature storage and retain stream loading for other PyTorch files.",
         "Add a batch dimension by view for contiguous single-bag inputs in the serial loader.",
         "Materialize unchanged dependencies from their pinned template bytes."
+      ]
+    },
+    {
+      "template": "mil-classification/1.0.3",
+      "manifest_sha256": "11264518cf5afb73aced8d504c234389028aa1e085dcb0d339f38f5c7ec9623e",
+      "supported_models": [
+        "MEAN_MIL",
+        "MAX_MIL",
+        "AB_MIL"
+      ],
+      "execution_ready": false,
+      "changes": [
+        "Bounded fit short trial compares ordered CPU prefetch depths without changing optimizer settings."
       ]
     }
   ]

@@ -6,6 +6,7 @@ from .training_account import TrainingAccount
 from .training_files import canonical,file_digest,input_identity,verify_tree,relative,atomic,InputVerifier,validate_input_references
 from .training_fast_inputs import FastInputs, PREPARATION_SECONDS
 from .training_input_supply import InputPageCache
+from .training_performance_preflight import fit_policy, read_fit_receipt
 from .training_sandbox import run_unit
 
 
@@ -106,7 +107,7 @@ def failure_status(exc):
     return 'failed'
 
 
-def execute_unit(account, doc, request, unit, view, slot, files, prepared, gpu, verifier, page_cache, fast_inputs):
+def execute_unit(account, doc, request, unit, view, slot, files, prepared, gpu, verifier, page_cache, fast_inputs, performance_cache):
     eid, run_id = doc['id'], doc['run_id']
     slot.mkdir()
     output = slot / 'output'
@@ -146,8 +147,11 @@ def execute_unit(account, doc, request, unit, view, slot, files, prepared, gpu, 
                 if file_digest(path, check) != sha:
                     raise ValueError('training_dependency_output_changed')
                 dependencies.append({'unit_id': dependency, 'name': name, 'path': path, 'sha256': sha})
+        policy = fit_policy(doc, request, unit, files, dependencies, gpu, check, performance_cache)
+        active_policy = policy if policy and policy['mode'] != 'disabled' else None
         atomic(inputs/'manifest.json', {'files': files, 'dependencies': dependencies,
-                                       'parameters': unit['parameters'], 'phase': unit['phase']})
+                                       'parameters': unit['parameters'], 'phase': unit['phase'],
+                                       **({'performance_preflight': active_policy} if active_policy else {})})
         args = [arg.replace('{inputs}', str(inputs/'manifest.json')).replace('{output}', str(output))
                 .replace('{device}', 'cuda:0' if gpu else 'cpu') for arg in unit['args']]
         code = Path(request['snapshot']['path']) / 'code'
@@ -155,7 +159,8 @@ def execute_unit(account, doc, request, unit, view, slot, files, prepared, gpu, 
                  entrypoint=unit['entrypoint'], args=args, shared_files=[f['path'] for f in [*files, *dependencies]],
                  gpu=gpu, allowance=attempt['allowance'], check_limits=lambda: account.limits(eid, aid),
                  memory_gib=doc['plan']['memory_gib'], fast_inputs=mounted, require_fast_storage=bool(mounted),
-                 record_launch=lambda value: account.record_launch(eid, aid, {**value, 'input_supply': supply}))
+                 record_launch=lambda value: account.record_launch(eid, aid, {
+                     **value, 'input_supply': supply, **({'performance_preflight': policy} if policy else {})}))
         for f in files:
             verifier.verify(f['path'], f['sha256'], check, error='training_input_changed_after_execution')
         for f in dependencies:
@@ -168,7 +173,8 @@ def execute_unit(account, doc, request, unit, view, slot, files, prepared, gpu, 
             'distinct_files': len(verifier.seen), 'full_hash_reads': verifier.hash_reads,
             'bytes_hashed': verifier.bytes_hashed, 'identity_cache_hits': verifier.cache_hits})
         verifier.save()
-        account.finish(eid, aid, time.monotonic()-started, 'completed', files=results)
+        performance = read_fit_receipt(output, policy, performance_cache)
+        account.finish(eid, aid, time.monotonic()-started, 'completed', files=results, performance=performance)
     except BaseException as exc:
         account.finish(eid, aid, time.monotonic()-started, failure_status(exc), error=str(exc))
         raise
@@ -191,6 +197,7 @@ def main(root):
             verifier = InputVerifier(request.get('input_digest_cache') if verification == 'sha256_cached' else None,
                                      reuse=verification in ('sha256_per_run', 'sha256_cached'))
             page_cache = InputPageCache()
+            performance_cache = {}
             verify_tree(Path(request['snapshot']['path'])/'code', request['source_files'])
             env = request['environment']
             verify_tree(Path(env['path'])/'runtime', env['binding']['files'])
@@ -208,7 +215,7 @@ def main(root):
                         prepared = prepare_fit_inputs(account, eid, run_id, unit, files, verifier, page_cache, fast_inputs)
                     with acquire_gpu(account, eid, run_id, plan['gpu_uuid'], request['gpu_locks']) as gpu:
                         execute_unit(account, doc, request, unit, view, root/unit['id'], files, prepared,
-                                     gpu, verifier, page_cache, fast_inputs)
+                                     gpu, verifier, page_cache, fast_inputs, performance_cache)
                 finally:
                     fast_inputs.close()
             account.state(eid, run_id, 'completed')
