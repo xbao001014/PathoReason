@@ -324,7 +324,7 @@ class Training:
         task=self.s.task_code.workspaces.get(pid,d['plan']['task_id']);snapshot=self.s.task_code.workspaces.verify_snapshot(task,d['plan']['snapshot_id'])
         run_id='train_'+uuid.uuid4().hex;run=canonical(self.root/'runs'/run_id);run.mkdir(parents=True)
         controller=run/'controller'/'pathoreason';controller.mkdir(parents=True);(controller/'__init__.py').write_text('')
-        for name in ['training_worker.py','training_account.py','training_files.py','training_sandbox.py','training_restrictions.py','training_input_supply.py','training_fast_inputs.py']:shutil.copy2(ROOT/'src/pathoreason'/name,controller/name)
+        for name in ['training_worker.py','training_account.py','training_files.py','training_sandbox.py','training_restrictions.py','training_input_supply.py','training_fast_inputs.py','training_performance_preflight.py']:shutil.copy2(ROOT/'src/pathoreason'/name,controller/name)
         request={'experiment_id':eid,'run_id':run_id,'database':str(self.s.store.path),'plan':d['plan'],'budget_at_start':d['budget'],'input_digest_cache':str(self.root/'input-digests.json'),'gpu_locks':str(self.root/'gpu-locks'),'snapshot':snapshot,'environment':environment,'source_files':{k:{q:v[q] for q in ['sha256','size']} for k,v in snapshot['code']['files'].items()},'controller_files':manifest(controller)}
         if self.s.config.get('training_fast_cache'):
             request['training_fast_cache']=str(canonical(self.s.config['training_fast_cache']))

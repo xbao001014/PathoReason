@@ -116,12 +116,15 @@ def audit(training, pid, eid, query):
         if recorded and not launch:
             raise ValueError('training_audit_launch_receipt_missing')
         if launch:
+            policy = launch.get('performance_preflight')
+            task_policy = policy if policy and policy['mode'] != 'disabled' else None
             # Ledger copy is written by the controller before dispatch, outside
             # the task sandbox. A task-written output JSON is not this receipt.
             expected_args = [arg.replace('{inputs}', str(manifest_path)).replace('{output}', str(slot / 'output'))
                              .replace('{device}', 'cuda:0' if plan['gpu_uuid'] else 'cpu') for arg in unit['args']]
             if (not recorded or recorded['digest'] != digest(launch) or not manifest_ref or
                     launch['input_manifest']['sha256'] != manifest_ref['sha256'] or
+                    task_policy != manifest.get('performance_preflight') or
                     launch['environment_id'] != plan['environment_id'] or launch['cwd'] != str(code) or
                     launch['argv'] != [str(code / unit['entrypoint']), *expected_args] or
                     launch['entrypoint_sha256'] != expected_source[unit['entrypoint']]['sha256'] or
@@ -139,6 +142,7 @@ def audit(training, pid, eid, query):
             'launch_spec': {'status': 'recorded_before_dispatch' if launch else 'not_recorded_legacy_or_prelaunch_failure',
                             'evidence': compact(launch, {'attempt_id': attempt['id'], 'ledger_field': 'launch_spec'}) if launch else None},
             'effective_task_settings': 'not_observed',
+            'performance_preflight': attempt.get('performance_preflight'),
             'output_directory': attempt['output'], 'error': attempt.get('error'),
         }
         size = len(json.dumps(item, ensure_ascii=False).encode())

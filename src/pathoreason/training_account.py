@@ -296,7 +296,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             a['launch_spec']=value
             db.execute('UPDATE training_attempts SET document=? WHERE id=?',(json.dumps(a),aid))
             self.event(db,eid,'launch_spec_recorded',attempt_id=aid,digest=digest(value))
-    def finish(self,eid,aid,elapsed,status,error=None,files=None):
+    def finish(self,eid,aid,elapsed,status,error=None,files=None,performance=None):
         with self.db() as db:
             row=db.execute('SELECT document FROM training_attempts WHERE id=? AND experiment_id=?',(aid,eid)).fetchone()
             if not row:raise ValueError('training_attempt_not_found')
@@ -304,6 +304,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             if a['charged_seconds'] is not None:return a
             if status=='unknown':elapsed=max(elapsed,a['allowance'])
             a.update(charged_seconds=max(elapsed,a['observed_seconds']),status=status,error=error,files=files or {},finished_at=time.time())
+            if performance:a['performance_preflight']=performance
             db.execute('UPDATE training_attempts SET document=? WHERE id=?',(json.dumps(a),aid));self.event(db,eid,'attempt_finished',attempt_id=aid,status=status,charged_seconds=a['charged_seconds'],error=error)
             return a
     def limits(self,eid,aid):
