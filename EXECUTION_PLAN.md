@@ -1,3 +1,5 @@
+2026-11-26（0.6.69）修复训练面板派发与持续目标的交接竞态。对话回合结束后，目标控制器按持久化派发回执自动接管。见 [训练审核与重试](docs/p5/TRAINING_ATTEMPT_WINDOWS.md)。
+
 2026-11-25：0.6.68 修复持续训练的同范围授权与重试。修复验收后沿用原审核窗口，临时草稿恢复到已批准范围可恢复授权，停止和待核对状态保留。见 [训练审核与重试](docs/p5/TRAINING_ATTEMPT_WINDOWS.md)。
 
 2026-11-20：0.6.61 交付版通用单幅方法图接入病理配图规划技能 0.10.4（B），由项目构图样张和适用模态参照引导首轮生图。见 [方法图构图与首轮输入](skills/pathology-manuscript-figure-planning/references/method-composition.md)。

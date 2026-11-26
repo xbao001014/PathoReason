@@ -20,6 +20,7 @@ from .manuscript import ReviewRequest
 
 CONTEXT_BLOCKERS={'context_window_requires_compaction_or_handoff','context_operation_unresolved',
     'context_budget_exhausted','context_usage_unverified','context_recovery_failed','context_recovery_running'}
+TRAINING_WAIT_BLOCKERS = {'training_budget_exhausted', 'training_stopped', 'training_needs_reconciliation'}
 
 
 class GoalRecoveryInput(BaseModel):
@@ -180,6 +181,11 @@ class Goals:
                   origin TEXT NOT NULL, goal_revision INTEGER NOT NULL, parent_turn_id TEXT,
                   processed INTEGER NOT NULL DEFAULT 0, checkpoint TEXT,
                   UNIQUE(goal_id,parent_turn_id));
+                CREATE TABLE IF NOT EXISTS goal_training_handoffs(
+                  experiment_id TEXT PRIMARY KEY, run_id TEXT NOT NULL,
+                  goal_id TEXT NOT NULL REFERENCES research_goals(id) ON DELETE CASCADE,
+                  turn_id TEXT NOT NULL REFERENCES turns(id) ON DELETE CASCADE,
+                  scope_digest TEXT NOT NULL, objective TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS goal_checkpoint_rejections(
                   turn_id TEXT NOT NULL REFERENCES turns(id), revision INTEGER NOT NULL,
                   code TEXT NOT NULL, created_at TEXT NOT NULL,
@@ -626,17 +632,31 @@ class Goals:
 
     def bind_training(self,db,experiment,run_id,actor=None):
         """A user launch decision connects the prepared goal without another model turn."""
+        db.execute('DELETE FROM goal_training_handoffs WHERE experiment_id=?', (experiment['id'],))
         gid=experiment.get('goal_id')
         if not gid:return
         row=db.execute('SELECT document FROM research_goals WHERE id=?',(gid,)).fetchone()
         if not row:return
         goal=json.loads(row[0]);latest=self._latest(db,goal['conversation_id'])
-        turn=db.execute('SELECT status FROM turns WHERE id=?',(goal.get('last_turn_id'),)).fetchone()
-        if turn and turn[0] in ACTIVE:return  # Agent will checkpoint its own active turn.
         if not latest or latest['id']!=gid or goal['state']=='cancelled':return
         if goal['last_turn_id']!=experiment.get('prepared_turn_id') and (goal.get('wait_for') or {}).get('kind')!='training_run':
             basis=db.execute("SELECT json_extract(document,'$.snapshot.objective') FROM goal_events WHERE goal_id=? AND json_extract(document,'$.snapshot.last_turn_id')=? ORDER BY id DESC LIMIT 1",(gid,experiment.get('prepared_turn_id'))).fetchone()
             if not basis or basis[0]!=goal['objective']:return
+        turn_id = goal.get('last_turn_id')
+        turn = db.execute('SELECT status FROM turns WHERE id=?', (turn_id,)).fetchone()
+        if turn and turn[0] in ACTIVE:
+            # A panel launch can race a separate Agent turn. Save the receipt
+            # without changing the revision needed by that turn's checkpoint.
+            if actor and actor.get('kind')=='user':
+                db.execute('''INSERT INTO goal_training_handoffs
+                           (experiment_id,run_id,goal_id,turn_id,scope_digest,objective) VALUES(?,?,?,?,?,?)''',
+                           (experiment['id'], run_id, gid, turn_id, experiment['scope_digest'], goal['objective']))
+                self.s.training.account.event(db, experiment['id'], 'goal_binding_deferred',
+                                              run_id=run_id, goal_id=gid, turn_id=turn_id)
+            return
+        self._bind_training_goal(db, experiment, goal, run_id, actor)
+
+    def _bind_training_goal(self, db, experiment, goal, run_id, actor):
         if goal['state']=='completed':
             # A concrete user launch begins the execution phase. Preserve the
             # completed preparation goal and carry its spent turn allowance.
@@ -652,11 +672,47 @@ class Goals:
             experiment['goal_id']=goal['id']
             self.s.training.account.save(db,experiment)
             self._save(db,goal,'training_phase_started')
-        if goal['state']=='blocked' and goal.get('reason') not in ('training_budget_exhausted','training_stopped','training_needs_reconciliation'):return
+        if goal['state']=='blocked' and goal.get('reason') not in TRAINING_WAIT_BLOCKERS:return
         goal.update(wait_for={'kind':'training_run','run_id':run_id},wait_started_at=now(),next_action='核对后台训练回执、失败与累计预算，再整理结果或在已授权范围内修复。')
         if goal['state'] not in ('paused','budget_exhausted'):
             goal.update(state='waiting',reason='training_run_dispatched',summary='训练已按确认的方案和独立预算启动，等待后台回执。',blocker=None)
         self._save(db,goal,'training_run_bound')
+
+    def _reconcile_training_handoffs(self):
+        with self.s.store.connect() as db:
+            if not db.execute('SELECT 1 FROM goal_training_handoffs LIMIT 1').fetchone():
+                return
+        with self.s.store.connect(True) as db:
+            handoffs = db.execute('''SELECT experiment_id,run_id,goal_id,turn_id,scope_digest,objective
+                                    FROM goal_training_handoffs ORDER BY rowid''').fetchall()
+            for receipt in handoffs:
+                eid, run_id, gid, turn_id, scope, objective = receipt
+                row = db.execute('SELECT conversation_id FROM research_goals WHERE id=?', (gid,)).fetchone()
+                goal = self._latest(db, row[0]) if row else None
+                if not goal or goal['id']!=gid or goal['objective']!=objective or goal['state']=='cancelled':
+                    db.execute('DELETE FROM goal_training_handoffs WHERE experiment_id=?', (eid,))
+                    continue
+                turns = db.execute('''SELECT t.status, gt.processed FROM turns t
+                    LEFT JOIN goal_turns gt ON gt.turn_id=t.id WHERE t.id IN (?,?)''',
+                    (turn_id, goal['last_turn_id']))
+                if any(turn['status'] in ACTIVE or turn['processed']==0 for turn in turns):
+                    continue
+                current_wait = goal.get('wait_for')
+                if (current_wait and current_wait != {'kind':'training_run', 'run_id':run_id}
+                    or goal['reason'] in ('goal_user_choice','goal_wait_completed','goal_training_needs_repair')):
+                    continue
+                if goal['state']=='blocked' and goal['reason'] not in TRAINING_WAIT_BLOCKERS:
+                    continue
+                row = db.execute('SELECT document FROM training_experiments WHERE id=? AND project_id=?',
+                                 (eid, goal['project_id'])).fetchone()
+                experiment = json.loads(row[0]) if row else {}
+                db.execute('DELETE FROM goal_training_handoffs WHERE experiment_id=?', (eid,))
+                if (current_wait or experiment.get('run_id')!=run_id or experiment.get('goal_id')!=gid
+                    or not experiment.get('authorized') or experiment.get('approved_scope')!=scope
+                    or experiment.get('scope_digest')!=scope):
+                    continue
+                self._bind_training_goal(db, experiment, goal, run_id,
+                                         {'kind':'user', 'conversation_id':goal['conversation_id']})
 
     def permissions_changed(self, db, cid, before, after, revision):
         """Settings are not proof of Agent progress; keep the goal stopped for review."""
@@ -784,7 +840,9 @@ class Goals:
             for tid in pending:
                 try:self.process(tid)
                 except (Missing,Conflict,Gone):continue
-            if self.s.stopping or self.s.store.active():return
+            if self.s.stopping:return
+            self._reconcile_training_handoffs()
+            if self.s.store.active():return
             with self.s.store.connect() as db:
                 goals=[json.loads(r[0]) for r in db.execute('SELECT document FROM research_goals ORDER BY rowid')]
             for goal in goals:
