@@ -3,7 +3,8 @@ from contextlib import contextmanager
 import fcntl,json,os,stat,subprocess,sys,time,xml.etree.ElementTree as ET
 from pathlib import Path
 from .training_account import TrainingAccount
-from .training_files import canonical,file_digest,input_identity,verify_tree,relative,atomic,InputVerifier,validate_input_references
+from .training_files import canonical,digest,file_digest,input_identity,verify_tree,relative,atomic,InputVerifier,validate_input_references
+from .training_bindings import preflight_bindings
 from .training_fast_inputs import FastInputs, PREPARATION_SECONDS
 from .training_input_supply import InputPageCache
 from .training_performance_preflight import fit_policy, read_fit_receipt
@@ -151,6 +152,7 @@ def execute_unit(account, doc, request, unit, view, slot, files, prepared, gpu, 
         active_policy = policy if policy and policy['mode'] != 'disabled' else None
         atomic(inputs/'manifest.json', {'files': files, 'dependencies': dependencies,
                                        'parameters': unit['parameters'], 'phase': unit['phase'],
+                                       'split_input_id': unit.get('split_input_id'),
                                        **({'performance_preflight': active_policy} if active_policy else {})})
         args = [arg.replace('{inputs}', str(inputs/'manifest.json')).replace('{output}', str(output))
                 .replace('{device}', 'cuda:0' if gpu else 'cpu') for arg in unit['args']]
@@ -192,6 +194,10 @@ def main(root):
             return
         try:
             plan = doc['plan']
+            if request.get('plan_digest') and (digest(plan)!=request['plan_digest'] or request['plan']!=plan):
+                raise ValueError('training_frozen_plan_changed')
+            if request.get('plan_digest') is not None and digest(plan)!=request['plan_digest']:
+                raise ValueError('training_frozen_plan_changed')
             validate_input_references(plan)
             verification = plan.get('input_verification', 'sha256_each_use')
             verifier = InputVerifier(request.get('input_digest_cache') if verification == 'sha256_cached' else None,
@@ -199,6 +205,10 @@ def main(root):
             page_cache = InputPageCache()
             performance_cache = {}
             verify_tree(Path(request['snapshot']['path'])/'code', request['source_files'])
+            if request.get('input_preflight') is not None:
+                receipt=preflight_bindings(plan,Path(request['snapshot']['path'])/'code')
+                receipt['plan_digest']=digest(plan)
+                if receipt!=request['input_preflight']:raise ValueError('training_input_preflight_changed')
             env = request['environment']
             verify_tree(Path(env['path'])/'runtime', env['binding']['files'])
             for unit in sorted(plan['units'], key=lambda u: u['phase'] == 'evaluate'):

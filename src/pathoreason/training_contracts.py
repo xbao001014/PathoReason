@@ -31,6 +31,7 @@ class TrainingUnit(Strict):
     entrypoint:str=Field(min_length=1,max_length=300)
     args:list[str]=Field(default_factory=list,max_length=100)
     input_ids:list[Identifier]=Field(default_factory=list,max_length=100000)
+    split_input_id:Identifier|None=None
     depends_on:list[Identifier]=Field(default_factory=list,max_length=1000)
     parameters:dict=Field(default_factory=dict)
     output_files:list[str]=Field(min_length=1,max_length=100)
@@ -55,6 +56,7 @@ class TrainingPlan(Strict):
         if not any(u.phase=='fit' for u in self.units):raise ValueError('fit_matrix_required')
         for unit in self.units:
             if set(unit.input_ids)-files.keys():raise ValueError('unit_input_not_registered')
+            if unit.split_input_id is not None and unit.split_input_id not in unit.input_ids:raise ValueError('training_split_input_not_bound')
             if unit.phase=='fit' and any(files[i].role=='sealed' for i in unit.input_ids):raise ValueError('sealed_input_in_fit')
             if unit.phase=='evaluate' and self.evaluation=='development_only':raise ValueError('test_evaluation_not_in_scope')
         done=set()
@@ -129,4 +131,5 @@ class TrainingView(Strict):
     run_id:str|None=None
     error:str|None=None
     approval_ready:bool=True
+    input_preflight:dict|None=None
     scientific_approval:Literal[False]=False

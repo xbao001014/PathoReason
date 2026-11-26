@@ -9,11 +9,18 @@ from .training_contracts import TrainingView,TrainingBudget,TrainingPlan
 from pydantic import ValidationError
 from .training_files import canonical,digest,file_digest,freeze_environment,manifest,relative,atomic,verify_tree,verify_requirements,validate_arguments,InputVerifier,validate_input_references
 from .training_sandbox import availability
+from .training_bindings import preflight_bindings
 
 
 def plan_scope(plan):
     scope={k:plan[k] for k in ['task_id','protocol','evaluation','inputs','gpu_uuid','memory_gib']}
     scope['units']=[{k:u[k] for k in ['id','label','phase','input_ids','parameters','args','output_files','depends_on']} for u in plan['units']]
+    # Explicitly naming the sole existing CSV is a technical binding repair.
+    inputs={f['id']:f for f in plan['inputs']}
+    for unit, scoped in zip(plan['units'],scope['units']):
+        binding=unit.get('split_input_id')
+        csvs=[i for i in unit['input_ids'] if Path(inputs[i]['path']).suffix.lower()=='.csv']
+        if binding is not None and csvs!=[binding]:scoped['split_input_id']=binding
     if plan.get('input_verification','sha256_each_use')!='sha256_each_use':scope['input_verification']=plan['input_verification']
     return digest(scope)
 
@@ -52,6 +59,23 @@ class Training:
         self.root=canonical(service.data/'training');self.root.mkdir(exist_ok=True)
         (self.root/'gpu-locks').mkdir(exist_ok=True)
     def readiness(self):return availability()
+    def input_preflight(self,pid,plan):
+        task=self.s.task_code.workspaces.get(pid,plan['task_id'])
+        snapshot=self.s.task_code.workspaces.verify_snapshot(task,plan['snapshot_id'])
+        for unit in plan['units']:
+            entry=relative(unit['entrypoint'])
+            if not entry.endswith('.py') or entry not in snapshot['code']['files']:raise ValueError('training_entrypoint_not_in_snapshot')
+        allowed=[self.s.data/'projects'/pid,self.s.data/'studies'/pid,*[Path(p) for p in self.s.config.get('training_input_roots',[])]]
+        verifier=InputVerifier(self.root/'input-digests.json')
+        for f in plan['inputs']:
+            path=canonical(f['path'])
+            if not any(path.is_relative_to(root) for root in allowed):raise ValueError('training_input_outside_project')
+            verifier.verify(path,f['sha256'],error='training_input_digest_changed')
+        validate_input_references(plan)
+        result=preflight_bindings(plan,Path(snapshot['path'])/'code')
+        result['plan_digest']=digest(plan)
+        verifier.save()
+        return result
     def list(self,pid):
         self.s.store.project(pid)
         with self.account.db() as db:ids=[x[0] for x in db.execute('SELECT id FROM training_experiments WHERE project_id=? ORDER BY rowid DESC',(pid,))]
@@ -184,14 +208,7 @@ class Training:
             environment=json.loads(row[0])
         verify_tree(Path(environment['path'])/'runtime',environment['binding']['files'])
         verify_requirements(Path(snapshot['path'])/'code',environment['binding'])
-        allowed=[self.s.data/'projects'/pid,self.s.data/'studies'/pid,*[Path(p) for p in self.s.config.get('training_input_roots',[])]]
-        verifier=InputVerifier(self.root/'input-digests.json')
-        for f in plan['inputs']:
-            p=canonical(f['path'])
-            if not any(p.is_relative_to(root) for root in allowed):raise ValueError('training_input_outside_project')
-            verifier.verify(p,f['sha256'],error='training_input_digest_changed')
-        validate_input_references(plan)
-        verifier.save()
+        input_preflight=self.input_preflight(pid,plan)
         for unit in plan['units']:
             entry=relative(unit['entrypoint'])
             if not entry.endswith('.py') or entry not in snapshot['code']['files']:raise ValueError('training_entrypoint_not_in_snapshot')
@@ -226,6 +243,8 @@ class Training:
                 d['prepared_turn_id']=actor['turn_id']
                 if link:d['goal_id']=link['goal_id']
                 self.account.save(db,d)
+            d['input_preflight']=input_preflight
+            self.account.save(db,d)
             # Never reset prior exposure when a new manifest or experiment appears.
             for f in plan['inputs']:
                 identity=db.execute('SELECT subject_id FROM training_input_registry WHERE project_id=? AND sha256=?',(pid,f['sha256'])).fetchone()
@@ -248,6 +267,11 @@ class Training:
                     db.execute('INSERT INTO training_exposure VALUES(?,?,?)',(pid,f['subject_id'],json.dumps({'count':f['prior_test_exposures'],'sealed':f['role']=='sealed','attempts':[]})))
             db.execute('INSERT INTO training_plan_revisions VALUES(?,?,?)',(d['id'],d['revision'],json.dumps({'plan':plan,'actor':actor,'at':time.time()})))
             self.account.event(db,d['id'],'plan_prepared',actor=actor,plan_digest=d['plan_digest'],scope_digest=scope_id,revision=d['revision'])
+            self.account.event(db,d['id'],'input_preflight_passed',actor=actor,receipt=input_preflight)
+            if d['authorized']:
+                self.account.event(db,d['id'],'technical_repair_authorization_retained',actor=actor,
+                                   scope_digest=scope_id,budget_digest=digest(d['budget']),
+                                   plan_digest=d['plan_digest'],snapshot_id=plan['snapshot_id'])
             if restored:
                 self.account.event(db, d['id'], 'approved_scope_restored', actor=actor, scope_digest=scope_id,
                                    revision=d['revision'], status=d['status'])
@@ -268,6 +292,7 @@ class Training:
                 return TrainingView.model_validate({**{k:v for k,v in raw.items() if k in TrainingView.model_fields},'used_wall_seconds':wall,'used_gpu_seconds':gpu,'attempts':self.account.attempts(db,eid),'events':[]})
             d=self.account.get(db,eid,pid)
             if body.expected_revision!=d['revision']:raise Conflict('training_revision_conflict')
+            if body.action in ('authorize','resume'):self.input_preflight(pid,d['plan'])
             reviewed_revision=d['revision']
             if body.execution:
                 if d['status'] not in ('draft','ready','failed','stopped','budget_exhausted','needs_reconciliation'):raise Conflict('training_not_awaiting_approval')
@@ -373,10 +398,11 @@ class Training:
             if wall>=d['budget']['max_wall_seconds'] or (d['plan']['gpu_uuid'] and gpu>=d['budget']['max_gpu_seconds']):raise Conflict('training_budget_exhausted')
             row=db.execute('SELECT document FROM training_environments WHERE id=? AND project_id=?',(d['plan']['environment_id'],pid)).fetchone();environment=json.loads(row[0])
         task=self.s.task_code.workspaces.get(pid,d['plan']['task_id']);snapshot=self.s.task_code.workspaces.verify_snapshot(task,d['plan']['snapshot_id'])
+        input_preflight=self.input_preflight(pid,d['plan'])
         run_id='train_'+uuid.uuid4().hex;run=canonical(self.root/'runs'/run_id);run.mkdir(parents=True)
         controller=run/'controller'/'pathoreason';controller.mkdir(parents=True);(controller/'__init__.py').write_text('')
-        for name in ['training_worker.py','training_account.py','training_files.py','training_sandbox.py','training_restrictions.py','training_input_supply.py','training_fast_inputs.py','training_performance_preflight.py']:shutil.copy2(ROOT/'src/pathoreason'/name,controller/name)
-        request={'experiment_id':eid,'run_id':run_id,'database':str(self.s.store.path),'plan':d['plan'],'budget_at_start':d['budget'],'input_digest_cache':str(self.root/'input-digests.json'),'gpu_locks':str(self.root/'gpu-locks'),'snapshot':snapshot,'environment':environment,'source_files':{k:{q:v[q] for q in ['sha256','size']} for k,v in snapshot['code']['files'].items()},'controller_files':manifest(controller)}
+        for name in ['training_worker.py','training_account.py','training_files.py','training_bindings.py','training_sandbox.py','training_restrictions.py','training_input_supply.py','training_fast_inputs.py','training_performance_preflight.py']:shutil.copy2(ROOT/'src/pathoreason'/name,controller/name)
+        request={'experiment_id':eid,'run_id':run_id,'database':str(self.s.store.path),'plan':d['plan'],'plan_digest':d['plan_digest'],'input_preflight':input_preflight,'budget_at_start':d['budget'],'input_digest_cache':str(self.root/'input-digests.json'),'gpu_locks':str(self.root/'gpu-locks'),'snapshot':snapshot,'environment':environment,'source_files':{k:{q:v[q] for q in ['sha256','size']} for k,v in snapshot['code']['files'].items()},'controller_files':manifest(controller)}
         if self.s.config.get('training_fast_cache'):
             request['training_fast_cache']=str(canonical(self.s.config['training_fast_cache']))
         atomic(run/'request.json',request)
@@ -392,4 +418,4 @@ class Training:
         return self.view(eid,pid)
     def prompt(self,pid):
         rows=[{'id':v.id,'title':v.plan.title,'status':v.status,'revision':v.revision,'run_id':v.run_id,'authorized':v.authorized,'budget':v.budget.model_dump() if v.budget else None,'used_wall_seconds':v.used_wall_seconds,'used_gpu_seconds':v.used_gpu_seconds,'error':v.error,'attempt_window':v.attempt_window.model_dump() if v.attempt_window else None} for v in self.list(pid)]
-        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. list returns execution_defaults with the user-selected GPU. Never silently prepare a CPU/different-GPU plan when a conversation GPU is selected; mismatches must be corrected. For stable upstream feature files, propose sha256_cached to reuse verified SHA-256 values while checking identity/size/mtime/ctime before and after units; changed files are rehashed and must match the reviewed digest. Strict and per-run modes remain available. Execution settings can be reviewed directly in the Training panel without regenerating data or snapshots. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. The user reviews the initial plan and budget in Training. In continuous mode after a failed fit, verify the repair, prepare the same experiment with its frozen inputs, protocol, matrix and resources, then call retry with the returned revision if it is ready and authorized. Keep repair notes outside the protocol. Do not request another review for an authorized same-scope retry. Only request a user decision for a changed scope, exhausted allowance, explicit stop, unresolved execution state or sealed-test recovery. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'
+        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. list returns execution_defaults with the user-selected GPU. Never silently prepare a CPU/different-GPU plan when a conversation GPU is selected; mismatches must be corrected. For stable upstream feature files, propose sha256_cached to reuse verified SHA-256 values while checking identity/size/mtime/ctime before and after units; changed files are rehashed and must match the reviewed digest. Strict and per-run modes remain available. Execution settings can be reviewed directly in the Training panel without regenerating data or snapshots. For MIL fit units, declare split_input_id as an exact registered CSV ID in that unit input_ids, using the task-local input_bindings.resolve_split_input helper from mil-classification/1.0.4. Never infer a split from an ID prefix. Finish input_preflight after a plan change and before asking for confirmation; its plan/snapshot binding is checked again at launch. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. The user reviews the initial plan and budget in Training. In continuous mode after a failed fit, verify the repair, prepare the same experiment with its frozen inputs, protocol, matrix and resources, then call retry with the returned revision if it is ready and authorized. Keep repair notes outside the protocol. Do not request another review for an authorized same-scope retry. Only request a user decision for a changed scope, exhausted allowance, explicit stop, unresolved execution state or sealed-test recovery. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'

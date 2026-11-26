@@ -27,6 +27,14 @@ Declare depends_on for prior units whose checkpoints/results this unit needs. Th
 
 The matrix runs serially on CPU or the single selected GPU UUID. Evaluation follows successful completion of EVERY fit unit; exposure is recorded before dispatch, including failures. All unit attempts share the experiment's cumulative time allowance. Attempts per unit are counted within the current user approval window. Budget amendments append user decisions and preserve usage. The active unit retains its starting timeout even when the user adds future allowance.
 
+## Explicit split binding and preparation preflight
+
+For a MIL fit unit, set `split_input_id` to the exact registered CSV ID and include it in that unit's `input_ids`. IDs carry no fold or protocol meaning. Never select files by an ID prefix, a guessed fold name, or the first CSV found. The recommended `mil-classification/1.0.4` template provides `train_unit.py` and task-local `input_bindings.resolve_split_input`; the worker passes `split_input_id` in the input manifest. Keep existing researcher code/snapshots as evidence and create a checked new task revision when adapting older entrypoints.
+
+After every plan/source change, complete task check/freeze and training prepare before presenting the Training panel for confirmation. Prepare verifies the frozen entrypoint and explicit binding, file digests and per-unit CSV references; an ID-prefix selector is a preparation error. Inspect `input_preflight` (plan digest, snapshot, entrypoint digest and exact split ID). The confirmation and launch recheck these inputs; the controller binds the checked plan/snapshot, not the latest editable task directory. Static binding checks are not arbitrary program execution or scientific validation.
+
+CV to holdout changes protocol, matrix and input membership, so it requires review of the new plan. Adding an explicit binding to the sole already-reviewed CSV and changing only verified implementation bytes may retain the existing authorization on the SAME experiment when scientific scope and effective budget remain unchanged. The platform records this retention with scope/budget/plan digests. Selecting among multiple CSVs is part of scope. Stop, cancellation, unresolved attempts, exhausted allowances and sealed-test recovery still retain their gates; technical repairs never refresh attempts or training budgets.
+
 ## Monitor, repair and finish
 
 When diagnosing results or actual configuration, use the read-only `audit` operation and [execution evidence](references/execution-evidence.md). It binds the historical run to frozen source, input manifests and platform launch specifications when available. Source options and current stored shapes do not by themselves prove runtime activation or upstream production history. Missing old evidence remains unknown.

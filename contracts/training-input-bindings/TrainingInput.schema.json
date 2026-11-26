@@ -1,0 +1,59 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Id",
+      "type": "string"
+    },
+    "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+    },
+    "sha256": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Sha256",
+      "type": "string"
+    },
+    "role": {
+      "enum": [
+        "development",
+        "sealed"
+      ],
+      "title": "Role",
+      "type": "string"
+    },
+    "subject_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Subject Id",
+      "type": "string"
+    },
+    "prior_test_exposures": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Prior Test Exposures"
+    }
+  },
+  "required": [
+    "id",
+    "path",
+    "sha256",
+    "role",
+    "subject_id"
+  ],
+  "title": "TrainingInput",
+  "type": "object"
+}

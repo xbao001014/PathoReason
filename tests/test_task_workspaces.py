@@ -227,7 +227,7 @@ def test_default_template_adopts_catalog_and_replays_legacy_key(setup):
     with pytest.raises(Conflict, match='idempotency_key_conflict'):
         ws.act(pid, {**request, 'template': 'mil-classification/1.0.2'}, actor)
     current = ws.act(pid, {**request, 'idempotency_key': 'current-default'}, actor)
-    assert current['template'] == ws.catalog()['recommended_template'] == 'mil-classification/1.0.3'
+    assert current['template'] == ws.catalog()['recommended_template'] == 'mil-classification/1.0.4'
     files = {f['file'] for f in ws.inspect_update(pid, old['id'], current['template'])['files']}
     assert {'mil_execution.py', 'vendor/utils/feature_io.py'} <= files
     assert ws.template('mil-classification/1.0.0')[0]['version'] == '1.0.0'

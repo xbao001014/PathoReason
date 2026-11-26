@@ -1,5 +1,5 @@
 {
-  "recommended_template": "mil-classification/1.0.3",
+  "recommended_template": "mil-classification/1.0.4",
   "templates": [
     {
       "template": "mil-classification/1.0.0",
@@ -54,6 +54,19 @@
       "execution_ready": false,
       "changes": [
         "Bounded fit short trial compares ordered CPU prefetch depths without changing optimizer settings."
+      ]
+    },
+    {
+      "template": "mil-classification/1.0.4",
+      "manifest_sha256": "a11b07ce2f4eece91a3ca7478d2e90d8072a678696078d073f4970760c14bce4",
+      "supported_models": [
+        "MEAN_MIL",
+        "MAX_MIL",
+        "AB_MIL"
+      ],
+      "execution_ready": false,
+      "changes": [
+        "Explicit split_input_id and task-local resolver, independent of CV/holdout names."
       ]
     }
   ]
