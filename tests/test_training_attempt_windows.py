@@ -106,3 +106,61 @@ def test_time_and_exposure_are_not_reset_and_budget_floor_is_window_local(fixtur
     with s.training.account.db() as db:
         d=s.training.account.get(db,p.id);d.update(status='running',run_id='train_fixture');s.training.account.save(db,d)
     with pytest.raises(ValueError,match='training_budget_exhausted'):s.training.account.begin(p.id,'train_fixture',p.plan.units[0].model_dump(),'/synthetic-output')
+
+
+def revise_plan(s, project_id, cid, body, current, plan=None):
+    return s.training.prepare(project_id, cid, body.model_copy(update={
+        'experiment_id': current.id, 'expected_revision': current.revision,
+        'plan': body.plan if plan is None else plan,
+    }), {'kind': 'fixture'})
+
+
+@pytest.mark.parametrize('status,error', [
+    ('stopped', 'training_stop_requested'),
+    ('budget_exhausted', 'training_unit_attempt_limit'),
+    ('needs_reconciliation', 'training_controller_lost'),
+])
+def test_repair_preserves_review_blocks(fixture, environment, status, error):
+    s, runtime, project, cid, _, _, draft, body, _ = setup_plan(fixture, environment, units=1)
+    original = approve(s, cid, draft)
+    assert wait(s, draft.id, project.project_id).status == 'completed'
+    s.training.account.state(draft.id, original.run_id, status, error)
+    held = s.training.view(draft.id)
+    repaired = revise_plan(s, project.project_id, cid, body, held)
+    assert repaired.status == status and repaired.error == error and repaired.authorized
+    assert repaired.attempt_window == original.attempt_window
+    with pytest.raises(Conflict, match='not_launchable'):
+        s.training.launch(draft.id, project.project_id, {'kind': 'agent'}, repaired.revision)
+
+
+@pytest.mark.parametrize('action', ['stop', 'cancel'])
+def test_human_stop_or_cancel_during_scope_review_blocks_automatic_restart(fixture, environment, monkeypatch, action):
+    s, runtime, project, cid, _, _, draft, body, _ = setup_plan(fixture, environment, units=1)
+    no_dispatch(s, monkeypatch)
+    approved = approve(s, cid, draft)
+    pending = revise_plan(s, project.project_id, cid, body, approved, body.plan.model_copy(update={
+        'protocol': 'A different, unreviewed protocol',
+    }))
+    assert pending.status == 'draft' and not pending.authorized
+    held = decision(s, cid, pending, action, 'hold')
+    if action == 'cancel':
+        assert held.status == 'cancelled' and not held.authorized
+        with pytest.raises(Conflict, match='plan_not_editable'):
+            revise_plan(s, project.project_id, cid, body, held)
+    else:
+        restored = revise_plan(s, project.project_id, cid, body, held)
+        assert restored.status == 'stopped' and restored.authorized
+        assert restored.attempt_window == approved.attempt_window
+
+
+def test_agent_cannot_queue_retry_when_attempt_allowance_is_used(fixture, environment):
+    s, runtime, project, cid, _, _, draft, body, _ = setup_plan(
+        fixture, environment, 'raise RuntimeError("synthetic failure")\n', units=1)
+    first = approve(s, cid, draft, budget(attempts=1))
+    failed = wait(s, draft.id, project.project_id)
+    assert failed.status == 'failed' and len(failed.attempts) == 1
+    repaired = revise_plan(s, project.project_id, cid, body, failed)
+    with pytest.raises(ValueError, match='training_unit_attempt_limit'):
+        s.training.launch(draft.id, project.project_id, {'kind': 'agent'}, repaired.revision)
+    assert s.training.view(draft.id).run_id == first.run_id
+    assert s.training.view(draft.id).attempt_window == first.attempt_window

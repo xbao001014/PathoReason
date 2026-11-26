@@ -18,6 +18,34 @@ def plan_scope(plan):
     return digest(scope)
 
 
+RETRY_REQUIRES_RESUME = ('stopped', 'budget_exhausted', 'needs_reconciliation')
+
+
+def apply_prepared_scope(experiment, scope_id):
+    suspended = experiment.get('scope_review_return')
+    matches_approval = scope_id == experiment.get('approved_scope') and experiment.get('budget')
+    if matches_approval and (experiment['authorized'] or suspended):
+        if suspended:
+            experiment.update(experiment.pop('scope_review_return'))
+        experiment['authorized'] = True
+        if experiment['status'] not in RETRY_REQUIRES_RESUME:
+            experiment.update(status='ready', error=None)
+        return bool(suspended)
+
+    if experiment['authorized'] and experiment.get('approved_scope') == experiment['scope_digest']:
+        # Keep the exact reviewed scope eligible for rollback without granting
+        # permission to dispatch an unreviewed draft.
+        experiment['scope_review_return'] = {key: experiment.get(key) for key in ('status', 'error')}
+    experiment.update(authorized=False, status='draft', error=None)
+    return False
+
+
+def apply_stop(experiment, status):
+    experiment['status'] = status if experiment['status'] in ('running', 'waiting_resource') else 'stopped'
+    if 'scope_review_return' in experiment:
+        experiment['scope_review_return'].update(status='stopped', error=None)
+
+
 class Training:
     def __init__(self,service):
         self.s=service;self.account=TrainingAccount(service.store.path)
@@ -128,7 +156,7 @@ class Training:
                 else:
                     if not v.authorized:raise Conflict('training_user_budget_and_launch_decision_required')
                     if v.status in ('queued','running','waiting_resource','stopping'):result=self.receipt(v,body.include_plan)
-                    elif v.status in ('stopped','cancelled','budget_exhausted','needs_reconciliation'):raise Conflict('training_user_resume_required')
+                    elif v.status in (*RETRY_REQUIRES_RESUME, 'cancelled'):raise Conflict('training_user_resume_required')
                     else:result=self.receipt(self.launch(v.id,pid,actor,body.expected_revision),body.include_plan)
         except Exception as exc:
             with self.account.db() as db:db.execute('UPDATE training_requests SET result=? WHERE project_id=? AND key=?',(json.dumps({'status':'failed','error':str(exc)}),pid,key))
@@ -176,14 +204,19 @@ class Training:
         with self.account.db() as db:
             self._actor_running(db,actor)
             previous_inputs={}
+            restored = False
             if body.experiment_id:
                 d=self.account.get(db,body.experiment_id,pid)
                 previous_inputs={(f['id'],f['sha256'],f['subject_id'],f['role']):f['prior_test_exposures'] for f in d['plan']['inputs']}
                 if d['revision']!=body.expected_revision:raise Conflict('training_revision_conflict')
                 if d['status'] in ('queued','running','waiting_resource','stopping','completed','cancelled'):raise Conflict('training_plan_not_editable')
-                if d['scope_digest']!=scope_id:d.update(authorized=False,status='draft')
-                else:d['status']='ready' if d['authorized'] else 'draft'
-                d.update(revision=d['revision']+1,plan=plan,plan_digest=digest(plan),scope_digest=scope_id,error=None)
+                restored = apply_prepared_scope(d, scope_id)
+                if restored:
+                    # The approved digest binds the exact original input
+                    # declarations, even when an intervening draft changed them.
+                    previous_inputs = {(f['id'], f['sha256'], f['subject_id'], f['role']):
+                                       f['prior_test_exposures'] for f in plan['inputs']}
+                d.update(revision=d['revision']+1,plan=plan,plan_digest=digest(plan),scope_digest=scope_id)
                 self.account.save(db,d)
             else:
                 eid='exp_'+uuid.uuid4().hex
@@ -215,6 +248,9 @@ class Training:
                     db.execute('INSERT INTO training_exposure VALUES(?,?,?)',(pid,f['subject_id'],json.dumps({'count':f['prior_test_exposures'],'sealed':f['role']=='sealed','attempts':[]})))
             db.execute('INSERT INTO training_plan_revisions VALUES(?,?,?)',(d['id'],d['revision'],json.dumps({'plan':plan,'actor':actor,'at':time.time()})))
             self.account.event(db,d['id'],'plan_prepared',actor=actor,plan_digest=d['plan_digest'],scope_digest=scope_id,revision=d['revision'])
+            if restored:
+                self.account.event(db, d['id'], 'approved_scope_restored', actor=actor, scope_digest=scope_id,
+                                   revision=d['revision'], status=d['status'])
         return self.view(d['id'],pid)
     def decide(self,cid,eid,body):
         conv=self.s.store.conversation(cid,writable=True);self.s.formal.mode(cid);pid=conv['project_id'];actor={'kind':'user','conversation_id':cid}
@@ -275,9 +311,13 @@ class Training:
                 if not previous or current_attempts or not d['authorized'] or previous['plan_digest']!=d['plan_digest']:
                     d['attempt_window']={'id':'approval_'+uuid.uuid4().hex,'number':previous['number']+1 if previous else 1,'approved_revision':reviewed_revision,'approved_at':time.time(),'plan_digest':d['plan_digest']}
                     self.account.event(db,eid,'attempt_window_opened',actor=actor,window=d['attempt_window'],previous_window_id=previous['id'] if previous else None,historical_attempt_count=len(attempts))
+                d.pop('scope_review_return', None)
                 d.update(authorized=True,approved_scope=d['scope_digest'],status='ready',error=None)
-            elif body.action=='stop':d['status']='stopping' if d['status'] in ('running','waiting_resource') else 'stopped'
-            elif body.action=='cancel':d.update(status='cancelled',authorized=False)
+            elif body.action=='stop':
+                apply_stop(d, 'stopping')
+            elif body.action=='cancel':
+                d.pop('scope_review_return', None)
+                d.update(status='cancelled', authorized=False)
             elif body.action=='resume':
                 if not d['authorized'] or d['status'] not in ('stopped','failed','budget_exhausted','needs_reconciliation','ready'):raise Conflict('training_not_resumable')
                 if any(a['status']=='unknown' for a in self.account.attempts(db,eid)) and not body.acknowledge_unknown:raise Conflict('training_unknown_attempt_acknowledgement_required')
@@ -307,7 +347,10 @@ class Training:
         with self.account.db() as db:
             d=self.account.get(db,eid,pid)
             if d['revision']!=revision:raise Conflict('training_revision_conflict')
-            d.update(status=status if d['status'] in ('running','waiting_resource') else 'stopped',revision=d['revision']+1);self.account.save(db,d);self.account.event(db,eid,'stop_requested',actor=actor)
+            apply_stop(d, status)
+            d['revision'] += 1
+            self.account.save(db,d)
+            self.account.event(db,eid,'stop_requested',actor=actor)
     def launch(self,eid,pid,actor,revision):
         if not self.readiness()['available']:raise Conflict('training_backend_unavailable')
         with self.account.db() as db:
@@ -315,7 +358,15 @@ class Training:
             if d['revision']!=revision:raise Conflict('training_revision_conflict')
             if not d['authorized'] or d.get('approved_scope')!=d['scope_digest'] or not d['budget']:raise Conflict('training_user_budget_and_launch_decision_required')
             if d['status'] not in ('ready','failed'):raise Conflict('training_not_launchable')
-            self.account.validate_pending_holdouts(db,d,self.account.attempts(db,eid))
+            attempts = self.account.attempts(db, eid)
+            self.account.validate_pending_holdouts(db, d, attempts)
+            if actor.get('kind') == 'agent':
+                complete = {a['unit_id'] for a in attempts
+                            if a['status'] == 'completed' and a['scope_digest'] == d['scope_digest']}
+                pending = next((u for u in sorted(d['plan']['units'], key=lambda u: u['phase'] == 'evaluate')
+                                if u['id'] not in complete), None)
+                if pending:
+                    self.account._unit_budget(db, d, pending, attempts)
             selected=self.s.gpu_settings.frozen(d['conversation_id'])
             if selected and d['plan']['gpu_uuid']!=selected.gpu_uuid and d.get('execution_gpu_override')!={'gpu_uuid':d['plan']['gpu_uuid'],'gpu_selection_revision':selected.revision}:raise Conflict('training_gpu_selection_mismatch')
             wall,gpu=self.account.usage(db,eid)
@@ -341,4 +392,4 @@ class Training:
         return self.view(eid,pid)
     def prompt(self,pid):
         rows=[{'id':v.id,'title':v.plan.title,'status':v.status,'revision':v.revision,'run_id':v.run_id,'authorized':v.authorized,'budget':v.budget.model_dump() if v.budget else None,'used_wall_seconds':v.used_wall_seconds,'used_gpu_seconds':v.used_gpu_seconds,'error':v.error,'attempt_window':v.attempt_window.model_dump() if v.attempt_window else None} for v in self.list(pid)]
-        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. list returns execution_defaults with the user-selected GPU. Never silently prepare a CPU/different-GPU plan when a conversation GPU is selected; mismatches must be corrected. For stable upstream feature files, propose sha256_cached to reuse verified SHA-256 values while checking identity/size/mtime/ctime before and after units; changed files are rehashed and must match the reviewed digest. Strict and per-run modes remain available. Execution settings can be reviewed directly in the Training panel without regenerating data or snapshots. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. Prepare internally on the same experiment; the user reviews one concrete plan, input verification policy and training budget in the Training panel. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'
+        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. list returns execution_defaults with the user-selected GPU. Never silently prepare a CPU/different-GPU plan when a conversation GPU is selected; mismatches must be corrected. For stable upstream feature files, propose sha256_cached to reuse verified SHA-256 values while checking identity/size/mtime/ctime before and after units; changed files are rehashed and must match the reviewed digest. Strict and per-run modes remain available. Execution settings can be reviewed directly in the Training panel without regenerating data or snapshots. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. The user reviews the initial plan and budget in Training. In continuous mode after a failed fit, verify the repair, prepare the same experiment with its frozen inputs, protocol, matrix and resources, then call retry with the returned revision if it is ready and authorized. Keep repair notes outside the protocol. Do not request another review for an authorized same-scope retry. Only request a user decision for a changed scope, exhausted allowance, explicit stop, unresolved execution state or sealed-test recovery. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'

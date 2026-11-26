@@ -68,7 +68,7 @@ patch the PNG.
 
 Compose the initial figure from the verified inputs, operations and outputs.
 Use color, symbols and imagery when they convey a distinction or explain a
-step. A conceptual diagram can be generated directly from its verified brief.
+step. For generic single pathology methods figures, follow pathology-manuscript-figure-planning/references/method-composition.md: attach the study-specific composition board and any selected modality references in the documented order.
 
 For a modality transition, identify the input, operation and target in the verified
 blueprint. Attach matching licensed public images in the first request using

@@ -84,6 +84,8 @@ if manifest["phase"]=="evaluate":
     assert waiting.status=='draft' and not waiting.authorized
     assert waiting.used_wall_seconds==failed.used_wall_seconds
     assert waiting.attempts==failed.attempts and exposure()==initial_record
+    waiting = prepare(waiting, {**raw, 'snapshot_id': snap['id']})
+    assert waiting.status == 'draft' and not waiting.authorized
 
     # A stale receipt cannot authorize a modified plan and concurrent foreign
     # exposure must continue to block the original attempt.

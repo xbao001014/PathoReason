@@ -237,6 +237,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
                 self._check_holdout_exposure(eid,unit['id'],
                                             records.get(subject,{'count':baseline,'attempts':[]}),review)
             reviews[unit['id']]=review
+            doc.pop('scope_review_return', None)
             doc.update(status='draft',authorized=False,error=None,revision=doc['revision']+1)
             self.save(db,doc)
             self.event(db,eid,'holdout_retry_reviewed',unit_id=unit['id'],review=review)

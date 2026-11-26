@@ -19,8 +19,8 @@ def environment(tmp_path_factory):
     return freeze_environment(root/'env',sys.executable,[],[sys.executable],root)
 
 
-def setup_plan(fixture,environment,script=None,units=2):
-    s,_,request,r=fixture;formal_runtime(r);v=study(s);pid=v.project_id;cid=s.store.conversations(pid)[0]['id']
+def setup_plan(fixture,environment,script=None,units=2,*,study_turns=2):
+    s,_,request,r=fixture;formal_runtime(r);v=study(s,turns=study_turns);pid=v.project_id;cid=s.store.conversations(pid)[0]['id']
     root=s.data/'templates'/'fixture'/'1';root.mkdir(parents=True)
     script=script or '''import json,os,pathlib
 out=pathlib.Path(os.environ['PATHOREASON_OUTPUT_DIR'])
@@ -146,12 +146,22 @@ def test_failure_repair_reuses_budget_and_plan_scope_but_keeps_original(fixture,
     check=op('check','repair-check',task_id=task['id'],expected_revision=2)
     snap=op('freeze','repair-freeze',task_id=task['id'],expected_revision=2,check_id=check['id'])
     body=body.model_copy(update={'experiment_id':p.id,'expected_revision':failed.revision,'plan':body.plan.model_copy(update={'snapshot_id':snap['id']})})
-    repaired=s.training.prepare(v.project_id,cid,body,{'kind':'engineering_fixture'})
-    assert repaired.authorized and repaired.used_wall_seconds==failed.used_wall_seconds
-    s.training.launch(p.id,v.project_id,{'kind':'engineering_fixture'},repaired.revision)
+    actor = {'kind': 'engineering_fixture'}
+    changed = body.model_copy(update={'plan': body.plan.model_copy(update={'protocol': 'Unreviewed edit'})})
+    draft = s.training.prepare(v.project_id, cid, changed, actor)
+    assert draft.status == 'draft' and not draft.authorized
+    with pytest.raises(Conflict, match='user_budget'):
+        s.training.launch(p.id, v.project_id, actor, draft.revision)
+    repaired = s.training.prepare(v.project_id, cid, body.model_copy(update={'expected_revision': draft.revision}), actor)
+    assert repaired.status == 'ready' and repaired.authorized
+    assert repaired.used_wall_seconds == failed.used_wall_seconds
+    assert repaired.attempt_window == failed.attempt_window and repaired.budget == failed.budget
+    assert any(e['kind'] == 'approved_scope_restored' for e in repaired.events)
+    s.training.launch(p.id, v.project_id, actor, repaired.revision)
     done=wait(s,p.id,v.project_id);assert done.status=='completed',done.model_dump()
     assert done.attempts[0]==old and done.used_wall_seconds>failed.used_wall_seconds
-    with s.training.account.db() as db:assert db.execute('SELECT count(*) FROM training_plan_revisions WHERE experiment_id=?',(p.id,)).fetchone()[0]==2
+    assert done.attempts[1]['attempt_window_id'] == old['attempt_window_id']
+    with s.training.account.db() as db:assert db.execute('SELECT count(*) FROM training_plan_revisions WHERE experiment_id=?',(p.id,)).fetchone()[0]==3
     from pathoreason.training_contracts import TrainingAuditQuery
     old_audit=s.training.audit(v.project_id,p.id,TrainingAuditQuery(run_id=old['run_id']))
     assert old_audit['attempts'][0]['status']=='failed'
@@ -286,6 +296,84 @@ def test_user_confirmation_binds_goal_and_receipt_continues_automatically(fixtur
     asyncio.run(case())
 
 
+@pytest.mark.parametrize('action', [None, 'pause', 'cancel'])
+def test_panel_launch_during_another_turn_survives_stale_approval_checkpoint(fixture, environment, action):
+    from pathoreason.goals import GoalCheckpoint, GoalControl, Goals
+    from test_goals import accepted, finish
+
+    s, runtime, project, cid, request, _, draft, body, _ = setup_plan(
+        fixture, environment, 'raise ValueError("synthetic first failure")\n', units=1, study_turns=4)
+
+    async def case():
+        s.goals.start = lambda: None
+        runtime.hold = True
+        first = await s.submit(cid, {**request, 'request_key': 'prepare-race', 'skill_id': None,
+                                     'artifact_ids': [], 'goal_mode': 'continuous'})
+        prepared_tid = first['turn']['id']
+        await accepted(s, prepared_tid)
+        prepared = s.training.prepare(project.project_id, cid, body.model_copy(update={
+            'experiment_id': draft.id, 'expected_revision': draft.revision,
+        }), {'kind': 'agent', 'turn_id': prepared_tid})
+
+        def pending_approval(tid, revision):
+            s.goals.checkpoint(GoalCheckpoint(
+                turn_id=tid, grant=s.guidance.grant(tid), expected_revision=revision,
+                outcome='needs_input', summary='Review the training budget in Training.'))
+
+        pending_approval(prepared_tid, s.goals.view(cid).revision)
+        await finish(s, runtime, prepared_tid)
+        assert s.goals.view(cid).state == 'waiting_input'
+        followup = await s.submit(cid, {**request, 'request_key': 'older-status-turn', 'skill_id': None,
+                                        'artifact_ids': [], 'goal_mode': 'continuous'})
+        tid = followup['turn']['id']
+        await accepted(s, tid)
+        revision = s.goals.view(cid).revision
+
+        launched = approve(s, cid, prepared)
+        assert s.goals.view(cid).revision == revision
+        assert any(e['kind']=='goal_binding_deferred' for e in launched.events)
+        failed = await asyncio.to_thread(wait, s, draft.id, project.project_id)
+        assert failed.status == 'failed' and len(failed.attempts) == 1
+        await s.goals.tick()
+        assert s.goals.view(cid).revision == revision
+
+        pending_approval(tid, revision)
+        await finish(s, runtime, tid)
+        assert s.goals.view(cid).state == 'waiting_input'
+        if action:
+            await s.goals.control(cid, GoalControl(action=action, expected_revision=s.goals.view(cid).revision))
+        # Re-open the controller over the same database before it observes the receipt.
+        s.goals = Goals(s)
+        s.goals.start = lambda: None
+        await s.goals.tick()
+        goal = s.goals.view(cid)
+        if action:
+            if action == 'pause':
+                assert goal.state == 'paused' and goal.reason == 'user_paused'
+                assert goal.wait_for.run_id == launched.run_id
+            else:
+                assert goal.state == 'cancelled' and goal.reason == 'user_cancelled'
+                assert goal.wait_for is None
+            await s.goals.tick()
+            assert len(runtime.calls) == 2
+        else:
+            assert goal.state == 'active' and goal.reason == 'goal_training_needs_repair'
+            await s.goals.tick()
+            auto = s.store.turns(cid)[-1]
+            await accepted(s, auto['id'])
+            assert s.view(auto)['origin'] == 'goal' and len(runtime.calls) == 3
+            assert launched.run_id in runtime.calls[-1][3]
+
+        with s.store.connect() as db:
+            assert not db.execute('SELECT 1 FROM goal_training_handoffs').fetchone()
+        current = s.training.view(draft.id)
+        assert current.run_id == launched.run_id and current.attempt_window == launched.attempt_window
+        assert current.attempts == failed.attempts
+        await s.close()
+
+    asyncio.run(case())
+
+
 def test_agent_launch_during_goal_turn_does_not_invalidate_checkpoint(fixture,environment):
     from test_goals import accepted,finish
     from pathoreason.goals import GoalCheckpoint
@@ -297,9 +385,12 @@ def test_agent_launch_during_goal_turn_does_not_invalidate_checkpoint(fixture,en
         tid=first['turn']['id'];await accepted(s,tid)
         linked=s.training.prepare(v.project_id,cid,body.model_copy(update={'experiment_id':p.id,'expected_revision':failed.revision}),{'kind':'agent','turn_id':tid})
         revision=s.goals.view(cid).revision
-        launched=s.training.launch(p.id,v.project_id,{'kind':'agent','turn_id':tid},linked.revision)
+        retry = TrainingToolInput(turn_id=tid, grant=s.guidance.grant(tid), operation='retry',
+                                  experiment_id=p.id, expected_revision=linked.revision, idempotency_key='retry-goal')
+        launched = s.training.call(retry)
+        assert launched['attempt_window'] == failed.attempt_window.model_dump()
         assert s.goals.view(cid).revision==revision
-        s.goals.checkpoint(GoalCheckpoint(turn_id=tid,grant=s.guidance.grant(tid),expected_revision=revision,outcome='waiting',summary='Waiting for receipt',wait_for={'kind':'training_run','run_id':launched.run_id}))
+        s.goals.checkpoint(GoalCheckpoint(turn_id=tid,grant=s.guidance.grant(tid),expected_revision=revision,outcome='waiting',summary='Waiting for receipt',wait_for={'kind':'training_run','run_id':launched['run_id']}))
         await finish(s,r,tid)
         assert s.goals.view(cid).state=='waiting'
         done=await asyncio.to_thread(wait,s,p.id,v.project_id);assert done.status=='failed'

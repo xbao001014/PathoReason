@@ -2,7 +2,7 @@
 name: pathology-manuscript-figure-planning
 description: Select and review evidence-backed main and supplementary figures for computational and digital pathology manuscripts. Use for figure plans and scientific figure revisions across MIL, clinical validation, reader studies, foundation models, multimodal and spatial studies, tissue atlases, imaging pipelines, benchmarks, and evidence syntheses.
 metadata:
-  version: "0.10.1"
+  version: "0.10.4"
 ---
 
 # 病理论文配图规划
@@ -20,7 +20,7 @@ metadata:
 
 涉及二分类决策曲线、概率校准、少量重复的基线比较或方法图中的 H&E 输入时，读取[临床预测图与真实切片示例](references/clinical-figure-design.md)。成图前先锁定各面板自己的比较组、分析单位、事件与分母。作者提供配图时在设计确认中说明借用哪些视觉元素；按需加载该指南中的对应 PNG 对照。病例证据面板使用可追溯的项目原像素。
 
-方法图依据本研究已核实的输入、操作和输出构图。用节点表示处理步骤，用箭头表示实际数据流；颜色、符号或局部图像只在有助于区分对象、解释操作或辨认模态时使用。涉及模态转换或融合时，按[模态参照与构图](references/modality-conditions.md)选择首次生图所需的真实参照。
+通用单幅方法图默认采用**项目专属构图样张（方案 B）**。先依据本研究的标签、分析单位和真实连接绘制一张完整样张，再将它与适用的模态参照一起送入首轮生图。样张同时示范对象形态、标签位置、留白与箭头端点。按[样张制作、实测输入与提示词](references/method-composition.md)执行；涉及模态转换或融合时，按[模态参照与构图](references/modality-conditions.md)匹配外观。已冻结的 canonical 面板走下文的宿主路线。
 
 ## 图件计划交付
 
