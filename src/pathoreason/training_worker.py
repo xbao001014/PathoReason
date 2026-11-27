@@ -148,11 +148,17 @@ def execute_unit(account, doc, request, unit, view, slot, files, prepared, gpu, 
                 if file_digest(path, check) != sha:
                     raise ValueError('training_dependency_output_changed')
                 dependencies.append({'unit_id': dependency, 'name': name, 'path': path, 'sha256': sha})
-        policy = fit_policy(doc, request, unit, files, dependencies, gpu, check, performance_cache)
+        policy = None if doc['plan'].get('purpose')=='gpu_pilot' or doc['plan'].get('execution_profiles') else fit_policy(doc, request, unit, files, dependencies, gpu, check, performance_cache)
         active_policy = policy if policy and policy['mode'] != 'disabled' else None
         atomic(inputs/'manifest.json', {'files': files, 'dependencies': dependencies,
+                                       'unit_id': unit['id'],
                                        'parameters': unit['parameters'], 'phase': unit['phase'],
                                        'split_input_id': unit.get('split_input_id'),
+                                       'gpu_pilot': doc['plan'].get('gpu_pilot'),
+                                       'pilot_samples': unit.get('pilot_samples'),
+                                       'execution_profile': (doc['plan'].get('execution_profiles') or {}).get(unit['id']),
+                                       'snapshot_id': doc['plan']['snapshot_id'],
+                                       'gpu_uuid': doc['plan']['gpu_uuid'],
                                        **({'performance_preflight': active_policy} if active_policy else {})})
         args = [arg.replace('{inputs}', str(inputs/'manifest.json')).replace('{output}', str(output))
                 .replace('{device}', 'cuda:0' if gpu else 'cpu') for arg in unit['args']]
@@ -208,6 +214,8 @@ def main(root):
             if request.get('input_preflight') is not None:
                 receipt=preflight_bindings(plan,Path(request['snapshot']['path'])/'code')
                 receipt['plan_digest']=digest(plan)
+                if 'gpu_pilot_capable' in request['input_preflight']:
+                    receipt['gpu_pilot_capable']='gpu-pilot-capability.json' in request['source_files']
                 if receipt!=request['input_preflight']:raise ValueError('training_input_preflight_changed')
             env = request['environment']
             verify_tree(Path(env['path'])/'runtime', env['binding']['files'])

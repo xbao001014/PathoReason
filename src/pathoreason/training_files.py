@@ -225,6 +225,10 @@ def csv_references(path):
 
 def validate_input_references(plan):
     """Fail preparation if a unit's CSV names data absent from its reviewed inputs."""
+    if plan.get('purpose')=='gpu_pilot':
+        from .gpu_pilot_data import validate_pilot_inputs
+        validate_pilot_inputs(plan)
+        return
     inputs={f['id']:f for f in plan['inputs']};references={}
     for f in plan['inputs']:
         if Path(f['path']).suffix.lower()=='.csv':references[f['id']]=list(csv_references(f['path']))

@@ -187,13 +187,22 @@ def test_agent_exhaustion_does_not_spend_or_stop_training(fixture,environment):
     asyncio.run(case())
 
 
-def test_frozen_input_change_is_failure_not_false_completion(fixture,environment):
+def test_frozen_input_change_is_failure_not_false_completion(fixture,environment,monkeypatch):
     s,r,v,cid,request,task,p,body,_=setup_plan(fixture,environment,units=1)
     file=s.data/'projects'/v.project_id/'input.json';file.write_text('[1,2,3]')
     raw=body.plan.model_dump();raw['inputs']=[dict(id='feature',path=str(file),sha256=file_digest(file),role='development',subject_id='synthetic_subject',prior_test_exposures=0)]
     raw['units'][0]['input_ids']=['feature']
     body=body.model_copy(update={'experiment_id':p.id,'expected_revision':p.revision,'plan':TrainingPlan.model_validate(raw)})
-    p=s.training.prepare(v.project_id,cid,body,{'kind':'fixture'});file.write_text('[9,9,9]')
+    p=s.training.prepare(v.project_id,cid,body,{'kind':'fixture'})
+    # Change only after the approval/launch preflights, immediately before the
+    # detached supervisor starts. Earlier changes are now rejected at review.
+    import pathoreason.training_service as module
+    original=module.subprocess.Popen
+    def dispatch(command,*args,**kwargs):
+        if isinstance(command,list) and command and 'from pathoreason.training_worker import main' in str(command[-1]):
+            file.write_text('[9,9,9]')
+        return original(command,*args,**kwargs)
+    monkeypatch.setattr(module.subprocess,'Popen',dispatch)
     approve(s,cid,p);failed=wait(s,p.id,v.project_id)
     assert failed.status=='failed' and failed.error=='training_input_changed'
     assert failed.used_wall_seconds>0 and failed.used_gpu_seconds==0 and not failed.attempts

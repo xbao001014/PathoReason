@@ -1,0 +1,30 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "precision": {
+      "default": "fp32",
+      "enum": [
+        "fp32",
+        "bf16"
+      ],
+      "title": "Precision",
+      "type": "string"
+    },
+    "cpu_prefetch": {
+      "default": 0,
+      "maximum": 4,
+      "minimum": 0,
+      "title": "Cpu Prefetch",
+      "type": "integer"
+    },
+    "gpu_prefetch": {
+      "default": 0,
+      "maximum": 2,
+      "minimum": 0,
+      "title": "Gpu Prefetch",
+      "type": "integer"
+    }
+  },
+  "title": "GpuExecutionProfile",
+  "type": "object"
+}

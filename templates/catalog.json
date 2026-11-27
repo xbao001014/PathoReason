@@ -1,5 +1,5 @@
 {
-  "recommended_template": "mil-classification/1.0.5",
+  "recommended_template": "mil-classification/1.0.6",
   "templates": [
     {
       "template": "mil-classification/1.0.0",
@@ -80,6 +80,19 @@
       "execution_ready": false,
       "changes": [
         "Declare the generic protected repair lifecycle in every newly materialized task workspace; preserve existing templates."
+      ]
+    },
+    {
+      "template": "mil-classification/1.0.6",
+      "manifest_sha256": "32d26be1d66f89f65738ccc2021e61a3ae313b4af3e3a648dec7b5ecee84befe",
+      "supported_models": [
+        "MEAN_MIL",
+        "MAX_MIL",
+        "AB_MIL"
+      ],
+      "execution_ready": false,
+      "changes": [
+        "Separate, budgeted train-only GPU pilot; freeze verified precision and prefetch profiles before formal CUDA approval."
       ]
     }
   ]

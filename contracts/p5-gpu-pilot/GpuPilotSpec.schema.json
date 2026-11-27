@@ -1,0 +1,121 @@
+{
+  "$defs": {
+    "GpuExecutionProfile": {
+      "additionalProperties": false,
+      "properties": {
+        "precision": {
+          "default": "fp32",
+          "enum": [
+            "fp32",
+            "bf16"
+          ],
+          "title": "Precision",
+          "type": "string"
+        },
+        "cpu_prefetch": {
+          "default": 0,
+          "maximum": 4,
+          "minimum": 0,
+          "title": "Cpu Prefetch",
+          "type": "integer"
+        },
+        "gpu_prefetch": {
+          "default": 0,
+          "maximum": 2,
+          "minimum": 0,
+          "title": "Gpu Prefetch",
+          "type": "integer"
+        }
+      },
+      "title": "GpuExecutionProfile",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "parent_experiment_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Parent Experiment Id",
+      "type": "string"
+    },
+    "parent_plan_digest": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Parent Plan Digest",
+      "type": "string"
+    },
+    "profiles": {
+      "items": {
+        "$ref": "#/$defs/GpuExecutionProfile"
+      },
+      "maxItems": 8,
+      "minItems": 2,
+      "title": "Profiles",
+      "type": "array"
+    },
+    "sample_bags": {
+      "default": 4,
+      "maximum": 16,
+      "minimum": 2,
+      "title": "Sample Bags",
+      "type": "integer"
+    },
+    "repeats": {
+      "default": 2,
+      "maximum": 4,
+      "minimum": 2,
+      "title": "Repeats",
+      "type": "integer"
+    },
+    "warmup_steps": {
+      "default": 1,
+      "maximum": 4,
+      "minimum": 1,
+      "title": "Warmup Steps",
+      "type": "integer"
+    },
+    "measured_steps": {
+      "default": 4,
+      "maximum": 16,
+      "minimum": 2,
+      "title": "Measured Steps",
+      "type": "integer"
+    },
+    "max_loss_relative_error": {
+      "default": 0.02,
+      "exclusiveMinimum": 0,
+      "maximum": 0.1,
+      "title": "Max Loss Relative Error",
+      "type": "number"
+    },
+    "max_gradient_relative_error": {
+      "default": 0.05,
+      "exclusiveMinimum": 0,
+      "maximum": 0.2,
+      "title": "Max Gradient Relative Error",
+      "type": "number"
+    },
+    "min_speedup": {
+      "default": 1.05,
+      "maximum": 2.0,
+      "minimum": 1.0,
+      "title": "Min Speedup",
+      "type": "number"
+    },
+    "min_vram_headroom": {
+      "default": 0.15,
+      "maximum": 0.5,
+      "minimum": 0.05,
+      "title": "Min Vram Headroom",
+      "type": "number"
+    }
+  },
+  "required": [
+    "parent_experiment_id",
+    "parent_plan_digest",
+    "profiles"
+  ],
+  "title": "GpuPilotSpec",
+  "type": "object"
+}

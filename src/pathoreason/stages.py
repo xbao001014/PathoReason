@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         self.idle_training(db,row['project_id'])
         if h.stage_id in ('baseline','innovation') and not h.training_run_ids:raise ValueError('stage_experiment_receipt_required')
         for run in h.training_run_ids:
-            found=db.execute("SELECT a.document FROM training_attempts a JOIN training_experiments e ON e.id=a.experiment_id WHERE e.project_id=? AND json_extract(a.document,'$.run_id')=?",(row['project_id'],run)).fetchall()
+            found=db.execute("SELECT a.document FROM training_attempts a JOIN training_experiments e ON e.id=a.experiment_id WHERE e.project_id=? AND COALESCE(json_extract(e.document,'$.plan.purpose'),'formal')='formal' AND json_extract(a.document,'$.run_id')=?",(row['project_id'],run)).fetchall()
             if not found or not any(json.loads(r[0])['status']=='completed' for r in found):raise Conflict('stage_completed_run_required')
             if any(json.loads(r[0])['status'] in ('running','unknown') for r in found):raise Conflict('stage_training_not_terminal')
     def settled(self,db,row,goal,checkpoint):
@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         for run in raw['training_run_ids']:
             for rec in db.execute('SELECT document FROM training_experiments WHERE project_id=?',(row['project_id'],)):
                 e=json.loads(rec[0])
-                if e.get('run_id')==run:runs.append({k:e.get(k) for k in ('id','run_id','plan_digest','scope_digest','status','budget') } | {'snapshot_id':e['plan']['snapshot_id'],'environment_id':e['plan']['environment_id'],'task_id':e['plan']['task_id'],'evaluation':e['plan']['evaluation']})
+                if e.get('run_id')==run and e['plan'].get('purpose','formal')=='formal':runs.append({k:e.get(k) for k in ('id','run_id','plan_digest','scope_digest','status','budget') } | {'snapshot_id':e['plan']['snapshot_id'],'environment_id':e['plan']['environment_id'],'task_id':e['plan']['task_id'],'evaluation':e['plan']['evaluation']})
         package={'schema':'research-stage-handoff/1','project_id':row['project_id'],'source_conversation':row['conversation_id'],
             'source_turn_id':row['id'],'source_stage':w['stage_id'],'source_goal_id':goal['id'],
             'agent_report':{k:v for k,v in raw.items() if k not in ('workflow_revision','stage_id')},

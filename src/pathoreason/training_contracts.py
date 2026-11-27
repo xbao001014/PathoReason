@@ -32,9 +32,34 @@ class TrainingUnit(Strict):
     args:list[str]=Field(default_factory=list,max_length=100)
     input_ids:list[Identifier]=Field(default_factory=list,max_length=100000)
     split_input_id:Identifier|None=None
+    pilot_samples:list[Identifier]|None=None
     depends_on:list[Identifier]=Field(default_factory=list,max_length=1000)
     parameters:dict=Field(default_factory=dict)
     output_files:list[str]=Field(min_length=1,max_length=100)
+
+class GpuExecutionProfile(Strict):
+    precision:Literal['fp32','bf16']='fp32'
+    cpu_prefetch:int=Field(default=0,ge=0,le=4)
+    gpu_prefetch:int=Field(default=0,ge=0,le=2)
+
+class GpuPilotSpec(Strict):
+    parent_experiment_id:Identifier
+    parent_plan_digest:str=Field(pattern=r'^[a-f0-9]{64}$')
+    profiles:list[GpuExecutionProfile]=Field(min_length=2,max_length=8)
+    sample_bags:int=Field(default=4,ge=2,le=16)
+    repeats:int=Field(default=2,ge=2,le=4)
+    warmup_steps:int=Field(default=1,ge=1,le=4)
+    measured_steps:int=Field(default=4,ge=2,le=16)
+    max_loss_relative_error:float=Field(default=0.02,gt=0,le=0.1)
+    max_gradient_relative_error:float=Field(default=0.05,gt=0,le=0.2)
+    min_speedup:float=Field(default=1.05,ge=1.0,le=2.0)
+    min_vram_headroom:float=Field(default=0.15,ge=0.05,le=0.5)
+    @model_validator(mode='after')
+    def baseline(self):
+        if self.measured_steps<self.sample_bags:raise ValueError('gpu_pilot_must_measure_each_sample')
+        if self.profiles[0]!=GpuExecutionProfile():raise ValueError('gpu_pilot_fp32_baseline_required')
+        if len({(x.precision,x.cpu_prefetch,x.gpu_prefetch) for x in self.profiles})!=len(self.profiles):raise ValueError('gpu_pilot_duplicate_profile')
+        return self
 
 class TrainingPlan(Strict):
     title:str=Field(min_length=1,max_length=160)
@@ -49,9 +74,18 @@ class TrainingPlan(Strict):
     memory_gib:int=Field(default=16,ge=1,le=512)
     gpu_uuid:str|None=Field(default=None,pattern=r'^GPU-[a-fA-F0-9-]{36}$')
     proposed_budget:TrainingBudget|None=None
+    purpose:Literal['formal','gpu_pilot']='formal'
+    gpu_pilot:GpuPilotSpec|None=None
+    execution_profiles:dict[str,GpuExecutionProfile]|None=None
     @model_validator(mode='after')
     def coherent(self):
         files={f.id:f for f in self.inputs}
+        if self.purpose=='gpu_pilot' and (self.gpu_pilot is None or not self.gpu_uuid or self.evaluation!='development_only' or any(u.phase!='fit' for u in self.units)):
+            raise ValueError('gpu_pilot_requires_cuda_development_fit')
+        if self.purpose=='formal' and self.gpu_pilot is not None:raise ValueError('gpu_pilot_spec_on_formal_plan')
+        if self.purpose=='gpu_pilot' and (self.execution_profiles is not None or any(u.entrypoint!='gpu_pilot_runner.py' or u.output_files!=['gpu-pilot.json'] or u.depends_on for u in self.units)):
+            raise ValueError('gpu_pilot_bounded_entrypoint_required')
+        if self.execution_profiles is not None and set(self.execution_profiles)!={u.id for u in self.units if u.phase=='fit'}:raise ValueError('execution_profile_matrix_mismatch')
         if len(files)!=len(self.inputs) or len({u.id for u in self.units})!=len(self.units):raise ValueError('duplicate_training_identity')
         if not any(u.phase=='fit' for u in self.units):raise ValueError('fit_matrix_required')
         for unit in self.units:
@@ -81,7 +115,7 @@ class TrainingAuditQuery(Strict):
 class TrainingToolInput(TrainingAuditQuery):
     turn_id:Identifier
     grant:str=Field(min_length=1,max_length=128)
-    operation:Literal['list','inspect','audit','environment','prepare','repair','launch','stop','retry']
+    operation:Literal['list','inspect','audit','environment','prepare','repair','pilot_prepare','pilot_freeze','launch','stop','retry']
     idempotency_key:Identifier|None=None
     experiment_id:Identifier|None=None
     expected_revision:int|None=Field(default=None,ge=1)
@@ -133,4 +167,5 @@ class TrainingView(Strict):
     error:str|None=None
     approval_ready:bool=True
     input_preflight:dict|None=None
+    gpu_pilot_status:dict|None=None
     scientific_approval:Literal[False]=False

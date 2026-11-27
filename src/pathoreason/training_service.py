@@ -22,6 +22,10 @@ def plan_scope(plan):
         csvs=[i for i in unit['input_ids'] if Path(inputs[i]['path']).suffix.lower()=='.csv']
         if binding is not None and csvs!=[binding]:scoped['split_input_id']=binding
     if plan.get('input_verification','sha256_each_use')!='sha256_each_use':scope['input_verification']=plan['input_verification']
+    if plan.get('purpose','formal')!='formal':
+        scope.update(purpose=plan['purpose'],gpu_pilot=plan.get('gpu_pilot'))
+        for unit,scoped in zip(plan['units'],scope['units']):scoped['pilot_samples']=unit.get('pilot_samples')
+    if plan.get('execution_profiles') is not None:scope['execution_profiles']=plan['execution_profiles']
     return digest(scope)
 
 
@@ -74,6 +78,7 @@ class Training:
         validate_input_references(plan)
         result=preflight_bindings(plan,Path(snapshot['path'])/'code')
         result['plan_digest']=digest(plan)
+        result['gpu_pilot_capable']='gpu-pilot-capability.json' in snapshot['code']['files']
         verifier.save()
         return result
     def list(self,pid):
@@ -87,7 +92,9 @@ class Training:
         ready=True
         if raw.get('prepared_turn_id'):
             ready=self.s.store.turn(raw['prepared_turn_id'])['status'] not in ACTIVE
-        return TrainingView.model_validate({**{k:v for k,v in raw.items() if k in TrainingView.model_fields},'approval_ready':ready})
+        from .training_gpu_pilot import pilot_status
+        pilot=pilot_status(self,raw)
+        return TrainingView.model_validate({**{k:v for k,v in raw.items() if k in TrainingView.model_fields},'approval_ready':ready and (pilot is None or pilot['ready']),'gpu_pilot_status':pilot})
     def run_view(self,pid,run_id):
         for v in self.list(pid):
             if v.run_id==run_id:return v
@@ -127,6 +134,7 @@ class Training:
             input_count=len(plan['inputs']),fit_units=sum(u['phase']=='fit' for u in plan['units']),evaluation_units=sum(u['phase']=='evaluate' for u in plan['units']),
             unit_count=len(plan['units']),attempt_count=len(attempts),recent_attempts=[{**{k:v for k,v in a.items() if k not in ('files','launch_spec')},'output_count':len(a.get('files',{}))} for a in attempts[-3:]],recent_events=events[:3],
             detail_hint='inspect with include_plan=true returns the full registered plan; prepare accepts a project-local plan_path without embedding the plan or saving a grant in that file.')
+        value['plan_summary'].update(purpose=plan.get('purpose','formal'),execution_profiles=plan.get('execution_profiles'),gpu_pilot=plan.get('gpu_pilot'))
         return value
     def load_plan(self,pid,body):
         if not body.plan_path:return body
@@ -172,6 +180,12 @@ class Training:
                     db.execute('INSERT OR IGNORE INTO training_environments VALUES(?,?,?)',(result['id'],pid,json.dumps(result)))
                 result={'environment_id':result['id'],'runtime':result['binding']['runtime'],'scope':'frozen_python_environment'}
             elif body.operation=='prepare':result=self.receipt(self.prepare(pid,row['conversation_id'],body,actor),body.include_plan)
+            elif body.operation=='pilot_prepare':
+                from .training_gpu_pilot import prepare_pilot
+                result=self.receipt(prepare_pilot(self,pid,row['conversation_id'],body,actor),body.include_plan)
+            elif body.operation=='pilot_freeze':
+                from .training_gpu_pilot import freeze_pilot
+                result=self.receipt(freeze_pilot(self,pid,row['conversation_id'],body,actor),body.include_plan)
             elif body.operation=='repair':
                 repaired=self.repair(pid,row['conversation_id'],body,actor)
                 link=self.s.goals.link(row['id'])
@@ -284,6 +298,8 @@ class Training:
                 if link:d['goal_id']=link['goal_id']
                 self.account.save(db,d)
             d['input_preflight']=input_preflight
+            if plan.get('purpose','formal')=='formal' and plan['gpu_uuid'] and 'gpu-pilot-capability.json' in snapshot['code']['files']:
+                d.setdefault('gpu_pilot_requirement',{'required':True,'status':'not_prepared'})
             self.account.save(db,d)
             # Never reset prior exposure when a new manifest or experiment appears.
             for f in plan['inputs']:
@@ -319,7 +335,9 @@ class Training:
     def decide(self,cid,eid,body):
         conv=self.s.store.conversation(cid,writable=True);self.s.formal.mode(cid);pid=conv['project_id'];actor={'kind':'user','conversation_id':cid}
         if body.action in ('authorize','resume'):
-            if not self.view(eid,pid).approval_ready:raise Conflict('training_preparation_turn_active')
+            view=self.view(eid,pid)
+            if view.gpu_pilot_status and not view.gpu_pilot_status['ready']:raise Conflict('training_gpu_pilot_required')
+            if not view.approval_ready:raise Conflict('training_preparation_turn_active')
             source=self.account.view(eid).get('prepared_turn_id')
             if source:self.s.goals.process(source)
         if body.execution and body.action!='authorize':raise ValueError('training_execution_requires_review')
@@ -354,6 +372,9 @@ class Training:
             if body.action=='authorize' and body.execution is None:
                 selected=self.s.gpu_settings.frozen(cid)
                 if selected and d['plan']['gpu_uuid']!=selected.gpu_uuid:raise ValueError('training_gpu_selection_mismatch')
+            if body.action in ('authorize','resume'):
+                from .training_gpu_pilot import require_pilot
+                require_pilot(d)
             if body.action in ('authorize','budget') or (body.action=='resume' and body.budget is not None):
                 if body.budget is None:raise ValueError('training_budget_required')
                 b=body.budget.model_dump();wall,gpu=self.account.usage(db,eid)
@@ -421,6 +442,8 @@ class Training:
         if not self.readiness()['available']:raise Conflict('training_backend_unavailable')
         with self.account.db() as db:
             d=self.account.get(db,eid,pid)
+            from .training_gpu_pilot import require_pilot
+            require_pilot(d)
             if d['revision']!=revision:raise Conflict('training_revision_conflict')
             if not d['authorized'] or d.get('approved_scope')!=d['scope_digest'] or not d['budget']:raise Conflict('training_user_budget_and_launch_decision_required')
             if d['status'] not in ('ready','failed'):raise Conflict('training_not_launchable')
@@ -442,7 +465,7 @@ class Training:
         input_preflight=self.input_preflight(pid,d['plan'])
         run_id='train_'+uuid.uuid4().hex;run=canonical(self.root/'runs'/run_id);run.mkdir(parents=True)
         controller=run/'controller'/'pathoreason';controller.mkdir(parents=True);(controller/'__init__.py').write_text('')
-        for name in ['training_worker.py','training_account.py','training_files.py','training_bindings.py','training_sandbox.py','training_restrictions.py','training_input_supply.py','training_fast_inputs.py','training_performance_preflight.py']:shutil.copy2(ROOT/'src/pathoreason'/name,controller/name)
+        for name in ['training_worker.py','training_account.py','training_files.py','training_bindings.py','gpu_pilot_data.py','training_sandbox.py','training_restrictions.py','training_input_supply.py','training_fast_inputs.py','training_performance_preflight.py']:shutil.copy2(ROOT/'src/pathoreason'/name,controller/name)
         request={'experiment_id':eid,'run_id':run_id,'database':str(self.s.store.path),'plan':d['plan'],'plan_digest':d['plan_digest'],'input_preflight':input_preflight,'budget_at_start':d['budget'],'input_digest_cache':str(self.root/'input-digests.json'),'gpu_locks':str(self.root/'gpu-locks'),'snapshot':snapshot,'environment':environment,'source_files':{k:{q:v[q] for q in ['sha256','size']} for k,v in snapshot['code']['files'].items()},'controller_files':manifest(controller)}
         if self.s.config.get('training_fast_cache'):
             request['training_fast_cache']=str(canonical(self.s.config['training_fast_cache']))
@@ -461,5 +484,5 @@ class Training:
         except Exception as exc:self.account.state(eid,run_id,'failed','training_spawn_failed:'+type(exc).__name__);raise
         return self.view(eid,pid)
     def prompt(self,pid):
-        rows=[{'id':v.id,'title':v.plan.title,'status':v.status,'revision':v.revision,'run_id':v.run_id,'authorized':v.authorized,'budget':v.budget.model_dump() if v.budget else None,'used_wall_seconds':v.used_wall_seconds,'used_gpu_seconds':v.used_gpu_seconds,'error':v.error,'attempt_window':v.attempt_window.model_dump() if v.attempt_window else None} for v in self.list(pid)]
-        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. list returns execution_defaults with the user-selected GPU. Never silently prepare a CPU/different-GPU plan when a conversation GPU is selected; mismatches must be corrected. For stable upstream feature files, propose sha256_cached to reuse verified SHA-256 values while checking identity/size/mtime/ctime before and after units; changed files are rehashed and must match the reviewed digest. Strict and per-run modes remain available. Execution settings can be reviewed directly in the Training panel without regenerating data or snapshots. For MIL fit units, declare split_input_id as an exact registered CSV ID in that unit input_ids, using the task-local input_bindings.resolve_split_input helper from mil-classification/1.0.4. Never infer a split from an ID prefix. Finish input_preflight after a plan change and before asking for confirmation; its plan/snapshot binding is checked again at launch. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. The user reviews the initial plan and budget in Training. In continuous mode after a failed fit, verify and freeze corrected task source, then call operation=repair with the same experiment_id, expected_revision, snapshot_id, reason and a fresh idempotency_key. Do not supply plan or plan_path and never append repair notes to protocol. The server preserves approved science and budgets and automatically queues eligible continuous retries. Checkpoint waiting with its actual run_id instead of asking for another confirmation. Keep repair notes outside the protocol. Do not request another review for an authorized same-scope retry. Only request a user decision for a changed scope, exhausted allowance, explicit stop, unresolved execution state or sealed-test recovery. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'
+        rows=[{'id':v.id,'title':v.plan.title,'purpose':v.plan.purpose,'gpu_pilot_status':v.gpu_pilot_status,'pilot_parent_experiment_id':v.plan.gpu_pilot.parent_experiment_id if v.plan.gpu_pilot else None,'status':v.status,'revision':v.revision,'run_id':v.run_id,'authorized':v.authorized,'budget':v.budget.model_dump() if v.budget else None,'used_wall_seconds':v.used_wall_seconds,'used_gpu_seconds':v.used_gpu_seconds,'error':v.error,'attempt_window':v.attempt_window.model_dump() if v.attempt_window else None} for v in self.list(pid)]
+        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. list returns execution_defaults with the user-selected GPU. Never silently prepare a CPU/different-GPU plan when a conversation GPU is selected; mismatches must be corrected. For stable upstream feature files, propose sha256_cached to reuse verified SHA-256 values while checking identity/size/mtime/ctime before and after units; changed files are rehashed and must match the reviewed digest. Strict and per-run modes remain available. Execution settings can be reviewed directly in the Training panel without regenerating data or snapshots. For GPU-pilot-capable CUDA tasks, call pilot_prepare on the unapproved formal draft and request only the separate pilot budget. After pilot completion call pilot_freeze on the parent latest revision; verify frozen profiles before asking for formal approval. Pilot approval does not authorize formal epochs. Keep all scientific parameters and effective batch fixed. For MIL fit units, declare split_input_id as an exact registered CSV ID in that unit input_ids, using the task-local input_bindings.resolve_split_input helper from mil-classification/1.0.4. Never infer a split from an ID prefix. Finish input_preflight after a plan change and before asking for confirmation; its plan/snapshot binding is checked again at launch. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. For supported formal CUDA plans, call pilot_prepare on the formal draft to prepare a separate, train-only GPU resource pre-experiment. Only execution precision/prefetch may vary; preserve scientific parameters and effective batch. The user approves its own budget first. After all pilot units complete, inspect reports and call pilot_freeze on the parent latest revision to verify and freeze profiles, then request formal approval. Pilot approval never authorizes formal epochs. Missing, failed or incomplete pilot reports cannot unlock formal training. The user reviews the initial plan and budget in Training. In continuous mode after a failed fit, verify and freeze corrected task source, then call operation=repair with the same experiment_id, expected_revision, snapshot_id, reason and a fresh idempotency_key. Do not supply plan or plan_path and never append repair notes to protocol. The server preserves approved science and budgets and automatically queues eligible continuous retries. Checkpoint waiting with its actual run_id instead of asking for another confirmation. Keep repair notes outside the protocol. Do not request another review for an authorized same-scope retry. Only request a user decision for a changed scope, exhausted allowance, explicit stop, unresolved execution state or sealed-test recovery. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'
