@@ -67,3 +67,19 @@ def test_offer_uses_same_field_feedback_without_side_effects(monkeypatch, tmp_pa
     body = json.loads(results[0]['result']['content'][0]['text'])
     assert ['turn_id'] in [e['loc'] for e in body['issues']]
     assert not calls
+
+
+def test_every_registered_host_tool_is_visible_to_formal_sessions(monkeypatch, tmp_path):
+    from pathoreason.permission_settings import formal_rules, PermissionSettings
+    from test_permission_settings import action
+    result, calls = run_bridge(monkeypatch, tmp_path,
+        [{'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list'}])
+    assert not calls
+    names = [item['name'] for item in result[0]['result']['tools']]
+    assert 'innovation' in names
+    for mode in ('ask', 'auto', 'custom'):
+        rules = formal_rules('/workspace', PermissionSettings(mode=mode, bash='deny'))
+        for name in names:
+            assert action(rules, 'pathoreason_dialogue_' + name) == 'allow', name
+        assert action(rules, 'unregistered_host_tool') == 'deny'
+        assert action(rules, 'task') == 'deny'
