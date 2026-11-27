@@ -1,5 +1,5 @@
 {
-  "recommended_template": "mil-classification/1.0.4",
+  "recommended_template": "mil-classification/1.0.5",
   "templates": [
     {
       "template": "mil-classification/1.0.0",
@@ -67,6 +67,19 @@
       "execution_ready": false,
       "changes": [
         "Explicit split_input_id and task-local resolver, independent of CV/holdout names."
+      ]
+    },
+    {
+      "template": "mil-classification/1.0.5",
+      "manifest_sha256": "ea7ad44e7a950db212d3645eda94cd46781a8745fcf810efd17fd4a21c463a6e",
+      "supported_models": [
+        "MEAN_MIL",
+        "MAX_MIL",
+        "AB_MIL"
+      ],
+      "execution_ready": false,
+      "changes": [
+        "Declare the generic protected repair lifecycle in every newly materialized task workspace; preserve existing templates."
       ]
     }
   ]

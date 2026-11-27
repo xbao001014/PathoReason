@@ -227,7 +227,25 @@ def test_default_template_adopts_catalog_and_replays_legacy_key(setup):
     with pytest.raises(Conflict, match='idempotency_key_conflict'):
         ws.act(pid, {**request, 'template': 'mil-classification/1.0.2'}, actor)
     current = ws.act(pid, {**request, 'idempotency_key': 'current-default'}, actor)
-    assert current['template'] == ws.catalog()['recommended_template'] == 'mil-classification/1.0.4'
+    assert current['template'] == ws.catalog()['recommended_template'] == 'mil-classification/1.0.5'
     files = {f['file'] for f in ws.inspect_update(pid, old['id'], current['template'])['files']}
     assert {'mil_execution.py', 'vendor/utils/feature_io.py'} <= files
     assert ws.template('mil-classification/1.0.0')[0]['version'] == '1.0.0'
+
+
+def test_new_default_task_materializes_continuous_repair_lifecycle(setup):
+    fixture, pid, _ = setup
+    ws = TaskWorkspaces(fixture.store, fixture.data)
+    current = ws.act(pid, {'operation':'create', 'idempotency_key':'generic-loop-default',
+                          'objective':'Synthetic new experiment'}, {'kind':'engineering_fixture'})
+    code = ws.paths(pid, current['id'])[0] / 'code'
+    policy = (code / 'AGENTS.md').read_text()
+    assert current['template'] == 'mil-classification/1.0.5'
+    assert 'Continuous experiment lifecycle' in policy
+    assert 'call repair on the SAME approved experiment' in policy
+    assert 'initial concrete scope and independent training budget once' in policy
+    assert 'remaining budgets and per-unit attempts' in policy
+    assert 'non-continuous conversation does not enable automatic retries' in policy
+    assert (code / 'input_bindings.py').exists() and (code / 'train_unit.py').exists()
+    assert 'foldcsv-' not in (code / 'train_unit.py').read_text()
+    assert ws.template('mil-classification/1.0.4')[0]['version'] == '1.0.4'
