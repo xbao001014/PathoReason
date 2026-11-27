@@ -152,7 +152,7 @@ class Training:
         if body.operation=='audit':return self.audit(pid,body.experiment_id,body)
         if body.operation=='inspect':return self.receipt(self.view(body.experiment_id,pid),body.include_plan)
         if not body.idempotency_key:raise ValueError('training_idempotency_key_required')
-        key='agent:'+body.idempotency_key;signature=digest(body.model_dump(exclude={'grant','turn_id','plan_path','include_plan','run_id','unit_id','source_file','audit_offset','audit_limit'}))
+        key='agent:'+body.idempotency_key;signature=digest(body.model_dump(exclude={'grant','turn_id','plan_path','include_plan','run_id','unit_id','source_file','audit_offset','audit_limit'}|({'snapshot_id'} if body.snapshot_id is None else set())))
         with self.account.db() as db:
             old=db.execute('SELECT digest,result FROM training_requests WHERE project_id=? AND key=?',(pid,key)).fetchone()
             if old:
@@ -172,6 +172,17 @@ class Training:
                     db.execute('INSERT OR IGNORE INTO training_environments VALUES(?,?,?)',(result['id'],pid,json.dumps(result)))
                 result={'environment_id':result['id'],'runtime':result['binding']['runtime'],'scope':'frozen_python_environment'}
             elif body.operation=='prepare':result=self.receipt(self.prepare(pid,row['conversation_id'],body,actor),body.include_plan)
+            elif body.operation=='repair':
+                repaired=self.repair(pid,row['conversation_id'],body,actor)
+                link=self.s.goals.link(row['id'])
+                with self.account.db() as db:
+                    goal=db.execute('SELECT document FROM research_goals WHERE id=?',(link['goal_id'],)).fetchone() if link else None
+                goal=json.loads(goal[0]) if goal else None
+                # A continuous goal already has launch authority. Queue the
+                # verified repair within its existing allowance, not another review.
+                if repaired.authorized and repaired.status=='ready' and goal and goal['state']=='active':
+                    repaired=self.launch(repaired.id,pid,actor,repaired.revision)
+                result=self.receipt(repaired,body.include_plan)
             else:
                 v=self.view(body.experiment_id,pid)
                 if body.expected_revision!=v.revision:raise Conflict('training_revision_conflict')
@@ -191,6 +202,35 @@ class Training:
         if actor.get('kind')=='agent':
             turn=db.execute('SELECT status FROM turns WHERE id=?',(actor.get('turn_id'),)).fetchone()
             if not turn or turn[0]!='running':raise Conflict('training_turn_authority_required')
+    def repair(self,pid,cid,body,actor):
+        """Replace implementation only; scientific declarations come from approval."""
+        if not body.snapshot_id or not body.reason:raise ValueError('training_repair_snapshot_and_reason_required')
+        if body.plan is not None or body.plan_path is not None:raise ValueError('training_repair_cannot_replace_scientific_plan')
+        with self.account.db() as db:
+            current=self.account.get(db,body.experiment_id,pid)
+            if current['revision']!=body.expected_revision:raise Conflict('training_revision_conflict')
+            if not current.get('approved_scope') or not current.get('budget') or not (current['authorized'] or current.get('scope_review_return')):
+                raise Conflict('training_repair_requires_existing_approval')
+            approved=current.get('approved_plan')
+            if approved is None:
+                for (raw,) in db.execute('SELECT document FROM training_plan_revisions WHERE experiment_id=? ORDER BY revision DESC',(current['id'],)):
+                    candidate=json.loads(raw)['plan']
+                    if plan_scope(candidate)==current['approved_scope']:
+                        approved=candidate;break
+            if approved is None or plan_scope(approved)!=current['approved_scope']:raise Conflict('training_approved_plan_not_recoverable')
+            # The repair operation explicitly targets the approved protocol.
+            # Other pending changes (data, matrix, parameters, resources) cannot
+            # be discarded or authorized through this restricted operation.
+            comparison={**current['plan'],'protocol':approved['protocol']}
+            if plan_scope(comparison)!=current['approved_scope']:raise Conflict('training_repair_scientific_scope_changed')
+        plan=TrainingPlan.model_validate({**approved,'snapshot_id':body.snapshot_id})
+        repaired=self.prepare(pid,cid,body.model_copy(update={'operation':'prepare','plan':plan}),actor)
+        with self.account.db() as db:
+            self.account.event(db,current['id'],'technical_repair_prepared',actor=actor,reason=body.reason,
+                approved_scope=current['approved_scope'],budget_digest=digest(current['budget']),
+                previous_snapshot=current['plan']['snapshot_id'],snapshot_id=body.snapshot_id,
+                protocol_restored=current['plan']['protocol']!=approved['protocol'])
+        return self.view(repaired.id,pid)
     def python_catalog(self):
         candidates=[str(ROOT/'.venv/bin/python'),str(Path(self.s.config.get('legacy_root','/nonexistent'))/'.venv/bin/python'),*self.s.config.get('training_python_catalog',[])]
         return [p for p in dict.fromkeys(candidates) if Path(p).is_file()]
@@ -338,6 +378,7 @@ class Training:
                     self.account.event(db,eid,'attempt_window_opened',actor=actor,window=d['attempt_window'],previous_window_id=previous['id'] if previous else None,historical_attempt_count=len(attempts))
                 d.pop('scope_review_return', None)
                 d.update(authorized=True,approved_scope=d['scope_digest'],status='ready',error=None)
+                d['approved_plan']=d['plan']
             elif body.action=='stop':
                 apply_stop(d, 'stopping')
             elif body.action=='cancel':
@@ -410,6 +451,9 @@ class Training:
             self._actor_running(db,actor)
             current=self.account.get(db,eid,pid)
             if current['revision']!=revision or current['status']!=d['status']:raise Conflict('training_revision_conflict')
+            if actor.get('kind')=='agent' and actor.get('turn_id'):
+                goal=db.execute('SELECT g.document FROM research_goals g JOIN goal_turns t ON t.goal_id=g.id WHERE t.turn_id=?',(actor['turn_id'],)).fetchone()
+                if goal and json.loads(goal[0])['state']!='active':raise Conflict('training_continuous_goal_not_active')
             current.update(status='queued',run_id=run_id,revision=revision+1,controller=None,queued_at=time.time());self.account.save(db,current);self.s.goals.bind_training(db,current,run_id,actor);self.account.event(db,eid,'run_queued',actor=actor,run_id=run_id,plan_digest=d['plan_digest'],controller=request['controller_files'])
         command=[sys.executable,'-I','-B','-c','import sys;sys.path.insert(0,'+repr(str(run/'controller'))+');from pathoreason.training_worker import main;main('+repr(str(run))+')']
         try:
@@ -418,4 +462,4 @@ class Training:
         return self.view(eid,pid)
     def prompt(self,pid):
         rows=[{'id':v.id,'title':v.plan.title,'status':v.status,'revision':v.revision,'run_id':v.run_id,'authorized':v.authorized,'budget':v.budget.model_dump() if v.budget else None,'used_wall_seconds':v.used_wall_seconds,'used_gpu_seconds':v.used_gpu_seconds,'error':v.error,'attempt_window':v.attempt_window.model_dump() if v.attempt_window else None} for v in self.list(pid)]
-        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. list returns execution_defaults with the user-selected GPU. Never silently prepare a CPU/different-GPU plan when a conversation GPU is selected; mismatches must be corrected. For stable upstream feature files, propose sha256_cached to reuse verified SHA-256 values while checking identity/size/mtime/ctime before and after units; changed files are rehashed and must match the reviewed digest. Strict and per-run modes remain available. Execution settings can be reviewed directly in the Training panel without regenerating data or snapshots. For MIL fit units, declare split_input_id as an exact registered CSV ID in that unit input_ids, using the task-local input_bindings.resolve_split_input helper from mil-classification/1.0.4. Never infer a split from an ID prefix. Finish input_preflight after a plan change and before asking for confirmation; its plan/snapshot binding is checked again at launch. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. The user reviews the initial plan and budget in Training. In continuous mode after a failed fit, verify the repair, prepare the same experiment with its frozen inputs, protocol, matrix and resources, then call retry with the returned revision if it is ready and authorized. Keep repair notes outside the protocol. Do not request another review for an authorized same-scope retry. Only request a user decision for a changed scope, exhausted allowance, explicit stop, unresolved execution state or sealed-test recovery. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'
+        return '\nTraining experiments (independent of Agent allowance): '+json.dumps(rows,ensure_ascii=False)+'\nUse scripts/training.py and skills/training-execution/SKILL.md for the public executor. For explanations of completed behavior, use training operation=audit with experiment_id; distinguish frozen declarations, platform launch specifications, task runtime observations and stored/upstream input provenance. Missing historical receipts remain unknown; source options alone do not prove activation. list returns execution_defaults with the user-selected GPU. Never silently prepare a CPU/different-GPU plan when a conversation GPU is selected; mismatches must be corrected. For stable upstream feature files, propose sha256_cached to reuse verified SHA-256 values while checking identity/size/mtime/ctime before and after units; changed files are rehashed and must match the reviewed digest. Strict and per-run modes remain available. Execution settings can be reviewed directly in the Training panel without regenerating data or snapshots. For MIL fit units, declare split_input_id as an exact registered CSV ID in that unit input_ids, using the task-local input_bindings.resolve_split_input helper from mil-classification/1.0.4. Never infer a split from an ID prefix. Finish input_preflight after a plan change and before asking for confirmation; its plan/snapshot binding is checked again at launch. CSV paths do not inherit read permission: register referenced files and bind their IDs to each unit; list returns eligible input_roots, and scripts/training_inputs.py can bind explicit task-authored references into a new plan. An eligible root never grants directory-wide worker access. The user reviews the initial plan and budget in Training. In continuous mode after a failed fit, verify and freeze corrected task source, then call operation=repair with the same experiment_id, expected_revision, snapshot_id, reason and a fresh idempotency_key. Do not supply plan or plan_path and never append repair notes to protocol. The server preserves approved science and budgets and automatically queues eligible continuous retries. Checkpoint waiting with its actual run_id instead of asking for another confirmation. Keep repair notes outside the protocol. Do not request another review for an authorized same-scope retry. Only request a user decision for a changed scope, exhausted allowance, explicit stop, unresolved execution state or sealed-test recovery. A new user approval opens a fresh per-unit attempt window without erasing failed attempts, cumulative execution/GPU time or test exposures. Agent prepare/retry, ordinary resume and saving budget do not reset it. When attempts are exhausted, repair and present the SAME experiment for review and renewed attempts; do not routinely ask to raise the retry limit. Never treat permission auto-approval or compute.json as training authority. A background run continues without model calls; checkpoint waiting with kind=training_run and the registered run_id, then stop polling.\n'

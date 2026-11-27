@@ -81,7 +81,7 @@ class TrainingAuditQuery(Strict):
 class TrainingToolInput(TrainingAuditQuery):
     turn_id:Identifier
     grant:str=Field(min_length=1,max_length=128)
-    operation:Literal['list','inspect','audit','environment','prepare','launch','stop','retry']
+    operation:Literal['list','inspect','audit','environment','prepare','repair','launch','stop','retry']
     idempotency_key:Identifier|None=None
     experiment_id:Identifier|None=None
     expected_revision:int|None=Field(default=None,ge=1)
@@ -89,6 +89,7 @@ class TrainingToolInput(TrainingAuditQuery):
     extra_paths:list[str]=Field(default_factory=list,max_length=10)
     plan:TrainingPlan|None=None
     plan_path:str|None=Field(default=None,max_length=4096)
+    snapshot_id:str|None=Field(default=None,pattern=r'^[a-f0-9]{64}$')
     include_plan:bool=False
     reason:str|None=Field(default=None,max_length=2000)
 
