@@ -92,3 +92,54 @@ def test_endpoints_are_get_only_no_store_and_isolated(fixture,monkeypatch):
     detail=url+'/'+eid+'/attempts/'+a[0]['id'];assert client.get(detail).status_code==200
     assert client.get(url+'/wrong/attempts/'+a[0]['id']).status_code==404
     assert client.get(url+'/'+eid+'/attempts/wrong').status_code==404
+
+
+def rename_unit(s,eid,attempts,old,new):
+    with s.training.account.db() as db:
+        doc=s.training.account.get(db,eid)
+        for u in doc['plan']['units']:
+            if u['id']==old:u['id']=new
+            u['depends_on']=[new if x==old else x for x in u.get('depends_on',[])]
+        s.training.account.save(db,doc)
+        for a in attempts:
+            if a['unit_id']!=old:continue
+            old_output=Path(a['output']);new_unit=old_output.parent.with_name(new)
+            old_output.parent.rename(new_unit)
+            a.update(unit_id=new,output=str(new_unit/'output'))
+            db.execute('UPDATE training_attempts SET unit_id=?,document=? WHERE id=?',(new,json.dumps(a),a['id']))
+
+
+@pytest.mark.parametrize('unit_id',['fit-beta-0.5-holdout','fit-beta-2.0-holdout','fit:v1.2','0','x'*160])
+def test_public_identifier_components_read_real_epoch_and_log_files(fixture,unit_id):
+    s,pid,eid,attempts=setup(fixture);rename_unit(s,eid,attempts,'fit_b',unit_id)
+    a=attempts[-1];output=Path(a['output'])
+    (output/'epoch-3.json').write_text(json.dumps({'epoch':3,'train_loss':243.,'validation':{'macro_auc':.5}}))
+    (output/'worker.log').write_text('synthetic live log\n')
+    before=rows(s)
+    result=telemetry(s,pid,eid,a['id'])
+    assert result.last_epoch==3 and result.log=='synthetic live log\n' and not result.notices
+    assert result.points[-1]['metrics']['validation.macro_auc']==.5
+    assert project_progress(s,pid).experiments[0]['current']['last_epoch']==3
+    assert rows(s)==before
+
+
+@pytest.mark.parametrize('component',['.','..','../escape','x/../../escape','x\\escape','x\x00y','x'*161])
+def test_receipt_contract_rejects_path_escape_and_unbounded_components(fixture,component):
+    from pathoreason.training_progress import output_dir
+    s,_,_,attempts=setup(fixture)
+    for key in ['unit_id','run_id']:
+        attempt={**attempts[0],key:component}
+        with pytest.raises(ValueError):
+            with output_dir(s,attempt):pass
+
+
+def test_epoch_array_metrics_and_decimal_directory_symlink_remain_bounded(fixture):
+    s,pid,eid,attempts=setup(fixture);rename_unit(s,eid,attempts,'fit_b','fit-beta-0.5')
+    a=attempts[-1];out=Path(a['output'])
+    (out/'metrics.json').write_text(json.dumps({'epochs':[{'epoch':i,'train_loss':1./i} for i in range(1,9)]}))
+    assert telemetry(s,pid,eid,a['id']).last_epoch==8
+    (out/'metrics.json').unlink();out.rmdir()
+    outside=s.data/'outside-dotted';outside.mkdir();(outside/'worker.log').write_text('SECRET')
+    out.symlink_to(outside,target_is_directory=True)
+    result=telemetry(s,pid,eid,a['id'])
+    assert result.notices and 'SECRET' not in result.log

@@ -29,7 +29,7 @@ The matrix runs serially on CPU or the single selected GPU UUID. Evaluation foll
 
 ## Explicit split binding and preparation preflight
 
-For a MIL fit unit, set `split_input_id` to the exact registered CSV ID and include it in that unit's `input_ids`. IDs carry no fold or protocol meaning. Never select files by an ID prefix, a guessed fold name, or the first CSV found. The recommended `mil-classification/1.0.6` template retains `train_unit.py` and task-local `input_bindings.resolve_split_input`; the worker passes `split_input_id` in the input manifest. Keep existing researcher code/snapshots as evidence and create a checked new task revision when adapting older entrypoints.
+For a MIL fit unit, set `split_input_id` to the exact registered CSV ID and include it in that unit's `input_ids`. IDs carry no fold or protocol meaning. Never select files by an ID prefix, a guessed fold name, or the first CSV found. The recommended `mil-classification/1.0.7` template retains `train_unit.py` and task-local `input_bindings.resolve_split_input`; the worker passes `split_input_id` in the input manifest. Keep existing researcher code/snapshots as evidence and create a checked new task revision when adapting older entrypoints.
 
 For an initial plan or scientific scope change, complete task check/freeze and training prepare before presenting the Training panel for confirmation. For a code-only repair under existing approval, check/freeze source and use repair without another plan-and-budget confirmation. Prepare verifies the frozen entrypoint and explicit binding, file digests and per-unit CSV references; an ID-prefix selector is a preparation error. Inspect `input_preflight` (plan digest, snapshot, entrypoint digest and exact split ID). The confirmation and launch recheck these inputs; the controller binds the checked plan/snapshot, not the latest editable task directory. Static binding checks are not arbitrary program execution or scientific validation.
 
@@ -80,6 +80,8 @@ New public MIL tasks include a bounded performance preflight for CUDA fit units.
 
 支持 GPU 预实验的新 MIL 模板在正式 CUDA 训练前要求独立的资源预实验。先准备正式草案，再用 training `pilot_prepare` + `experiment_id`/`expected_revision` 创建预实验草案；仅请求该预实验预算的用户确认。不得把预实验批准当作正式训练批准。持久化的 `gpu_pilot_status` 是门禁事实；不要用旧的 30 秒 loader 探测代替此步骤。
 
-默认只比较 FP32/BF16、CPU 有序预取和 GPU 预取；学习率、有效 batch、采样量、epoch、候选模型参数及科研协议保持不变。只读已登记训练样本，覆盖最大 bag；验证和锁定测试特征不进入预实验沙箱。每个候选单元均使用独立模型/优化器，记录两次真实训练步吞吐、显存峰值、损失/梯度偏差及权重更新。缺报告、超时、基线 OOM 或数值失败不能放行正式训练。替代配置失败或无稳定收益时可显式冻结已核验 FP32 基线，不承诺必然提速或填满显存。
+默认保持 FP32，只比较 CPU 有序预取和 GPU 预取；学习率、有效 batch、采样量、epoch、候选模型参数及科研协议保持不变。只读已登记训练样本，覆盖最大 bag；验证和锁定测试特征不进入预实验沙箱。每个候选单元均使用独立模型/优化器，记录两次真实训练步吞吐、显存峰值、损失/梯度偏差及权重更新。缺报告、超时、基线 OOM 或数值失败不能放行正式训练。替代配置失败或无稳定收益时可显式冻结已核验 FP32 基线，不承诺必然提速或填满显存。
 
 预实验全部完成后核对报告，用 `pilot_freeze` + 正式实验最新版本核验并冻结逐单元执行配置，随后请求正式实验的独立预算确认。环境、GPU、数据、科研参数变化使预实验失效；纯技术修复可在既有授权、预算和次数内沿用冻结配置，但须注明未重新测量。持续模式沿用公共失败诊断→受保护 repair→原预算续行，不重置失败历史，不跨越用户暂停或科研审核。
+
+低精度限制：短预实验的初始损失/梯度一致不能证明跨 epoch 稳定。当前不自动冻结 BF16 为正式训练配置；历史批准和回执保留，相关方案标为 precision_review_required。只做 FP32 预取选型，数值稳定性专项完成前不要用手工改计划、快照或旧回执绕过门禁。验证塌缩先诊断，不把异常执行结果当机制反证；不通过改学习率、batch 或数据采样隐式救活。

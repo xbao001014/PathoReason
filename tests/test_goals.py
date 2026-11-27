@@ -379,3 +379,30 @@ def test_goal_http_routes_require_bridge_and_preserve_user_pause(fixture,monkeyp
         stopped=client.post('/api/v2/conversations/'+cid+'/goal',json={'action':'pause','expected_revision':1})
         assert stopped.status_code==200 and stopped.json()['state']=='paused'
         assert client.post('/internal/goal-checkpoint',json=check,headers={'Authorization':'Bearer '+s.guidance.token()}).status_code==409
+
+
+@pytest.mark.parametrize('change_objective',[False,True])
+def test_revision_detaches_old_wait_only_when_objective_changes(fixture,change_objective):
+    async def case():
+        s,r,v,cid,tid,body=await start(fixture)
+        checkpoint(s,cid,tid);await finish(s,r,tid)
+        wait={'kind':'training_run','run_id':'run_stopped_fixture'}
+        with s.store.connect(True) as db:
+            goal=s.goals._latest(db,cid)
+            goal.update(state='paused',wait_for=wait,wait_started_at='2026-01-01T00:00:00Z')
+            s.goals._save(db,goal,'synthetic_stopped_wait')
+        before=s.goals.view(cid);used=s.formal.view(v.project_id).used_turns
+        edited=await s.goals.control(cid,GoalControl(expected_revision=before.revision,
+            action='revise',objective='Review existing receipts without training' if change_objective else None,
+            max_turns=None if change_objective else before.max_turns))
+        assert edited.id==before.id and edited.turns_used==before.turns_used
+        assert edited.max_turns==before.max_turns and edited.state=='paused'
+        assert (edited.wait_for is None)==change_objective
+        resumed=await s.goals.control(cid,GoalControl(expected_revision=edited.revision,action='resume'))
+        assert resumed.state==('active' if change_objective else 'waiting')
+        assert s.formal.view(v.project_id).used_turns==used
+        with s.store.connect() as db:
+            events=[json.loads(row[0]) for row in db.execute('SELECT document FROM goal_events')]
+        assert any(event['snapshot'].get('wait_for')==wait for event in events)
+        await s.close()
+    asyncio.run(case())

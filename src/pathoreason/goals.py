@@ -792,6 +792,10 @@ class Goals:
                     goal.update(state='paused',reason='user_revised',completion_scope='not_complete',blocker=None)
                     if body.objective:
                         goal.update(objective=body.objective,completion_criteria=[])
+                        # A revised objective no longer waits on the old objective's job.
+                        # Receipts, running jobs, approval and usage remain independent.
+                        goal.pop('wait_for',None)
+                        goal.pop('wait_started_at',None)
                         goal['user_instructions']=[*goal['user_instructions'],{'source':'goal_editor','text':body.objective}][-12:]
                     if body.max_turns is not None:
                         if body.max_turns<turns_in_window(goal):raise ValueError('goal_limit_below_usage')

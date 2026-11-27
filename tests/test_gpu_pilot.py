@@ -105,6 +105,7 @@ def test_pilot_is_separate_train_only_draft_and_parent_cannot_launch(fixture,env
     with pytest.raises(Conflict,match='gpu_pilot_required'):
         s.training.launch(parent.id,p.project_id,{'kind':'engineering_fixture'},parent.revision)
     child=prepare_pilot(s.training,p.project_id,cid,body.model_copy(update={'experiment_id':parent.id,'expected_revision':parent.revision}),{'kind':'engineering_fixture'})
+    assert all(p.precision=='fp32' for p in child.plan.gpu_pilot.profiles)
     assert child.id!=parent.id and child.plan.purpose=='gpu_pilot' and not child.authorized and child.budget is None
     raw=child.plan.model_dump();validate_pilot_inputs(raw)
     assert 'feature-4' in raw['units'][0]['pilot_samples'] and 'feature-5' not in {f['id'] for f in raw['inputs']}
@@ -132,6 +133,13 @@ def test_verified_reports_freeze_before_formal_approval_and_changes_invalidate(f
     s.training.account.finish(child.id,attempt['id'],1.,'completed',files={'gpu-pilot.json':file_digest(out/'gpu-pilot.json')})
     s.training.account.state(child.id,'synthetic-pilot','completed')
     parent=s.training.view(parent.id)
+    # An otherwise accepted legacy report cannot freeze unqualified precision.
+    before=s.training.account.view(parent.id)
+    with monkeypatch.context() as patch:
+        patch.setattr('pathoreason.mil_gpu_pilot.verify_report',lambda *args:{'precision':'bf16','cpu_prefetch':0,'gpu_prefetch':0})
+        with pytest.raises(Conflict,match='precision_stability_review_required'):
+            freeze_pilot(s.training,p.project_id,cid,body.model_copy(update={'experiment_id':parent.id,'expected_revision':parent.revision}),{})
+    assert s.training.account.view(parent.id)==before
     frozen=freeze_pilot(s.training,p.project_id,cid,body.model_copy(update={'experiment_id':parent.id,'expected_revision':parent.revision}),{'kind':'engineering_fixture'})
     assert frozen.approval_ready and frozen.gpu_pilot_status['ready']
     assert not frozen.authorized and frozen.budget is None and not frozen.attempts
@@ -186,3 +194,17 @@ def test_resource_pilot_cannot_substitute_for_formal_stage_evidence(fixture):
         for plan in [{'purpose':'formal'},{}]:
             experiment['plan']=plan;db.execute('UPDATE training_experiments SET document=? WHERE id=?',(json.dumps(experiment),experiment['id']))
             s.stages.validate(db,row,body)
+
+
+def test_legacy_reduced_precision_measurement_does_not_qualify_new_formal_launch():
+    from pathoreason.training_gpu_pilot import context,required_state,require_pilot
+    plan={'task_id':'task_one','snapshot_id':'a'*64,'environment_id':'b'*64,'gpu_uuid':GPU,
+          'memory_gib':16,'inputs':[],'units':[],'execution_profiles':{'fit_one':{'precision':'bf16','cpu_prefetch':2,'gpu_prefetch':1}}}
+    document={'plan':plan,'gpu_pilot_requirement':{'status':'frozen','context':context(plan),'profiles_digest':digest(plan['execution_profiles'])}}
+    before=copy.deepcopy(document)
+    assert required_state(document)['status']=='precision_review_required'
+    with pytest.raises(Conflict,match='precision_review_required'):require_pilot(document)
+    assert document==before  # historical plans/approval evidence are not rewritten
+    plan['execution_profiles']['fit_one']['precision']='fp32'
+    document['gpu_pilot_requirement']['profiles_digest']=digest(plan['execution_profiles'])
+    require_pilot(document)

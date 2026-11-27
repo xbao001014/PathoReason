@@ -26,6 +26,8 @@ def required_state(doc):
                   and approved.get('execution_profiles')==profiles and approved.get('gpu_uuid')==doc['plan']['gpu_uuid']
                   and approved.get('environment_id')==doc['plan']['environment_id'])
         if not profiles or policy.get('profiles_digest')!=digest(profiles) or not (exact or repaired):state['status']='stale'
+        if state['status']=='frozen' and any(p.get('precision')!='fp32' for p in (profiles or {}).values()):
+            state['status']='precision_review_required'
         state['measurements']=policy.get('measurements',{})
         state['measurement_reused_after_technical_repair']=not exact and bool(repaired)
     return state
@@ -60,8 +62,8 @@ def prepare_pilot(training,pid,cid,body,actor):
     task=training.s.task_code.workspaces.get(pid,plan['task_id']);snapshot=training.s.task_code.workspaces.verify_snapshot(task,plan['snapshot_id'])
     for name in ['gpu_pilot_runner.py','mil_gpu_pilot.py','mil_unit_config.py']:
         if name not in snapshot['code']['files']:raise ValueError('gpu_pilot_hook_missing:'+name)
-    profiles=[{}, {'cpu_prefetch':2}, {'cpu_prefetch':2,'gpu_prefetch':1},
-              {'precision':'bf16','cpu_prefetch':2,'gpu_prefetch':1}]
+    # Numerical agreement at initialization is not multi-epoch stability.
+    profiles=[{}, {'cpu_prefetch':2}, {'cpu_prefetch':2,'gpu_prefetch':1}]
     spec=GpuPilotSpec(parent_experiment_id=parent['id'],parent_plan_digest=parent['plan_digest'],
                       profiles=[GpuExecutionProfile(**p) for p in profiles])
     raw=json.loads(json.dumps(plan));raw.update(title='GPU性能预实验 · '+plan['title'][:135],purpose='gpu_pilot',
@@ -124,6 +126,7 @@ def freeze_pilot(training,pid,cid,body,actor):
         if attempt['files'].get('gpu-pilot.json')!=sha:raise Conflict('gpu_pilot_report_changed')
         report=json.loads(report_path.read_text())
         profile=verify_report(report,spec,unit,pilot['plan']['snapshot_id'],pilot['plan']['gpu_uuid'])
+        if profile['precision']!='fp32':raise Conflict('gpu_pilot_precision_stability_review_required')
         selected[unit['id']]=profile;evidence[unit['id']]={'attempt_id':attempt['id'],'sha256':sha}
         rows=[r for r in report['trials'] if r['status']=='passed' and r['profile_index']==report['selected_index']]
         baseline=[r['seconds'] for r in report['trials'] if r['status']=='passed' and r['profile_index']==0]

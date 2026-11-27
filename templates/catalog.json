@@ -1,5 +1,5 @@
 {
-  "recommended_template": "mil-classification/1.0.6",
+  "recommended_template": "mil-classification/1.0.7",
   "templates": [
     {
       "template": "mil-classification/1.0.0",
@@ -93,6 +93,19 @@
       "execution_ready": false,
       "changes": [
         "Separate, budgeted train-only GPU pilot; freeze verified precision and prefetch profiles before formal CUDA approval."
+      ]
+    },
+    {
+      "template": "mil-classification/1.0.7",
+      "manifest_sha256": "3b6707da5e88e6e59eb2c24eef30408f6f57777e62c15cd750e6eac13a5323d6",
+      "supported_models": [
+        "MEAN_MIL",
+        "MAX_MIL",
+        "AB_MIL"
+      ],
+      "execution_ready": false,
+      "changes": [
+        "Select FP32 CPU/GPU prefetch profiles; initialization-only agreement does not qualify BF16 scientific training."
       ]
     }
   ]

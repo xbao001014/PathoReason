@@ -7,9 +7,12 @@ from contextlib import contextmanager
 import json,math,os,re,sqlite3,stat,time
 from pathlib import Path
 from typing import Literal
-from pydantic import BaseModel,Field
+from pydantic import BaseModel,Field,TypeAdapter
+from .contracts import Identifier
 from .persistence import Missing,now
 from .training_account import boot_id,identity,input_preparation_wall,window_attempts
+
+RECEIPT_COMPONENT=TypeAdapter(Identifier)
 
 class TrainingProgressView(BaseModel):
     schema_version:Literal['pathoreason.training-progress/1']='pathoreason.training-progress/1'
@@ -95,7 +98,9 @@ def project_progress(service,pid):
 @contextmanager
 def output_dir(service,a):
     parts=('runs',a['run_id'],a['unit_id'],'output')
-    if any(not re.fullmatch(r'[A-Za-z0-9_-]+',p) for p in parts):raise ValueError('invalid_receipt_path')
+    # Receipts use the public Identifier contract, including decimal parameters.
+    # It still admits only one bounded ASCII component, never '.'/'..' or slashes.
+    for part in parts:RECEIPT_COMPONENT.validate_python(part,strict=True)
     root=(service.data/'training').resolve()
     if Path(a.get('output',''))!=root.joinpath(*parts):raise ValueError('output_identity_mismatch')
     fd=os.open(root,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
@@ -162,7 +167,10 @@ def telemetry(service,pid,eid,aid,record=None,include_log=True):
                         doc=json.loads(raw)
                         if isinstance(doc,dict):
                             consume(doc)
-                            for row in doc.get('rows',doc.get('history',[]))[:5000] if isinstance(doc.get('rows',doc.get('history',[])),list) else []:consume(row)
+                            for key in ('rows','history','epochs'):
+                                values=doc.get(key,[])
+                                if isinstance(values,list):
+                                    for row in values[:5000]:consume(row)
                     out.sources.append(name)
                 except FileNotFoundError:pass
                 except (OSError,ValueError,TypeError,RecursionError):out.notices.append(name+'：未读取，可能正在写入或格式不受支持。')
