@@ -1,0 +1,1033 @@
+{
+  "$defs": {
+    "Assessment": {
+      "additionalProperties": false,
+      "properties": {
+        "rating": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "unknown"
+          ],
+          "title": "Rating",
+          "type": "string"
+        },
+        "basis": {
+          "minLength": 1,
+          "title": "Basis",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rating",
+        "basis"
+      ],
+      "title": "Assessment",
+      "type": "object"
+    },
+    "Candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "proposal_id": {
+          "minLength": 1,
+          "title": "Proposal Id",
+          "type": "string"
+        },
+        "proposal_revision": {
+          "minLength": 1,
+          "title": "Proposal Revision",
+          "type": "string"
+        },
+        "hypothesis_id": {
+          "title": "Hypothesis Id",
+          "type": "string"
+        },
+        "mechanism_family": {
+          "minLength": 1,
+          "title": "Mechanism Family",
+          "type": "string"
+        },
+        "novelty": {
+          "enum": [
+            "routine",
+            "task_adaptation",
+            "mechanism_hypothesis"
+          ],
+          "title": "Novelty",
+          "type": "string"
+        },
+        "closest_source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Closest Source Ids",
+          "type": "array"
+        },
+        "substantive_difference": {
+          "minLength": 1,
+          "title": "Substantive Difference",
+          "type": "string"
+        },
+        "priority": {
+          "$ref": "#/$defs/Priority"
+        },
+        "experiment": {
+          "$ref": "#/$defs/Experiment"
+        },
+        "fairness": {
+          "items": {
+            "$ref": "#/$defs/Fairness"
+          },
+          "title": "Fairness",
+          "type": "array"
+        },
+        "parameterized_mechanism": {
+          "title": "Parameterized Mechanism",
+          "type": "boolean"
+        },
+        "method_checks": {
+          "items": {
+            "$ref": "#/$defs/MethodCheck"
+          },
+          "title": "Method Checks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "proposal_id",
+        "proposal_revision",
+        "hypothesis_id",
+        "mechanism_family",
+        "novelty",
+        "closest_source_ids",
+        "substantive_difference",
+        "priority",
+        "experiment",
+        "fairness",
+        "parameterized_mechanism",
+        "method_checks"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "Claim": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "observation",
+            "mechanism",
+            "causal",
+            "global_optimum"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "observed",
+            "hypothesis",
+            "supported",
+            "inconclusive"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "design": {
+          "enum": [
+            "single_split",
+            "finite_search",
+            "retention_probe",
+            "resource_pilot",
+            "discriminating_control",
+            "causal_identification",
+            "proof"
+          ],
+          "title": "Design",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "requires_full_text": {
+          "default": false,
+          "title": "Requires Full Text",
+          "type": "boolean"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "level",
+        "status",
+        "design",
+        "source_ids",
+        "limitations"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "Condition": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "question": {
+          "minLength": 1,
+          "title": "Question",
+          "type": "string"
+        },
+        "criterion": {
+          "minLength": 1,
+          "title": "Criterion",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "question",
+        "criterion"
+      ],
+      "title": "Condition",
+      "type": "object"
+    },
+    "Coverage": {
+      "additionalProperties": false,
+      "properties": {
+        "cell": {
+          "enum": [
+            "domain_architecture",
+            "domain_training_evaluation",
+            "ml_architecture",
+            "ml_training_evaluation"
+          ],
+          "title": "Cell",
+          "type": "string"
+        },
+        "queries": {
+          "items": {
+            "$ref": "#/$defs/Query"
+          },
+          "title": "Queries",
+          "type": "array"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "synthesis": {
+          "minLength": 1,
+          "title": "Synthesis",
+          "type": "string"
+        },
+        "contradictions": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Contradictions",
+          "type": "array"
+        },
+        "unverified": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unverified",
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "covered",
+            "unresolved"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "gap_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Gap Reason"
+        }
+      },
+      "required": [
+        "cell",
+        "queries",
+        "source_ids",
+        "synthesis",
+        "contradictions",
+        "unverified",
+        "status"
+      ],
+      "title": "Coverage",
+      "type": "object"
+    },
+    "Experiment": {
+      "additionalProperties": false,
+      "properties": {
+        "change": {
+          "minLength": 1,
+          "title": "Change",
+          "type": "string"
+        },
+        "fixed": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Fixed",
+          "type": "array"
+        },
+        "expected_mechanism": {
+          "minLength": 1,
+          "title": "Expected Mechanism",
+          "type": "string"
+        },
+        "competing_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Competing Ids",
+          "type": "array"
+        },
+        "controls": {
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "minItems": 1,
+          "title": "Controls",
+          "type": "array"
+        },
+        "readouts": {
+          "items": {
+            "$ref": "#/$defs/Readout"
+          },
+          "minItems": 1,
+          "title": "Readouts",
+          "type": "array"
+        },
+        "success": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Success",
+          "type": "array"
+        },
+        "negative": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Negative",
+          "type": "array"
+        },
+        "inconclusive": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Inconclusive",
+          "type": "array"
+        },
+        "cost_basis_refs": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Cost Basis Refs",
+          "type": "array"
+        },
+        "cost_estimate": {
+          "minLength": 1,
+          "title": "Cost Estimate",
+          "type": "string"
+        },
+        "stopping_conditions": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Stopping Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "change",
+        "fixed",
+        "expected_mechanism",
+        "competing_ids",
+        "controls",
+        "readouts",
+        "success",
+        "negative",
+        "inconclusive",
+        "cost_basis_refs",
+        "cost_estimate",
+        "stopping_conditions"
+      ],
+      "title": "Experiment",
+      "type": "object"
+    },
+    "Fairness": {
+      "additionalProperties": false,
+      "properties": {
+        "dimension": {
+          "title": "Dimension",
+          "type": "string"
+        },
+        "baseline": {
+          "minLength": 1,
+          "title": "Baseline",
+          "type": "string"
+        },
+        "candidate": {
+          "minLength": 1,
+          "title": "Candidate",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "matched",
+            "different",
+            "unknown"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Source Ids",
+          "type": "array"
+        },
+        "consequence_and_action": {
+          "minLength": 1,
+          "title": "Consequence And Action",
+          "type": "string"
+        }
+      },
+      "required": [
+        "dimension",
+        "baseline",
+        "candidate",
+        "status",
+        "source_ids",
+        "consequence_and_action"
+      ],
+      "title": "Fairness",
+      "type": "object"
+    },
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "observation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Observation Ids",
+          "type": "array"
+        },
+        "competing_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Competing Ids",
+          "type": "array"
+        },
+        "missing_evidence": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Missing Evidence",
+          "type": "array"
+        },
+        "discriminator": {
+          "minLength": 1,
+          "title": "Discriminator",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "observation_ids",
+        "competing_ids",
+        "missing_evidence",
+        "discriminator"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "MethodCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "parameter": {
+          "minLength": 1,
+          "title": "Parameter",
+          "type": "string"
+        },
+        "equation": {
+          "minLength": 1,
+          "title": "Equation",
+          "type": "string"
+        },
+        "domain_and_normalization": {
+          "minLength": 1,
+          "title": "Domain And Normalization",
+          "type": "string"
+        },
+        "limit_and_direction": {
+          "minLength": 1,
+          "title": "Limit And Direction",
+          "type": "string"
+        },
+        "implementation_source_id": {
+          "title": "Implementation Source Id",
+          "type": "string"
+        },
+        "independent_check_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Independent Check Ref"
+        },
+        "status": {
+          "enum": [
+            "checked",
+            "unresolved"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "parameter",
+        "equation",
+        "domain_and_normalization",
+        "limit_and_direction",
+        "implementation_source_id",
+        "status"
+      ],
+      "title": "MethodCheck",
+      "type": "object"
+    },
+    "Observation": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "statement": {
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "source_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Source Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "statement",
+        "source_ids"
+      ],
+      "title": "Observation",
+      "type": "object"
+    },
+    "Priority": {
+      "additionalProperties": false,
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/Assessment"
+        },
+        "substantive_difference": {
+          "$ref": "#/$defs/Assessment"
+        },
+        "falsifiability": {
+          "$ref": "#/$defs/Assessment"
+        },
+        "data_availability": {
+          "$ref": "#/$defs/Assessment"
+        },
+        "information_value": {
+          "$ref": "#/$defs/Assessment"
+        },
+        "cost": {
+          "$ref": "#/$defs/Assessment"
+        }
+      },
+      "required": [
+        "evidence",
+        "substantive_difference",
+        "falsifiability",
+        "data_availability",
+        "information_value",
+        "cost"
+      ],
+      "title": "Priority",
+      "type": "object"
+    },
+    "Query": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "date": {
+          "minLength": 1,
+          "title": "Date",
+          "type": "string"
+        },
+        "receipt": {
+          "minLength": 1,
+          "title": "Receipt",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "date",
+        "receipt"
+      ],
+      "title": "Query",
+      "type": "object"
+    },
+    "Readout": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "definition": {
+          "minLength": 1,
+          "title": "Definition",
+          "type": "string"
+        },
+        "source_ref": {
+          "minLength": 1,
+          "title": "Source Ref",
+          "type": "string"
+        },
+        "interpretation_limit": {
+          "minLength": 1,
+          "title": "Interpretation Limit",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "definition",
+        "source_ref",
+        "interpretation_limit"
+      ],
+      "title": "Readout",
+      "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "properties": {
+        "receipt_source_id": {
+          "title": "Receipt Source Id",
+          "type": "string"
+        },
+        "original_question": {
+          "minLength": 1,
+          "title": "Original Question",
+          "type": "string"
+        },
+        "observation_ids": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Observation Ids",
+          "type": "array"
+        },
+        "missing_units_and_failures": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing Units And Failures",
+          "type": "array"
+        },
+        "hypothesis_updates": {
+          "items": {
+            "$ref": "#/$defs/Update"
+          },
+          "minItems": 1,
+          "title": "Hypothesis Updates",
+          "type": "array"
+        },
+        "action": {
+          "enum": [
+            "continue",
+            "revise",
+            "park",
+            "stop"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "next_question": {
+          "minLength": 1,
+          "title": "Next Question",
+          "type": "string"
+        },
+        "next_discriminator": {
+          "minLength": 1,
+          "title": "Next Discriminator",
+          "type": "string"
+        },
+        "scope_status": {
+          "enum": [
+            "unchanged",
+            "requires_review"
+          ],
+          "title": "Scope Status",
+          "type": "string"
+        },
+        "budget_reference": {
+          "minLength": 1,
+          "title": "Budget Reference",
+          "type": "string"
+        },
+        "stopping_reason": {
+          "minLength": 1,
+          "title": "Stopping Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "receipt_source_id",
+        "original_question",
+        "observation_ids",
+        "missing_units_and_failures",
+        "hypothesis_updates",
+        "action",
+        "next_question",
+        "next_discriminator",
+        "scope_status",
+        "budget_reference",
+        "stopping_reason"
+      ],
+      "title": "Review",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "location": {
+          "minLength": 1,
+          "title": "Location",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "primary_paper",
+            "official_code",
+            "implementation",
+            "raw_result",
+            "receipt",
+            "secondary"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "access": {
+          "enum": [
+            "unread",
+            "search_excerpt",
+            "abstract",
+            "full_text",
+            "code",
+            "raw"
+          ],
+          "title": "Access",
+          "type": "string"
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Locator"
+        },
+        "reading_receipt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reading Receipt"
+        },
+        "applicable_conditions": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Applicable Conditions",
+          "type": "array"
+        },
+        "counterevidence": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Counterevidence",
+          "type": "array"
+        },
+        "unverified": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unverified",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "location",
+        "kind",
+        "access",
+        "applicable_conditions",
+        "counterevidence",
+        "unverified"
+      ],
+      "title": "Source",
+      "type": "object"
+    },
+    "Update": {
+      "additionalProperties": false,
+      "properties": {
+        "hypothesis_id": {
+          "title": "Hypothesis Id",
+          "type": "string"
+        },
+        "previous_status": {
+          "minLength": 1,
+          "title": "Previous Status",
+          "type": "string"
+        },
+        "revised_status": {
+          "minLength": 1,
+          "title": "Revised Status",
+          "type": "string"
+        },
+        "evidence_and_remaining_uncertainty": {
+          "minLength": 1,
+          "title": "Evidence And Remaining Uncertainty",
+          "type": "string"
+        }
+      },
+      "required": [
+        "hypothesis_id",
+        "previous_status",
+        "revised_status",
+        "evidence_and_remaining_uncertainty"
+      ],
+      "title": "Update",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "pathoreason.innovation-evidence/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "task_id": {
+      "minLength": 1,
+      "title": "Task Id",
+      "type": "string"
+    },
+    "revision": {
+      "minLength": 1,
+      "title": "Revision",
+      "type": "string"
+    },
+    "mode": {
+      "enum": [
+        "ideation",
+        "selected_candidate_review",
+        "receipt_review"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "frozen_context_refs": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Frozen Context Refs",
+      "type": "array"
+    },
+    "preserved_selected_proposal_ids": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Preserved Selected Proposal Ids",
+      "type": "array"
+    },
+    "sources": {
+      "items": {
+        "$ref": "#/$defs/Source"
+      },
+      "title": "Sources",
+      "type": "array"
+    },
+    "coverage": {
+      "items": {
+        "$ref": "#/$defs/Coverage"
+      },
+      "title": "Coverage",
+      "type": "array"
+    },
+    "observations": {
+      "items": {
+        "$ref": "#/$defs/Observation"
+      },
+      "title": "Observations",
+      "type": "array"
+    },
+    "hypotheses": {
+      "items": {
+        "$ref": "#/$defs/Hypothesis"
+      },
+      "title": "Hypotheses",
+      "type": "array"
+    },
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "title": "Claims",
+      "type": "array"
+    },
+    "candidates": {
+      "items": {
+        "$ref": "#/$defs/Candidate"
+      },
+      "title": "Candidates",
+      "type": "array"
+    },
+    "diversity_or_no_candidate_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Diversity Or No Candidate Reason"
+    },
+    "reviews": {
+      "items": {
+        "$ref": "#/$defs/Review"
+      },
+      "title": "Reviews",
+      "type": "array"
+    }
+  },
+  "required": [
+    "schema_version",
+    "task_id",
+    "revision",
+    "mode",
+    "frozen_context_refs",
+    "preserved_selected_proposal_ids",
+    "sources",
+    "coverage",
+    "observations",
+    "hypotheses",
+    "claims",
+    "candidates",
+    "reviews"
+  ],
+  "title": "InnovationEvidence",
+  "type": "object"
+}

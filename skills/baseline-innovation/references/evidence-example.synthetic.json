@@ -1,0 +1,537 @@
+{
+  "schema_version": "pathoreason.innovation-evidence/1",
+  "task_id": "task_synthetic",
+  "revision": "1",
+  "mode": "ideation",
+  "frozen_context_refs": [
+    "urn:synthetic:frozen-input-no-execution-authority"
+  ],
+  "preserved_selected_proposal_ids": [],
+  "sources": [
+    {
+      "id": "paper",
+      "location": "urn:synthetic:paper",
+      "kind": "primary_paper",
+      "access": "full_text",
+      "locator": "synthetic fixture",
+      "reading_receipt": "synthetic receipt",
+      "applicable_conditions": [
+        "Synthetic only"
+      ],
+      "counterevidence": [],
+      "unverified": [
+        "No actual research verified"
+      ]
+    },
+    {
+      "id": "implementation",
+      "location": "urn:synthetic:implementation",
+      "kind": "implementation",
+      "access": "code",
+      "locator": "synthetic fixture",
+      "reading_receipt": "synthetic receipt",
+      "applicable_conditions": [
+        "Synthetic only"
+      ],
+      "counterevidence": [],
+      "unverified": [
+        "No actual research verified"
+      ]
+    },
+    {
+      "id": "check",
+      "location": "urn:synthetic:check",
+      "kind": "raw_result",
+      "access": "raw",
+      "locator": "synthetic fixture",
+      "reading_receipt": "synthetic receipt",
+      "applicable_conditions": [
+        "Synthetic only"
+      ],
+      "counterevidence": [],
+      "unverified": [
+        "No actual research verified"
+      ]
+    },
+    {
+      "id": "receipt",
+      "location": "urn:synthetic:receipt",
+      "kind": "receipt",
+      "access": "raw",
+      "locator": "synthetic fixture",
+      "reading_receipt": "synthetic receipt",
+      "applicable_conditions": [
+        "Synthetic only"
+      ],
+      "counterevidence": [],
+      "unverified": [
+        "No actual research verified"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "cell": "domain_architecture",
+      "queries": [
+        {
+          "text": "Synthetic search",
+          "date": "synthetic",
+          "receipt": "synthetic tool receipt"
+        }
+      ],
+      "source_ids": [
+        "paper"
+      ],
+      "synthesis": "Synthetic four-cell example, not a review",
+      "contradictions": [],
+      "unverified": [
+        "External applicability unknown"
+      ],
+      "status": "covered"
+    },
+    {
+      "cell": "domain_training_evaluation",
+      "queries": [
+        {
+          "text": "Synthetic search",
+          "date": "synthetic",
+          "receipt": "synthetic tool receipt"
+        }
+      ],
+      "source_ids": [
+        "paper"
+      ],
+      "synthesis": "Synthetic four-cell example, not a review",
+      "contradictions": [],
+      "unverified": [
+        "External applicability unknown"
+      ],
+      "status": "covered"
+    },
+    {
+      "cell": "ml_architecture",
+      "queries": [
+        {
+          "text": "Synthetic search",
+          "date": "synthetic",
+          "receipt": "synthetic tool receipt"
+        }
+      ],
+      "source_ids": [
+        "paper"
+      ],
+      "synthesis": "Synthetic four-cell example, not a review",
+      "contradictions": [],
+      "unverified": [
+        "External applicability unknown"
+      ],
+      "status": "covered"
+    },
+    {
+      "cell": "ml_training_evaluation",
+      "queries": [
+        {
+          "text": "Synthetic search",
+          "date": "synthetic",
+          "receipt": "synthetic tool receipt"
+        }
+      ],
+      "source_ids": [
+        "paper"
+      ],
+      "synthesis": "Synthetic four-cell example, not a review",
+      "contradictions": [],
+      "unverified": [
+        "External applicability unknown"
+      ],
+      "status": "covered"
+    }
+  ],
+  "observations": [
+    {
+      "id": "o1",
+      "statement": "A descriptive single-setting observation",
+      "source_ids": [
+        "receipt"
+      ]
+    }
+  ],
+  "hypotheses": [
+    {
+      "id": "h1",
+      "statement": "Synthetic explanation h1",
+      "observation_ids": [
+        "o1"
+      ],
+      "competing_ids": [
+        "h2"
+      ],
+      "missing_evidence": [
+        "Independent replication"
+      ],
+      "discriminator": "Matched controlled comparison"
+    },
+    {
+      "id": "h2",
+      "statement": "Synthetic explanation h2",
+      "observation_ids": [
+        "o1"
+      ],
+      "competing_ids": [
+        "h1"
+      ],
+      "missing_evidence": [
+        "Independent replication"
+      ],
+      "discriminator": "Matched controlled comparison"
+    }
+  ],
+  "claims": [],
+  "candidates": [
+    {
+      "proposal_id": "candidate_a",
+      "proposal_revision": "1",
+      "hypothesis_id": "h1",
+      "mechanism_family": "aggregation",
+      "novelty": "task_adaptation",
+      "closest_source_ids": [
+        "paper"
+      ],
+      "substantive_difference": "Explicit task adaptation, no originality claim",
+      "priority": {
+        "evidence": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "substantive_difference": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "falsifiability": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "data_availability": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "information_value": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "cost": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        }
+      },
+      "experiment": {
+        "change": "One aggregation operator",
+        "fixed": [
+          "Same input and protocol"
+        ],
+        "expected_mechanism": "Prediction to discriminate, not established biology",
+        "competing_ids": [
+          "h2"
+        ],
+        "controls": [
+          {
+            "title": "Matched reference",
+            "question": "Does the change separate alternatives?",
+            "criterion": "Predefined readout differences"
+          }
+        ],
+        "readouts": [
+          {
+            "name": "Synthetic concentration",
+            "definition": "Predefined summary",
+            "source_ref": "check",
+            "interpretation_limit": "Associational, not causality"
+          }
+        ],
+        "success": [
+          "Specified within-setting predictive change"
+        ],
+        "negative": [
+          "Specified deterioration"
+        ],
+        "inconclusive": [
+          "Missing units or overlapping predictions"
+        ],
+        "cost_basis_refs": [
+          "receipt"
+        ],
+        "cost_estimate": "Unknown; inspect previous receipts before requesting budget",
+        "stopping_conditions": [
+          "Budget or information exhausted"
+        ]
+      },
+      "fairness": [
+        {
+          "dimension": "capacity",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "execution_precision",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "initialization",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "optimizer",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "sampling",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "schedule_stopping",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "search_opportunities",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "seeds_repeats",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "selection_metric",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "split_features",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        }
+      ],
+      "parameterized_mechanism": true,
+      "method_checks": [
+        {
+          "parameter": "b",
+          "equation": "log(mean(exp(b*x)))/b",
+          "domain_and_normalization": "b>0; normalized by sample count",
+          "limit_and_direction": "b->0 mean; b->infinity maximum",
+          "implementation_source_id": "implementation",
+          "independent_check_ref": "check",
+          "status": "checked"
+        }
+      ]
+    },
+    {
+      "proposal_id": "candidate_b",
+      "proposal_revision": "1",
+      "hypothesis_id": "h1",
+      "mechanism_family": "regularization",
+      "novelty": "task_adaptation",
+      "closest_source_ids": [
+        "paper"
+      ],
+      "substantive_difference": "Explicit task adaptation, no originality claim",
+      "priority": {
+        "evidence": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "substantive_difference": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "falsifiability": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "data_availability": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "information_value": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        },
+        "cost": {
+          "rating": "unknown",
+          "basis": "Synthetic; evidence required"
+        }
+      },
+      "experiment": {
+        "change": "One aggregation operator",
+        "fixed": [
+          "Same input and protocol"
+        ],
+        "expected_mechanism": "Prediction to discriminate, not established biology",
+        "competing_ids": [
+          "h2"
+        ],
+        "controls": [
+          {
+            "title": "Matched reference",
+            "question": "Does the change separate alternatives?",
+            "criterion": "Predefined readout differences"
+          }
+        ],
+        "readouts": [
+          {
+            "name": "Synthetic concentration",
+            "definition": "Predefined summary",
+            "source_ref": "check",
+            "interpretation_limit": "Associational, not causality"
+          }
+        ],
+        "success": [
+          "Specified within-setting predictive change"
+        ],
+        "negative": [
+          "Specified deterioration"
+        ],
+        "inconclusive": [
+          "Missing units or overlapping predictions"
+        ],
+        "cost_basis_refs": [
+          "receipt"
+        ],
+        "cost_estimate": "Unknown; inspect previous receipts before requesting budget",
+        "stopping_conditions": [
+          "Budget or information exhausted"
+        ]
+      },
+      "fairness": [
+        {
+          "dimension": "capacity",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "execution_precision",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "initialization",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "optimizer",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "sampling",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "schedule_stopping",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "search_opportunities",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "seeds_repeats",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "selection_metric",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        },
+        {
+          "dimension": "split_features",
+          "baseline": "unknown",
+          "candidate": "unknown",
+          "status": "unknown",
+          "source_ids": [],
+          "consequence_and_action": "Recover frozen evidence; do not assume equality"
+        }
+      ],
+      "parameterized_mechanism": true,
+      "method_checks": [
+        {
+          "parameter": "b",
+          "equation": "log(mean(exp(b*x)))/b",
+          "domain_and_normalization": "b>0; normalized by sample count",
+          "limit_and_direction": "b->0 mean; b->infinity maximum",
+          "implementation_source_id": "implementation",
+          "independent_check_ref": "check",
+          "status": "checked"
+        }
+      ]
+    }
+  ],
+  "reviews": []
+}

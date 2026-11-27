@@ -28,6 +28,8 @@ description: Review innovation strategy, evidence, experiment state and separate
 
 ## 记录与继续
 
+按 [证据附件](../baseline-innovation/references/evidence-contract.md) 更新 receipt_review：原问题→完整/缺失/失败单元→新观测→每个竞争假设的状态变化及未排除解释→下一问题与最小判别动作→成本/停止条件。每次继续都要说明增加什么判别信息；只有温度、种子或学习率变化而没有新问题时，先报告信息不足并选择补证、搁置或停止，不展开无界扫描。有限候选未胜出仅约束已试范围；训练失败不构成机制反证，保留所有负效与不可判定结果。
+
 进入下一实验阶段前，核对该阶段实际会用到的方法来源、实现一致性和成本估算依据；有缺口则接续 innovation-experiments 的 [方法核验](../innovation-experiments/references/method-and-cost.md)，由 Agent 在新修订中处理。复盘不能把旧的接口检查升级成方法/科学验证，也不自动批准后续阶段的训练预算。
 
 在任务允许的输出区追加有版本的简短复盘材料，按需用 study_io 发布以便后续恢复。记录：触发原因/观察时刻、真实引用、相比上一节点新增的事实、当前解释及不确定性、两类预算、下一动作/负责人/完成判据，以及需要用户取舍的具体问题。使用现有目标/checkpoint 接口更新推进状态；普通 Markdown 不能直接改变运行、预算或科学审核状态。
