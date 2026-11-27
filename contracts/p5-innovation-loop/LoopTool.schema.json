@@ -1,0 +1,135 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "turn_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Turn Id",
+      "type": "string"
+    },
+    "grant": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Grant",
+      "type": "string"
+    },
+    "operation": {
+      "enum": [
+        "inspect",
+        "propose",
+        "execute",
+        "review"
+      ],
+      "title": "Operation",
+      "type": "string"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "experiment_id": {
+      "anyOf": [
+        {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Experiment Id"
+    },
+    "expected_revision": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Current concrete experiment revision from training inspect; not the loop or goal revision.",
+      "title": "Expected Revision"
+    },
+    "hypothesis": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Hypothesis",
+      "type": "string"
+    },
+    "rationale": {
+      "default": "",
+      "maxLength": 3000,
+      "title": "Rationale",
+      "type": "string"
+    },
+    "parent_round_id": {
+      "anyOf": [
+        {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Round Id"
+    },
+    "conclusion": {
+      "default": "",
+      "maxLength": 3000,
+      "title": "Conclusion",
+      "type": "string"
+    },
+    "next_action": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Next Action",
+      "type": "string"
+    },
+    "confirmation": {
+      "default": false,
+      "title": "Confirmation",
+      "type": "boolean"
+    },
+    "comparison_unit_ids": {
+      "description": "Fit units of one candidate across its seeds/folds; exclude control models and other hyperparameter candidates.",
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Comparison Unit Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "turn_id",
+    "grant",
+    "operation"
+  ],
+  "title": "LoopTool",
+  "type": "object"
+}

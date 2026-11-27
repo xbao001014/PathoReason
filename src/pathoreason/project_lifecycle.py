@@ -144,6 +144,7 @@ class ProjectLifecycle:
             if path.exists():shutil.rmtree(path) # Linux fd-based implementation does not follow child symlinks.
 
     def _purge_records(self,db,pid):
+        self.s.loops.purge_project(db,pid)
         # Preserve accounting identities and amounts, not research plans, inputs,
         # source code, logs or patient-level input/exposure registries.
         for row in db.execute('SELECT id,document FROM training_experiments WHERE project_id=?',(pid,)).fetchall():

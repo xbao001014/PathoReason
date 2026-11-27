@@ -34,6 +34,7 @@ def export(source, destination, project):
         'goal_id': ids('research_goals', predicate=lambda r:r['project_id']==project),
         'experiment_id': ids('training_experiments', predicate=lambda r:r['project_id']==project),
         'artifact_id': ids('artifacts', predicate=lambda r:r['project_id']==project),
+        'loop_id': ids('innovation_loops', predicate=lambda r:r['project_id']==project) if 'innovation_loops' in rows else set(),
     }
     config_ids = {json.loads(r['document'])['config_digest'] for r in rows['turns'] if r['id'] in turns}
     batch_ids = {r['batch_id'] for r in rows['p4_context_projections'] if r['turn_id'] in turns}

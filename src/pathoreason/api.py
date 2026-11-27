@@ -32,6 +32,7 @@ from .task_workspaces import TaskCodeRequest
 from .goals import GoalCheckpoint,GoalControl,GoalView,GoalRecoveryInput
 from .budget_settings import BudgetSettingsUpdate,BudgetSettingsView
 from .training_contracts import TrainingView,TrainingToolInput,TrainingDecision,TrainingAuditQuery
+from .innovation_loop_contracts import LoopStart,LoopControl,LoopView,LoopTool,LoopBaseline
 from .research_workbench import ResearchWorkbenchView, project_snapshot
 from .workbench_outcomes import review_material
 from .training_progress import TrainingProgressView,TrainingTelemetryView,project_progress,telemetry
@@ -255,6 +256,29 @@ async def task_code_view(pid:str):
 @app.get('/api/v2/conversations/{cid}/goal',response_model=GoalView|None)
 async def goal_view(cid:str):return service().goals.view(cid)
 
+@app.get('/api/v2/conversations/{cid}/innovation-loop',response_model=LoopView|None)
+async def innovation_loop_view(cid:str,response:Response):
+    response.headers['Cache-Control']='no-store'
+    return service().loops.view(cid)
+
+@app.get('/api/v2/conversations/{cid}/innovation-loop/baselines',response_model=list[LoopBaseline])
+async def innovation_loop_baselines(cid:str,response:Response):
+    response.headers['Cache-Control']='no-store'
+    return await asyncio.to_thread(service().loops.baselines,cid)
+
+@app.post('/api/v2/conversations/{cid}/innovation-loop',response_model=LoopView)
+async def innovation_loop_start(cid:str,body:LoopStart):return await service().loops.start(cid,body)
+
+@app.post('/api/v2/conversations/{cid}/innovation-loop/control',response_model=LoopView)
+async def innovation_loop_control(cid:str,body:LoopControl):return await service().loops.control(cid,body)
+
+@app.post('/internal/innovation-loop',include_in_schema=False)
+async def innovation_loop_tool(body:LoopTool,request:Request):
+    expected='Bearer '+(service().data/'runtime/control/guidance-token').read_text().strip()
+    if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'innovation_loop_bridge_auth_required')
+    async with service().lock:
+        return await asyncio.to_thread(service().loops.call,body)
+
 @app.get('/api/v2/conversations/{cid}/budget-settings',response_model=BudgetSettingsView)
 async def budget_settings_view(cid:str):return service().budgets.view(cid)
 
@@ -344,7 +368,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.74-p5-training-telemetry'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.75-p5-innovation-loop'}
 @app.get('/api/v1/research-projects',response_model=list[ManagedProject])
 async def projects(include_archived:bool=False):return service().projects.list(include_archived)
 @app.get('/api/v1/research-projects/{pid}/lifecycle',response_model=ProjectLifecycleView)

@@ -83,7 +83,7 @@ def test_internal_bridge_requires_private_auth(fixture):
 def test_native_session_permission_is_upgraded_once_without_replaying_prompt():
     import asyncio
     from pathoreason.runtime import OpenCode
-    runtime=OpenCode(Path('/unused'),8522);calls=[];permissions=[]
+    runtime=OpenCode(Path('/unused'),8522,config={});calls=[];permissions=[]
     async def call(method,path,directory=None,body=None):
         calls.append((method,path,body))
         if method=='GET':return {'permission':list(permissions)}

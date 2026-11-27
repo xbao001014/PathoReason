@@ -5,6 +5,8 @@ description: Propose literature-grounded, falsifiable model innovations around s
 
 # 从优质基线提出创新
 
+当前可信上下文包含自主研究委托时，先按 [自主研究循环](../baseline-innovation/references/autonomous-loop.md) 推进：范围内新实验及预实验使用宿主 innovation 工具派发，不逐轮要求用户审批；普通模式保留以下授权规则。
+
 目标是在当前任务中结果较好、证据可核验的基线上提出可检验的机制变化。保留用户已选模型；未选时根据验证集主指标、跨种子稳定性、计算成本和适配条件推荐主基线，必要时保留一个互补参照。不要因开始创新而重做整套模型选型，也不要把某个项目的模型或病种写成默认答案。
 
 ## 恢复研究起点

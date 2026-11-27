@@ -58,7 +58,7 @@ def test_legacy_null_effort_and_pending_recovery(fixture,monkeypatch):
 
 @pytest.mark.parametrize('formal',[False,True])
 def test_native_variant_and_stale_configuration_guard(tmp_path,formal):
- r=OpenCode(tmp_path,1);calls=[]
+ r=OpenCode(tmp_path,1,config={});calls=[]
  async def call(method,path,directory=None,body=None):
   calls.append((method,path,body))
   if path=='/provider':return {'all':[{'id':'deepseek-direct','models':{'deepseek-v4-pro':{'variants':{'max':{'reasoningEffort':'max'}}}}}]}

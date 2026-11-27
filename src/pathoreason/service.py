@@ -57,6 +57,8 @@ class Service:
         self.manuscript_preflight=ManuscriptPreflight(self)
         from .budget_settings import BudgetSettings
         self.budgets=BudgetSettings(self)
+        from .innovation_loops import InnovationLoops
+        self.loops=InnovationLoops(self)
     def seed(self):
         if self.store.projects(include_removed=True) or self.config.get("seed_legacy") is False:return
         sample=json.loads((ROOT/'contracts/examples/cesc-reading.json').read_text())
@@ -136,6 +138,7 @@ class Service:
             existing=self.store.existing(cid,request['request_key'],digest)
             if existing:return self.view(existing)
             conv=self.store.conversation(cid);project=self.store.project(conv['project_id']);pid=project['id']
+            self.loops.guard_submission(cid,_goal_auto)
             if request.get('guidance_selection') and not self.formal.record(pid):raise ValueError('formal_study_required')
             guidance_context=self.guidance.prepare(cid,request) if self.formal.record(pid) and not _goal_auto else None
             goal_context=self.goals.prepare(cid,request,_goal_auto)
@@ -224,7 +227,7 @@ class Service:
             runtime_config=(FormalConfiguration if study else RuntimeConfiguration).model_validate(runtime_config).model_dump(mode='json')
             turn=c.Turn(id=uid('turn'),project_id=pid,conversation_id=cid,runtime_binding_id=conv_doc['active_runtime_binding_id'],request_key=request['request_key'],status='queued',model=models[request['model']],config_digest=c.canonical_digest(runtime_config),created_at=now(),finished_at=None,native_turn_id=None,error_code=None)
             invocation=c.SkillInvocation(id=uid('invoke'),project_id=pid,conversation_id=cid,turn_id=turn.id,skill_id=skill['id'],skill_version=skill['version'],skill_digest=skill['digest'],input_artifact_ids=artifact_ids) if skill else None
-            row,created=self.store.create_turn(turn,request['text'],artifact_ids,skill['digest'] if skill else None,digest,uid('msg'),snapshot,invocation,max_turns=limits.get('max_turns',12),max_wall_seconds=limits.get('max_wall_seconds',1200),runtime_config=runtime_config,budget_project_id=pid if study else None,on_create=lambda db:(self.guidance.bind(db,guidance_context,turn),self.goals.bind(db,goal_context,turn,request),self.titles.bind(db,turn)))
+            row,created=self.store.create_turn(turn,request['text'],artifact_ids,skill['digest'] if skill else None,digest,uid('msg'),snapshot,invocation,max_turns=limits.get('max_turns',12),max_wall_seconds=limits.get('max_wall_seconds',1200),runtime_config=runtime_config,budget_project_id=pid if study else None,on_create=lambda db:(self.guidance.bind(db,guidance_context,turn),self.goals.bind(db,goal_context,turn,request),self.titles.bind(db,turn),self.loops.bind(db,goal_context,turn,request)))
             if created:
                 self.business.register(turn.id,mode,business_context)
                 self.schedule(turn.id)
@@ -265,7 +268,7 @@ class Service:
             evidence.append(item)
         return evidence
     def prompt(self,row):
-        return self._prompt(row)+self.titles.prompt(row)+(
+        return self._prompt(row)+self.titles.prompt(row)+self.loops.prompt(row['id'])+(
             '\nPublic reply policy: Keep reasoning and deliberation out of public text. '
             'Use tools directly without narrating plans, self-talk or step-by-step analysis. '
             'In your final reply, concisely state verified results, limitations, artifact links and the next action or a necessary question, in Chinese. '
@@ -331,6 +334,7 @@ class Service:
                 await asyncio.wait_for(ready.wait(),10)
             if row['dispatch_state']=='pending':
                 if row['status']=='interrupt_requested':self.state(tid,'interrupted');return
+                self.loops.guard_turn(tid)
                 with self.store.connect() as db:
                     frozen=json.loads(db.execute('SELECT document FROM runtime_configs WHERE digest=?',(json.loads(row['document'])['config_digest'],)).fetchone()[0])
                 if self.formal.record(row['project_id']):
@@ -347,6 +351,10 @@ class Service:
             while not self.stopping:
                 row=self.store.turn(tid)
                 if row['status'] not in ACTIVE:return
+                try:self.loops.guard_turn(tid)
+                except Conflict:
+                    await self.runtime.abort(sid,directory)
+                    self.state(tid,'interrupt_requested')
                 try:
                     messages=await self.runtime.messages(sid,directory);status=(await self.runtime.status(directory)).get(sid,{'type':'idle'})
                     network_failures=0

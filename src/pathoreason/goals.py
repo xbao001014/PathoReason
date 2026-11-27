@@ -317,6 +317,7 @@ class Goals:
                     receipt={'conversation_id':dest.id,'source_goal':dict(goal)}
                     if goal.get('context_transfer',{}).get('stage_handoff'):transfer['stage_handoff']=goal['context_transfer']['stage_handoff']
                     self.s.stages.rebind_context(db,conv['project_id'],cid,dest.id)
+                    self.s.loops.rebind_context(db,goal['id'],cid,dest.id)
                     goal.update(request_template=template,conversation_id=dest.id,continued_from=cid,state='active',reason='context_new_conversation',context_transfer=transfer)
                     db.execute('UPDATE research_goals SET conversation_id=? WHERE id=?',(dest.id,goal['id']))
                     self._save(db,goal,'context_new_conversation')
@@ -473,6 +474,7 @@ class Goals:
         payload['verified_evidence'] = verified
         with self.s.store.connect(True) as db:
             link = self._check_checkpoint(db, row, body)
+            if body.outcome=='completed':self.s.loops.completion(db,body.turn_id)
             if link['checkpoint']:
                 if json.loads(link['checkpoint'])!=payload:raise Conflict('goal_checkpoint_already_recorded')
             else:db.execute('UPDATE goal_turns SET checkpoint=? WHERE turn_id=?',(encoded(payload),body.turn_id))
@@ -612,7 +614,9 @@ class Goals:
                     goal['reason'] = None if outcome in ('continue','completed') else 'agent_'+outcome
                     if outcome=='completed':goal['completion_scope']='answer_only' if checkpoint['answer_only'] else 'evidence_bytes_verified'
                     if outcome=='waiting':goal.update(wait_for=checkpoint['wait_for'],wait_started_at=now())
-                    if outcome=='completed':self.s.stages.settled(db,row,goal,checkpoint)
+                    if outcome=='completed':
+                        self.s.loops.settled(db,tid,goal)
+                        if not self.s.loops.for_turn(db,tid):self.s.stages.settled(db,row,goal,checkpoint)
                     self.s.manuscripts.settled(db,row,goal,checkpoint)
                 if goal['state']=='active' and goal['stagnant_turns']>=2:
                     goal.update(state='blocked',reason='goal_no_progress',summary='连续两轮未形成可核验的新进展，已停止自动接续。')
@@ -773,6 +777,16 @@ class Goals:
             goal['next_action']='先核对上一轮失败或中断的实际执行状态，再修复并推进；不得重复派发状态未知的操作。'
 
     async def control(self, cid, body):
+        loop=self.s.loops.current(cid)
+        if loop and loop['state'] not in ('completed','target_met','time_exhausted','cancelled') and body.action in ('pause','resume','cancel'):
+            from .innovation_loop_contracts import LoopControl
+            current=self.view(cid)
+            if current and current.id==loop.get('goal_id'):
+                if current.revision!=body.expected_revision and body.action!='pause':raise Conflict('goal_changed')
+                await self.s.loops.control(cid,LoopControl(request_key='goal_'+loop['id']+'_'+str(loop['revision'])+'_'+body.action,
+                    expected_revision=loop['revision'],action=body.action,model=body.model,
+                    reasoning_effort=body.reasoning_effort,output_limit_tokens=body.output_limit_tokens))
+                return self.view(cid)
         abort = None
         async with self.s.lock:
             self.s.store.conversation(cid,writable=True)
@@ -821,12 +835,14 @@ class Goals:
                 self._save(db,goal,'user_pause')
 
     def archive(self, db, cid):
+        self.s.loops.archive(db,cid)
         goal=self._latest(db,cid)
         if goal and goal['state'] not in ('completed','cancelled','paused'):
             goal.update(state='paused',reason='conversation_archived')
             self._save(db,goal,'conversation_archived')
 
     def purge(self, db, cid):
+        self.s.loops.detach(db,cid)
         # Erase conversational goal contents together with deleted chat, retain turns/budget.
         db.execute('DELETE FROM context_projections WHERE conversation_id=?',(cid,))
         db.execute("DELETE FROM goal_context_recoveries WHERE source_conversation=? OR json_extract(document,'$.conversation_id')=?",(cid,cid))
@@ -839,6 +855,7 @@ class Goals:
 
     async def tick(self):
         async with self.tick_lock:
+            await self.s.loops.tick()
             with self.s.store.connect() as db:
                 pending=[r[0] for r in db.execute('SELECT turn_id FROM goal_turns WHERE processed=0')]
             for tid in pending:

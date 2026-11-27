@@ -9,6 +9,7 @@ from .training_fast_inputs import FastInputs, PREPARATION_SECONDS
 from .training_input_supply import InputPageCache
 from .training_performance_preflight import fit_policy, read_fit_receipt
 from .training_sandbox import run_unit
+from .innovation_loop_budget import require_experiment
 
 
 def gpu_binding(uuid):
@@ -30,6 +31,7 @@ def acquire_gpu(account, eid, run_id, gpu_uuid, gpu_locks):
     with open(Path(gpu_locks) / (gpu_uuid + '.lock'), 'a') as lock:
         while True:
             with account.db() as db:
+                require_experiment(db,eid)
                 current = account.get(db, eid)
                 if current['run_id'] != run_id or current['status'] not in ('running', 'waiting_resource'):
                     raise InterruptedError('training_stop_requested')
@@ -195,7 +197,11 @@ def main(root):
     eid, run_id = request['experiment_id'], request['run_id']
     with open(root/'controller.lock', 'a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        doc = account.claim(eid, run_id)
+        try:
+            doc = account.claim(eid, run_id)
+        except (InterruptedError, TimeoutError) as exc:
+            account.state(eid, run_id, failure_status(exc), str(exc))
+            return
         if not doc:
             return
         try:

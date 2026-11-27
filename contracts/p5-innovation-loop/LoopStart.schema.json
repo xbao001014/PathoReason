@@ -1,0 +1,173 @@
+{
+  "$defs": {
+    "LoopMetric": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "macro_auc",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Path",
+          "type": "array"
+        },
+        "file": {
+          "default": "metrics.json",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "direction": {
+          "default": "maximize",
+          "enum": [
+            "maximize",
+            "minimize"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "improvement": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Improvement"
+        }
+      },
+      "title": "LoopMetric",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "request_key": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Request Key",
+      "type": "string"
+    },
+    "baseline_experiment_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Baseline Experiment Id",
+      "type": "string"
+    },
+    "baseline_unit_ids": {
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Baseline Unit Ids",
+      "type": "array"
+    },
+    "max_seconds": {
+      "exclusiveMinimum": 0,
+      "maximum": 2592000,
+      "title": "Max Seconds",
+      "type": "number"
+    },
+    "minimum_rounds": {
+      "default": 1,
+      "description": "Minimum executed and reviewed rounds before Agent completion; deadline and user stop still apply.",
+      "maximum": 1000,
+      "minimum": 1,
+      "title": "Minimum Rounds",
+      "type": "integer"
+    },
+    "metric": {
+      "$ref": "#/$defs/LoopMetric"
+    },
+    "suggestions": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Suggestions",
+      "type": "string"
+    },
+    "direction_constraint": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Direction Constraint",
+      "type": "string"
+    },
+    "model": {
+      "default": "deepseek-v4-pro",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Model",
+      "type": "string"
+    },
+    "reasoning_effort": {
+      "anyOf": [
+        {
+          "enum": [
+            "none",
+            "low",
+            "high",
+            "max"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reasoning Effort"
+    },
+    "output_limit_tokens": {
+      "anyOf": [
+        {
+          "maximum": 65536,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Output Limit Tokens"
+    }
+  },
+  "required": [
+    "request_key",
+    "baseline_experiment_id",
+    "baseline_unit_ids",
+    "max_seconds"
+  ],
+  "title": "LoopStart",
+  "type": "object"
+}

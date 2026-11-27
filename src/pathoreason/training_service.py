@@ -105,6 +105,10 @@ class Training:
     def _authority(self,body):
         row=self.s.store.turn(body.turn_id);self.s.store.conversation(row['conversation_id'],writable=True)
         if row['status']!='running' or not hmac.compare_digest(body.grant,self.s.guidance.grant(body.turn_id)):raise Conflict('training_turn_authority_required')
+        if body.operation not in ('list','inspect','audit'):
+            self.s.loops.guard_turn(body.turn_id)
+            with self.account.db() as db:
+                self.s.loops.guard_training(db,body.turn_id,body.experiment_id,body.operation)
         if not self.s.formal.record(row['project_id']):raise Conflict('formal_study_required')
         turn=json.loads(row['document'])
         with self.s.store.connect() as db:frozen=json.loads(db.execute('SELECT document FROM runtime_configs WHERE digest=?',(turn['config_digest'],)).fetchone()[0])
@@ -222,6 +226,7 @@ class Training:
         if body.plan is not None or body.plan_path is not None:raise ValueError('training_repair_cannot_replace_scientific_plan')
         with self.account.db() as db:
             current=self.account.get(db,body.experiment_id,pid)
+            if actor.get('kind')=='agent':self.s.loops.guard_training(db,actor.get('turn_id'),body.experiment_id,'repair')
             if current['revision']!=body.expected_revision:raise Conflict('training_revision_conflict')
             if not current.get('approved_scope') or not current.get('budget') or not (current['authorized'] or current.get('scope_review_return')):
                 raise Conflict('training_repair_requires_existing_approval')
@@ -277,6 +282,7 @@ class Training:
             previous_inputs={}
             restored = False
             if body.experiment_id:
+                if actor.get('kind')=='agent':self.s.loops.guard_training(db,actor.get('turn_id'),body.experiment_id,'prepare')
                 d=self.account.get(db,body.experiment_id,pid)
                 previous_inputs={(f['id'],f['sha256'],f['subject_id'],f['role']):f['prior_test_exposures'] for f in d['plan']['inputs']}
                 if d['revision']!=body.expected_revision:raise Conflict('training_revision_conflict')
@@ -442,6 +448,7 @@ class Training:
         if not self.readiness()['available']:raise Conflict('training_backend_unavailable')
         with self.account.db() as db:
             d=self.account.get(db,eid,pid)
+            self.s.loops.launch_guard(db,d,actor)
             from .training_gpu_pilot import require_pilot
             require_pilot(d)
             if d['revision']!=revision:raise Conflict('training_revision_conflict')
@@ -465,7 +472,7 @@ class Training:
         input_preflight=self.input_preflight(pid,d['plan'])
         run_id='train_'+uuid.uuid4().hex;run=canonical(self.root/'runs'/run_id);run.mkdir(parents=True)
         controller=run/'controller'/'pathoreason';controller.mkdir(parents=True);(controller/'__init__.py').write_text('')
-        for name in ['training_worker.py','training_account.py','training_files.py','training_bindings.py','gpu_pilot_data.py','training_sandbox.py','training_restrictions.py','training_input_supply.py','training_fast_inputs.py','training_performance_preflight.py']:shutil.copy2(ROOT/'src/pathoreason'/name,controller/name)
+        for name in ['training_worker.py','training_account.py','innovation_loop_budget.py','training_files.py','training_bindings.py','gpu_pilot_data.py','training_sandbox.py','training_restrictions.py','training_input_supply.py','training_fast_inputs.py','training_performance_preflight.py']:shutil.copy2(ROOT/'src/pathoreason'/name,controller/name)
         request={'experiment_id':eid,'run_id':run_id,'database':str(self.s.store.path),'plan':d['plan'],'plan_digest':d['plan_digest'],'input_preflight':input_preflight,'budget_at_start':d['budget'],'input_digest_cache':str(self.root/'input-digests.json'),'gpu_locks':str(self.root/'gpu-locks'),'snapshot':snapshot,'environment':environment,'source_files':{k:{q:v[q] for q in ['sha256','size']} for k,v in snapshot['code']['files'].items()},'controller_files':manifest(controller)}
         if self.s.config.get('training_fast_cache'):
             request['training_fast_cache']=str(canonical(self.s.config['training_fast_cache']))
@@ -473,6 +480,7 @@ class Training:
         with self.account.db() as db:
             self._actor_running(db,actor)
             current=self.account.get(db,eid,pid)
+            self.s.loops.launch_guard(db,current,actor)
             if current['revision']!=revision or current['status']!=d['status']:raise Conflict('training_revision_conflict')
             if actor.get('kind')=='agent' and actor.get('turn_id'):
                 goal=db.execute('SELECT g.document FROM research_goals g JOIN goal_turns t ON t.goal_id=g.id WHERE t.turn_id=?',(actor['turn_id'],)).fetchone()

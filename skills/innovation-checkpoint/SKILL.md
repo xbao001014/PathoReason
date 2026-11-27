@@ -5,6 +5,8 @@ description: Review innovation strategy, evidence, experiment state and separate
 
 # 创新阶段复盘
 
+当前可信上下文包含自主研究委托时，先按 [自主研究循环](../baseline-innovation/references/autonomous-loop.md) 推进：范围内新实验及预实验使用宿主 innovation 工具派发，不逐轮要求用户审批；普通模式保留以下授权规则。
+
 用于候选形成后、训练终态回执后、连续尝试没有新增判别信息、目标阻塞或上下文恢复时。只检查当前相关项，给出短的证据与行动摘要，不逐条输出内心推理，也不把清单变成用户必须逐项批准的流程。
 
 这是 Agent 侧的里程碑指导。当前文件不注册定时器、hook 或目标回调；不能承诺每小时自动加载。若平台未来提供可信定时事件，才按事件调用。当前接续依赖既有目标机制与训练回执，等待期间无需维持活跃模型回合。

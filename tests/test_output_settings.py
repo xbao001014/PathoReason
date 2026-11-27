@@ -110,7 +110,7 @@ def test_legacy_diagnostic_reads_native_without_rewriting_history(fixture):
 
 
 def test_native_stale_profile_fails_before_prompt(tmp_path):
-    r=OpenCode(tmp_path,1);calls=[]
+    r=OpenCode(tmp_path,1,config={});calls=[]
     async def call(method,path,directory=None,body=None):
         calls.append(path);return {'all':[{'id':'deepseek-direct','models':{}}]}
     r.call=call

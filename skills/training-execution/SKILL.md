@@ -5,6 +5,8 @@ description: Prepare, run, inspect, stop and repair independent experiment matri
 
 # Training execution
 
+若当前可信回合含 HOST AUTONOMOUS INNOVATION DELEGATION，按 [自主研究循环](../baseline-innovation/references/autonomous-loop.md) 使用 innovation execute，从用户委托派生子实验授权和预算。技术 repair 仍在原实验进行。没有该委托时沿用本文件的具体实验审批要求。
+
 Use `pathoreason_dialogue_training` with the CURRENT `turn_id` and `grant`, or `/home/bxn/projects/PathoReason/.venv/bin/python /home/bxn/projects/PathoReason/scripts/training.py` with one JSON object on stdin. Never print or persist the grant. The bridge binds the project; it never accepts an Agent-authored approval or budget increase.
 
 The user's task is the experiment outcome, not the freeze procedure. Inspect current experiments, reuse unchanged choices, prepare internally and request only consequential scope/resource decisions. Do not ask the user for Git hashes, environment paths or repeated synthetic-check approvals. `compute.json real_training_authorized` is NOT this executor's authority. Do not launch a runner through bare bash or compute_exec to bypass a rejected preparation.

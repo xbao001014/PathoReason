@@ -1,0 +1,58 @@
+// Synthetic UI verification only. No production API, model or training calls.
+import {spawn,execFileSync} from 'node:child_process';
+import {createServer} from 'node:http';
+import {mkdtempSync,readFileSync,writeFileSync,existsSync,unlinkSync,mkdirSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+import assert from 'node:assert/strict';
+
+const root=resolve('.'),out=process.argv[2]||'/tmp/pathoreason-innovation-loop-browser-20261127';mkdirSync(out,{recursive:true});
+const entry=join(root,'apps/web/.__innovation-loop-preview.tsx');
+writeFileSync(entry,`import {createRoot} from 'react-dom/client';import {InnovationLoopPanel} from './src/InnovationLoopPanel';import './src/tokens.css';import './src/status.css';createRoot(document.getElementById('root')!).render(<main style={{padding:24,maxWidth:1040,margin:'auto'}}><InnovationLoopPanel cid="synthetic-loop" visible running={false} readOnly={false} onNavigate={()=>{}} onChange={()=>{}} onStatus={()=>{}}/></main>);`);
+execFileSync(join(root,'apps/web/node_modules/.bin/esbuild'),[entry,'--bundle','--jsx=automatic','--outfile='+join(out,'preview.js')],{stdio:'pipe'});
+let value=null;const posts=[],errors=[];
+const metric={name:'macro_auc',path:['best_val_macro_auc'],file:'metrics.json',direction:'maximize',target:null,improvement:null};
+const baselines=[{key:'synthetic-max',experiment_id:'exp_synthetic',unit_ids:['unit_synthetic'],title:'合成基线，仅验证界面',model:'MAX_MIL',mean:.69697,metric}];
+const server=createServer((req,res)=>{let content='';req.on('data',chunk=>content+=chunk);req.on('end',()=>{
+ if(req.url.startsWith('/api/')){res.setHeader('Content-Type','application/json');
+  if(req.method==='POST'){const body=JSON.parse(content);posts.push(body);if(req.url.endsWith('/control')){assert.equal(body.expected_revision,value.revision);value={...value,revision:value.revision+1,state:body.action==='pause'?'paused':body.action==='resume'?'active':'completed'};}else value={schema_version:'pathoreason.innovation-loop/1',id:'loop_synthetic_'+posts.length,project_id:'prj_synthetic',conversation_id:'synthetic-loop',revision:1,state:'active',goal_id:'goal_synthetic',max_seconds:body.max_seconds,used_seconds:2,remaining_seconds:body.max_seconds-2,baseline:{metric:{mean:.69697},target:.71697},metric:body.metric,suggestions:body.suggestions,direction_constraint:'',best_result:null,rounds:[],events:[],project_allowance:{},scientific_approval:false};res.end(JSON.stringify(value));return;}
+  res.end(JSON.stringify(req.url.endsWith('/baselines')?baselines:value));return;}
+ const name=req.url.split('?')[0];if(name==='/preview.js'||name==='/preview.css'){res.setHeader('Content-Type',name.endsWith('js')?'text/javascript':'text/css');res.end(readFileSync(join(out,name.slice(1))));return;}
+ res.setHeader('Content-Type','text/html');res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/preview.css"><div id="root"></div><script src="/preview.js"></script>');
+ });});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const profile=mkdtempSync(join(tmpdir(),'pathoreason-loop-browser-'));
+const chrome=spawn('/home/bbbxn/.local/bin/chromium',['--headless','--no-sandbox','--disable-gpu','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));let ws,session,id=0;const pending=new Map();
+function call(method,params={},sid=session){return new Promise((resolve,reject)=>{const n=++id;const timer=setTimeout(()=>{pending.delete(n);reject(new Error('CDP timeout '+method));},20000);pending.set(n,{resolve:x=>{clearTimeout(timer);resolve(x);},reject:x=>{clearTimeout(timer);reject(x);}});ws.send(JSON.stringify({id:n,method,params,...(sid?{sessionId:sid}:{})}));});}
+async function evaluate(expression){const result=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});if(result.exceptionDetails)throw new Error(JSON.stringify(result.exceptionDetails));return result.result.value;}
+async function until(expression){for(let n=0;n<100;n++){if(await evaluate(expression))return;await sleep(50);}throw new Error('UI condition not reached: '+expression);}
+const results=[];
+try{
+ for(let n=0;n<100&&!existsSync(join(profile,'DevToolsActivePort'));n++)await sleep(100);
+ const [port,path]=readFileSync(join(profile,'DevToolsActivePort'),'utf8').trim().split('\n');ws=new WebSocket('ws://127.0.0.1:'+port+path);await new Promise(r=>ws.addEventListener('open',r,{once:true}));
+ ws.addEventListener('message',event=>{const result=JSON.parse(String(event.data));if(result.id){const item=pending.get(result.id);if(item){pending.delete(result.id);result.error?item.reject(result.error):item.resolve(result.result);}}else if(result.method==='Runtime.exceptionThrown')errors.push(result.params.exceptionDetails);});
+ const target=await call('Target.createTarget',{url:'about:blank'},null);session=(await call('Target.attachToTarget',{targetId:target.targetId,flatten:true},null)).sessionId;await call('Page.enable');await call('Runtime.enable');
+ for(const width of [1440,390,320]){
+  value=null;const initialPosts=posts.length;await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?width=${width}`});
+  await until('document.querySelector("select")?.options.length>1');
+  await evaluate(`(()=>{const select=document.querySelector('select');select.value='synthetic-max';select.dispatchEvent(new Event('change',{bubbles:true}));const input=document.querySelector('input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'12');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await evaluate(`(()=>{const select=document.querySelectorAll('select')[1];select.value='improvement';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await until('document.querySelectorAll("input").length===2');
+  await evaluate(`(()=>{const input=document.querySelectorAll('input')[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'0.02');input.dispatchEvent(new Event('input',{bubbles:true}));const text=document.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(text,'优先评估稀疏聚合，合成界面夹具');text.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await until('!document.querySelector("button[type=submit]").disabled');
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'),`overflow at ${width}`);
+  let shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(join(out,`start-${width}.png`),Buffer.from(shot.data,'base64'));
+  await evaluate('document.querySelector("button[type=submit]").click()');await until('document.body.textContent.includes("自主研究中")');
+  assert.equal(posts.length,initialPosts+1);assert.equal(posts.at(-1).max_seconds,43200);assert.equal(posts.at(-1).metric.improvement,.02);assert.equal(posts.at(-1).baseline_unit_ids[0],'unit_synthetic');
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='暂停研究').click()`);await until('document.body.textContent.includes("研究已暂停")');
+  const pause=posts.at(-1);assert.equal(pause.action,'pause');
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='恢复研究').click()`);await until('document.body.textContent.includes("自主研究中")');assert.equal(posts.at(-1).action,'resume');assert.equal(value.max_seconds,43200);
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'),`running overflow at ${width}`);
+  shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(join(out,`running-${width}.png`),Buffer.from(shot.data,'base64'));
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='结束并保留结果').click()`);await until('document.body.textContent.includes("研究已结束")');assert.equal(posts.at(-1).action,'finish');
+  const originalKey=posts[initialPosts].request_key;await until('!document.querySelector(".innovation-loop-start button[type=submit]").disabled');await evaluate('document.querySelector(".innovation-loop-start button[type=submit]").click()');await until('document.body.textContent.includes("自主研究中")');assert.notEqual(posts.at(-1).request_key,originalKey);
+  results.push({width,repeated_start_new_key:true,start:true,target_delta:true,pause:true,resume:true,finish:true,overflow:false});
+ }
+ assert.deepEqual(errors,[]);writeFileSync(join(out,'results.json'),JSON.stringify({scope:'synthetic UI only; no model or training',results,errors},null,2));console.log(JSON.stringify({out,results}));
+}finally{ws?.close();chrome.kill('SIGTERM');server.close();unlinkSync(entry);}

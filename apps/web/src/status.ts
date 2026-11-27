@@ -4,7 +4,7 @@ const tones: Record<string, StatusTone> = {
   gpu_idle:'success',gpu_busy:'danger',
   approved:'success',preparing:'info',awaiting_switch:'warning',
   admitted:'success',awaiting_review:'warning',needs_repair:'danger',needs_reconciliation:'warning',budget_exhausted:'danger',
-  active:'info',paused:'danger',blocked:'warning',waiting_input:'warning',waiting:'warning',
+  pausing:'info',finishing:'info',target_met:'success',time_exhausted:'danger',active:'info',paused:'danger',blocked:'warning',waiting_input:'warning',waiting:'warning',
   running:'info', interrupt_requested:'info', pending_login:'info',
   completed:'success', passed:'success', connected:'success', authenticated:'success', ready:'success',
   failed:'danger', error:'danger', cancelled:'danger', interrupted:'danger', stopped:'danger', runtime_unavailable:'danger',

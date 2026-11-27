@@ -8,6 +8,7 @@ import json,os,re,sqlite3,time,uuid
 from pathlib import Path
 
 from .training_files import digest,file_digest
+from .innovation_loop_budget import require_experiment, experiment_limit
 
 
 def window_attempts(doc,attempts):
@@ -70,10 +71,12 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
         with self.db() as db:
             d=self.get(db,eid)
             if d['run_id']!=run_id or d['status']!='queued':return None
+            require_experiment(db,eid)
             d.update(status='running',controller={'pid':os.getpid(),'identity':identity(os.getpid()),'boot_id':boot_id()},error=None)
             self.save(db,d);self.event(db,eid,'controller_started',run_id=run_id)
             return d
     def _unit_budget(self,db,doc,unit,prior):
+        require_experiment(db,doc['id'])
         count=sum(a['unit_id']==unit['id'] for a in window_attempts(doc,prior))
         budget=doc['budget']
         if count>=budget['max_attempts_per_unit']:raise ValueError('training_unit_attempt_limit')
@@ -92,7 +95,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
                 raise ValueError('training_unit_preparation_still_active')
             budget,wall,_=self._unit_budget(db,doc,unit,prior)
             prep={'run_id':run_id,'unit_id':unit['id'],'started_monotonic':time.monotonic(),
-                  'boot_id':boot_id(),'allowance':min(max_seconds,budget['max_wall_seconds']-wall)}
+                  'boot_id':boot_id(),'allowance':min(max_seconds,budget['max_wall_seconds']-wall,require_experiment(db,eid))}
             doc['input_preparation']=prep
             self.save(db,doc)
             self.event(db,eid,'input_preparation_started',run_id=run_id,unit_id=unit['id'],
@@ -105,7 +108,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             prep=doc.get('input_preparation')
             if not prep or doc['run_id']!=run_id or doc['status']!='running':
                 raise InterruptedError('training_stop_requested')
-            remaining=prep['allowance']-input_preparation_elapsed(prep)
+            remaining=min(prep['allowance']-input_preparation_elapsed(prep),require_experiment(db,eid))
             if remaining<=0:raise TimeoutError('training_input_preparation_deadline')
             return remaining
 
@@ -253,6 +256,7 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             if any(a['unit_id']==unit['id'] and a['status']=='completed' and a.get('scope_digest')==d['scope_digest'] for a in prior):return None
             b,wall,gpu=self._unit_budget(db,d,unit,prior)
             remaining=min(b['max_unit_seconds'],b['max_wall_seconds']-wall)
+            remaining=min(remaining,require_experiment(db,eid))
             if d['plan']['gpu_uuid']:remaining=min(remaining,b['max_gpu_seconds']-gpu)
             a={'id':'attempt_'+uuid.uuid4().hex,'experiment_id':eid,'unit_id':unit['id'],'phase':unit['phase'],'run_id':run_id,'status':'running','allowance':remaining,'gpu':bool(d['plan']['gpu_uuid']),'started_at':time.time(),'started_monotonic':time.monotonic(),'boot_id':boot_id(),'charged_seconds':None,'observed_seconds':0.,'plan_digest':d['plan_digest'],'scope_digest':d['scope_digest'],'output':output,'error':None}
             # Fit completion is checked from authoritative attempts, never Agent prose.
@@ -314,7 +318,8 @@ CREATE TABLE IF NOT EXISTS training_exposure(project_id TEXT NOT NULL,subject_id
             elapsed=max(0,time.monotonic()-a['started_monotonic']);wall,gpu=self.usage(db,eid,d);b=d['budget']
             a['observed_seconds']=max(a['observed_seconds'],elapsed)
             db.execute('UPDATE training_attempts SET document=? WHERE id=?',(json.dumps(a),aid))
-            return d['status']=='running',min(a['allowance']-elapsed,b['max_wall_seconds']-wall,(b['max_gpu_seconds']-gpu) if a['gpu'] else float('inf'))
+            enabled,remaining=experiment_limit(db,eid)
+            return d['status']=='running' and enabled,min(remaining,a['allowance']-elapsed,b['max_wall_seconds']-wall,(b['max_gpu_seconds']-gpu) if a['gpu'] else float('inf'))
     def state(self,eid,run_id,status,error=None):
         with self.db() as db:
             d=self.get(db,eid)
