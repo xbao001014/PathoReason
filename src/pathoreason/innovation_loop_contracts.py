@@ -55,7 +55,8 @@ class LoopControl(Record):
 
     @model_validator(mode='after')
     def extension(self):
-        if (self.action == 'extend') != (self.additional_seconds is not None):
+        if (self.action == 'extend' and self.additional_seconds is None
+                or self.additional_seconds is not None and self.action not in ('extend','resume')):
             raise ValueError('innovation_loop_extension_required')
         edits={'target','improvement','suggestions','direction_constraint'} & self.model_fields_set
         if (self.action=='revise')!=bool(edits):raise ValueError('innovation_loop_revision_fields_required')

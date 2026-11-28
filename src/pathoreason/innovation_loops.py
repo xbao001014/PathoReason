@@ -599,9 +599,36 @@ causal scientific validity. Current loop state and remaining time override earli
                     return self.view(cid)
                 if doc['revision']!=body.expected_revision:
                     raise Conflict('innovation_loop_revision_conflict')
-                if doc['state'] in TERMINAL and not (body.action=='extend' and doc['state']=='time_exhausted'):
+                reopen = (doc['state']=='completed' and doc.get('reason')=='agent_completed_with_receipts'
+                          and doc['baseline']['target'] is None and body.action in ('resume','extend'))
+                expired_resume = (doc['state']=='time_exhausted' and body.action=='resume'
+                                  and body.additional_seconds is not None)
+                if doc['state'] in TERMINAL and not (reopen or expired_resume
+                        or body.action=='extend' and doc['state']=='time_exhausted'):
                     raise Conflict('innovation_loop_already_terminal')
-                if body.action=='extend':
+                if reopen or expired_resume or doc['state']=='time_exhausted' and body.action=='extend':
+                    for row in db.execute('SELECT document FROM innovation_loops WHERE project_id=?',(doc['project_id'],)):
+                        other=json.loads(row[0])
+                        if other['id']!=doc['id'] and other['state'] not in TERMINAL:
+                            raise Conflict('innovation_loop_project_already_active')
+                if reopen:
+                    if remaining_seconds(doc)<=0 and body.additional_seconds is None:
+                        raise Conflict('innovation_loop_not_resumable')
+                    goal=self.s.goals._latest(db,cid)
+                    if not goal or goal['id']!=doc['goal_id'] or goal.get('continued_in') or goal['state']!='completed':
+                        raise Conflict('innovation_loop_goal_changed')
+                    previous={'state':doc['state'],'reason':doc['reason'],'goal_summary':goal['summary'],
+                              'completion_criteria':goal['completion_criteria'],'completion_scope':goal['completion_scope']}
+                    doc.update(state='paused',reason='user_reopened')
+                    self.ledger.save(db,doc,'user_reopened',previous=previous,remaining_seconds=remaining_seconds(doc))
+                    goal.update(state='paused',reason='innovation_loop_user_reopened',completion_scope='not_complete',
+                        completion_criteria=['在原冻结边界和剩余时间内持续探索；仅显式目标确认达标可提前完成。'],
+                        summary='用户要求沿用原委托及剩余预算继续；此前总结与结果保留。',
+                        next_action='读取已有轮次与负结果，提出并执行下一个范围内优化方向，不重复已完成实验。')
+                    goal['user_instructions']=[*goal['user_instructions'],{'source':'innovation_loop_user_reopen',
+                        'text':'用户要求沿用此研究及剩余（含明确追加的）预算继续；此前阶段总结不等于整项研究完成。按当前宿主结束规则持续探索，不要求用户重新授权范围内优化方向。'}][-12:]
+                    self.s.goals._save(db,goal,'innovation_loop_user_reopened')
+                if body.action=='extend' or body.action=='resume' and body.additional_seconds is not None:
                     doc['max_seconds']+=body.additional_seconds
                     if doc['max_seconds']>30*86400:
                         raise ValueError('innovation_loop_budget_limit')
@@ -614,7 +641,7 @@ causal scientific validity. Current loop state and remaining time override earli
                         if goal and goal['state']=='budget_exhausted':
                             goal.update(state='paused',reason='innovation_loop_extended')
                             self.s.goals._save(db,goal,'innovation_loop_budget_available')
-                elif body.action=='resume':
+                if body.action=='resume':
                     if doc['state'] not in ('paused','blocked','waiting_input') or remaining_seconds(doc)<=0:
                         raise Conflict('innovation_loop_not_resumable')
                     if self.s.store.active():
@@ -645,7 +672,7 @@ causal scientific validity. Current loop state and remaining time override earli
                     for field in ('suggestions','direction_constraint'):
                         if getattr(body,field) is not None:doc[field]=getattr(body,field)
                     self.ledger.save(db,doc,'user_revised',before=before,after={k:doc[k] for k in before})
-                else:
+                elif body.action in ('pause','finish','cancel'):
                     self.request_stop(db,doc,'pausing' if body.action=='pause' else 'finishing',
                                       {'pause':'user_pause','finish':'user_finish','cancel':'user_cancel'}[body.action])
                 self.ledger.remember(db,cid,key,payload,{'accepted':True})

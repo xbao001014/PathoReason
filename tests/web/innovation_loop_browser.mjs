@@ -15,7 +15,7 @@ const metric={name:'macro_auc',path:['best_val_macro_auc'],file:'metrics.json',d
 const baselines=[{key:'synthetic-max',experiment_id:'exp_synthetic',unit_ids:['unit_synthetic'],title:'合成基线，仅验证界面',model:'MAX_MIL',mean:.69697,metric}];
 const server=createServer((req,res)=>{let content='';req.on('data',chunk=>content+=chunk);req.on('end',()=>{
  if(req.url.startsWith('/api/')){res.setHeader('Content-Type','application/json');
-  if(req.method==='POST'){const body=JSON.parse(content);posts.push(body);if(req.url.endsWith('/control')){assert.equal(body.expected_revision,value.revision);value={...value,revision:value.revision+1,state:body.action==='pause'?'paused':body.action==='resume'?'active':'completed'};}else value={schema_version:'pathoreason.innovation-loop/1',id:'loop_synthetic_'+posts.length,project_id:'prj_synthetic',conversation_id:'synthetic-loop',revision:1,state:'active',goal_id:'goal_synthetic',max_seconds:body.max_seconds,used_seconds:2,remaining_seconds:body.max_seconds-2,baseline:{metric:{mean:.69697},target:.71697},metric:body.metric,suggestions:body.suggestions,direction_constraint:'',best_result:null,rounds:[],events:[],project_allowance:{},scientific_approval:false};res.end(JSON.stringify(value));return;}
+  if(req.method==='POST'){const body=JSON.parse(content);posts.push(body);if(req.url.endsWith('/control')){assert.equal(body.expected_revision,value.revision);value={...value,revision:value.revision+1,max_seconds:value.max_seconds+(body.additional_seconds||0),remaining_seconds:value.remaining_seconds+(body.additional_seconds||0),reason:body.action==='finish'?'user_finish':null,state:body.action==='pause'?'paused':body.action==='resume'?'active':'completed'};}else value={schema_version:'pathoreason.innovation-loop/1',id:'loop_synthetic_'+posts.length,project_id:'prj_synthetic',conversation_id:'synthetic-loop',revision:1,state:'active',goal_id:'goal_synthetic',max_seconds:body.max_seconds,used_seconds:2,remaining_seconds:body.max_seconds-2,baseline:{metric:{mean:.69697},target:.71697},metric:body.metric,suggestions:body.suggestions,direction_constraint:'',best_result:null,rounds:[],events:[],project_allowance:{},scientific_approval:false};res.end(JSON.stringify(value));return;}
   res.end(JSON.stringify(req.url.endsWith('/baselines')?baselines:value));return;}
  const name=req.url.split('?')[0];if(name==='/preview.js'||name==='/preview.css'){res.setHeader('Content-Type',name.endsWith('js')?'text/javascript':'text/css');res.end(readFileSync(join(out,name.slice(1))));return;}
  res.setHeader('Content-Type','text/html');res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/preview.css"><div id="root"></div><script src="/preview.js"></script>');
@@ -53,6 +53,20 @@ try{
   await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='结束并保留结果').click()`);await until('document.body.textContent.includes("研究已结束")');assert.equal(posts.at(-1).action,'finish');
   const originalKey=posts[initialPosts].request_key;await until('!document.querySelector(".innovation-loop-start button[type=submit]").disabled');await evaluate('document.querySelector(".innovation-loop-start button[type=submit]").click()');await until('document.body.textContent.includes("自主研究中")');assert.notEqual(posts.at(-1).request_key,originalKey);
   results.push({width,repeated_start_new_key:true,start:true,target_delta:true,pause:true,resume:true,finish:true,overflow:false});
+ }
+ for(const width of [1440,390]){
+  value={...value,state:'completed',reason:'agent_completed_with_receipts',revision:10,max_seconds:86400,used_seconds:45000,remaining_seconds:41400,baseline:{metric:{mean:.69697},target:null},metric};
+  await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?legacy=${width}`});
+  await until('document.body.textContent.includes("继续剩余时间")');
+  let shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(join(out,`recovery-${width}.png`),Buffer.from(shot.data,'base64'));
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='继续剩余时间').click()`);await until('document.body.textContent.includes("自主研究中")');
+  assert.equal(posts.at(-1).action,'resume');assert.equal(posts.at(-1).additional_seconds,undefined);assert.equal(value.max_seconds,86400);assert.equal(value.used_seconds,45000);
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='暂停研究').click()`);await until('document.body.textContent.includes("研究已暂停")');
+  await evaluate(`(()=>{const input=document.querySelector('.innovation-loop-extension input');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'2');input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='追加并继续').click()`);await until('document.body.textContent.includes("自主研究中")');
+  assert.equal(posts.at(-1).action,'resume');assert.equal(posts.at(-1).additional_seconds,7200);assert.equal(value.max_seconds,93600);assert.equal(value.used_seconds,45000);
+  results.push({width,legacy_recovery:true,remaining_not_reset:true,atomic_extend_resume:true,overflow:false});
  }
  assert.deepEqual(errors,[]);writeFileSync(join(out,'results.json'),JSON.stringify({scope:'synthetic UI only; no model or training',results,errors},null,2));console.log(JSON.stringify({out,results}));
 }finally{ws?.close();chrome.kill('SIGTERM');server.close();unlinkSync(entry);}
