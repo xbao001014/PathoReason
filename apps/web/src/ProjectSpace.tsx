@@ -4,8 +4,11 @@ import {OverflowTitle} from './OverflowTitle';
 import type {ManagedProject,ManagedConversation} from './generated';
 import './projectSpace.css';
 
-function Search({label,value,onChange}:{label:string;value:string;onChange:(value:string)=>void}){
- return <div className="project-space-search search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input type="search" aria-label={label} placeholder={label} value={value} onChange={e=>onChange(e.target.value)}/>{value&&<button className="icon-button" aria-label={'清除'+label} onClick={()=>onChange('')}>×</button>}</div>;
+function Search({label,placeholder=label,value,onChange}:{label:string;placeholder?:string;value:string;onChange:(value:string)=>void}){
+ return <div className="project-space-search search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5"/></svg><input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={e=>onChange(e.target.value)}/>{value&&<button className="icon-button" aria-label={'清除'+label} onClick={()=>onChange('')}>×</button>}</div>;
+}
+function AddButton({label,title=label,className,onClick,disabled}:{label:string;title?:string;className:string;onClick:()=>void;disabled:boolean}){
+ return <button className={'project-add-button '+className} aria-label={label} title={title} onClick={onClick} disabled={disabled}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>;
 }
 
 type Props={
@@ -40,8 +43,7 @@ export function ProjectSpace(props:Props){
  },[pid,cid,tab,collapsed,visible]);
  return <>
   <div className="project-space-tools">
-   <button className="new-project-button" aria-label="新建项目" onClick={props.onNewProject} disabled={busy}><span aria-hidden="true">＋</span>新建项目</button>
-   <Search label="搜索项目" value={search} onChange={onSearch}/>
+   <div className="project-action-row"><Search label="搜索项目" value={search} onChange={onSearch}/><AddButton className="new-project-button" label="新建项目" onClick={props.onNewProject} disabled={busy}/></div>
    <ConversationTabs value={tab} onChange={props.onTab}/>
   </div>
   <div ref={list} className="project-list project-tree" id="conversation-tabpanel" role="tabpanel" aria-labelledby={'conversation-tab-'+tab} aria-busy={projectsLoading}>
@@ -57,8 +59,10 @@ export function ProjectSpace(props:Props){
        <button className="project-manage" aria-label={'管理项目：'+p.title} aria-haspopup="dialog" onClick={()=>props.onManageProject(p)}>⋯</button>
       </div>
       {expanded&&<div className="project-session-tools">
-       {p.deletion_state?<button className="project-recover" onClick={()=>props.onManageProject(p)}>核对项目清理</button>:p.status==='archived'?<button className="project-recover" onClick={()=>props.onManageProject(p)}>恢复项目…</button>:tab==='open'?<button className="new-conversation" aria-label={'在项目“'+p.title+'”中新建会话'} onClick={()=>props.onNewSession(p)} disabled={busy}><span aria-hidden="true">＋</span>新建会话</button>:null}
-       {!p.deletion_state&&<Search label="搜索本项目会话" value={sessionSearch} onChange={onSessionSearch}/>}
+       {p.deletion_state?<button className="project-recover" onClick={()=>props.onManageProject(p)}>核对项目清理</button>:<>
+        {p.status==='archived'&&<button className="project-recover" onClick={()=>props.onManageProject(p)}>恢复项目…</button>}
+        <div className="project-action-row"><Search label="搜索本项目会话" placeholder="搜索会话" value={sessionSearch} onChange={onSessionSearch}/>{p.status==='active'&&tab==='open'&&<AddButton className="new-conversation" label={'在项目“'+p.title+'”中新建会话'} title="新建会话" onClick={()=>props.onNewSession(p)} disabled={busy}/>}</div>
+       </>}
       </div>}
      </div>
      {selected&&<div className="session-list" id={'project-sessions-'+p.id} hidden={!expanded} aria-busy={sessionsLoading}>

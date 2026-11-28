@@ -1,6 +1,9 @@
 .project-space-tools{display:grid;gap:var(--spacing-12);padding-bottom:var(--spacing-12)}
 .project-space-tools .conversation-tabs{margin:0}
-.new-project-button{display:flex;align-items:center;justify-content:center;gap:var(--spacing-8);width:100%;min-height:44px;border:1px solid var(--color-control-border);border-radius:var(--radius-buttons);font-size:var(--text-body);font-weight:var(--weight-support);color:var(--color-ink);background:var(--color-paper)}
+.project-action-row{display:flex;align-items:center;gap:var(--spacing-8);min-width:0}
+.project-action-row .project-space-search{flex:1;min-width:0;width:auto}
+.project-space-tools .project-add-button,.project-session-tools .project-add-button{display:flex;align-items:center;justify-content:center;flex:0 0 var(--control-height-compact);width:var(--control-height-compact);height:var(--control-height-compact);min-height:var(--control-height-compact);padding:0;border:1px solid var(--color-control-border);border-radius:50%;color:var(--color-ink);background:var(--color-paper);box-shadow:none}
+.project-add-button:hover{background:var(--color-control-fill)}
 .project-space-search.search{display:flex;align-items:center;gap:var(--spacing-8);width:100%;min-width:0;height:40px;box-sizing:border-box;margin:0;padding:0 var(--spacing-12);color:var(--color-text-secondary);border:1px solid var(--color-control-border);border-radius:var(--radius-inputs);background:var(--color-paper)}
 .project-space-search svg{flex:none}
 .project-space-search input{min-width:0;flex:1;width:100%;font-size:var(--text-body);color:var(--color-ink)}
@@ -9,15 +12,14 @@
 .project-space-search:focus-within{outline:2px solid var(--color-ink);outline-offset:2px}
 .project-space-search input:focus{outline:none;box-shadow:none}
 .project-sidebar .project-tree{margin-top:0;scrollbar-gutter:stable;scroll-padding-top:var(--project-sticky-height,var(--spacing-48));isolation:isolate}
-.project-tree .project-group{margin-bottom:var(--spacing-8)}
-.project-group-controls{position:sticky;top:0;z-index:1;background:var(--color-surface-alt);padding-block:var(--spacing-4)}
+.project-tree .project-group{margin-bottom:var(--spacing-4)}
+.project-group-controls{position:sticky;top:0;z-index:1;background:var(--color-surface-alt);padding-block:0}
 .project-tree .project-heading{gap:var(--spacing-4);min-height:40px}
 .project-tree .project-heading .project-row{padding:var(--spacing-8) var(--spacing-4);gap:var(--spacing-4);font-size:var(--text-body);color:var(--color-ink);flex-wrap:wrap}
 .project-tree .project-row .overflow-title{flex-basis:90px}
 .project-tree .project-conversations-toggle,.project-tree .project-manage{flex:0 0 32px;height:36px}
-.project-session-tools{display:grid;gap:var(--spacing-8);padding:var(--spacing-8) var(--spacing-4) var(--spacing-12) var(--spacing-20);border-bottom:1px solid var(--color-hairline)}
-.project-session-tools .new-conversation,.project-recover{display:flex;align-items:center;justify-content:flex-start;gap:var(--spacing-8);width:100%;min-height:40px;height:auto;padding:var(--spacing-8) var(--spacing-12);font-size:var(--text-body);font-weight:var(--weight-support);color:var(--color-ink);background:var(--color-paper);border:1px solid var(--color-hairline);border-radius:var(--radius-buttons);box-shadow:none}
-.project-session-tools .new-conversation>span{margin:0;color:inherit}
+.project-session-tools{display:grid;gap:var(--spacing-8);padding:var(--spacing-8) var(--spacing-4) var(--spacing-8) var(--spacing-20);border-bottom:1px solid var(--color-hairline)}
+.project-recover{display:flex;align-items:center;justify-content:flex-start;gap:var(--spacing-8);width:100%;min-height:40px;height:auto;padding:var(--spacing-8) var(--spacing-12);font-size:var(--text-body);font-weight:var(--weight-support);color:var(--color-ink);background:var(--color-paper);border:1px solid var(--color-hairline);border-radius:var(--radius-buttons);box-shadow:none}
 .project-tree .session-list{margin:var(--spacing-8) 0 var(--spacing-12) var(--spacing-16);padding-left:var(--spacing-4)}
 .project-space-message{padding:var(--spacing-12);font-size:var(--text-body);color:var(--color-text-secondary)}
 .project-space-message p{margin:0 0 var(--spacing-8);line-height:1.6}
