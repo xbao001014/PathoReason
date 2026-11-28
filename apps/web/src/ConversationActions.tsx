@@ -10,7 +10,7 @@ export function clearConversationCache(cid:string){
 }
 export function ConversationActions({conversation,onChange,close}:{conversation:ManagedConversation;onChange:(view:ConversationLifecycleView)=>Promise<void>;close:()=>void}){
  const ref=useRef<HTMLDialogElement>(null),[confirm,setConfirm]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[state,setState]=useState<ConversationLifecycleView|null>(null);
- useEffect(()=>{const dialog=ref.current!,previous=document.activeElement;dialog.showModal();return()=>{dialog.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();else document.querySelector<HTMLButtonElement>('.new-conversation')?.focus();};},[]);
+ useEffect(()=>{const dialog=ref.current!,previous=document.activeElement;dialog.showModal();return()=>{dialog.close();if(previous instanceof HTMLElement&&previous.isConnected)previous.focus();else (document.querySelector<HTMLButtonElement>('.new-conversation')||document.querySelector<HTMLButtonElement>('[aria-label="新建项目"]'))?.focus();};},[]);
  const [renaming,setRenaming]=useState(false),[name,setName]=useState(''),[titleState,setTitleState]=useState<ConversationTitleView|null>(null),[stale,setStale]=useState(false);
  const titleInput=useRef<HTMLInputElement>(null);
  useEffect(()=>{if(renaming&&!busy){titleInput.current?.focus();titleInput.current?.select();}},[renaming]);
@@ -32,13 +32,13 @@ export function ConversationActions({conversation,onChange,close}:{conversation:
  return <dialog ref={ref} className="conversation-dialog" aria-labelledby="conversation-dialog-title" onCancel={e=>{e.preventDefault();if(!busy)close();}}>
   <header><h2 id="conversation-dialog-title">{renaming?'重命名会话':confirm||removing?'删除会话':'管理会话'}</h2><button className="icon-button" aria-label="关闭" disabled={busy} onClick={close}>×</button></header>
   {renaming?<form className="dialog-body conversation-rename" onSubmit={e=>{e.preventDefault();void rename();}}>
-   <label htmlFor="conversation-title-input">对话名称</label><input ref={titleInput} id="conversation-title-input" required maxLength={120} value={name} disabled={busy||stale} onChange={e=>setName(e.target.value)}/>
+   <label htmlFor="conversation-title-input">会话名称</label><input ref={titleInput} id="conversation-title-input" required maxLength={120} value={name} disabled={busy||stale} onChange={e=>setName(e.target.value)}/>
    {error&&<p role="alert" className="status-text status-danger">{error}</p>}{stale&&<button type="button" disabled={busy} onClick={()=>void readTitle()}>重新读取</button>}
    <footer><button type="button" disabled={busy} onClick={close}>取消</button><button className="primary-button" disabled={busy||stale||!name.trim()}>{busy?'正在保存…':'保存名称'}</button></footer>
-  </form>:<div className="dialog-body"><p className="conversation-name">{conversation.title}</p>
-   {confirm||removing?<><p>将永久清除该会话的聊天、上下文快照和 OpenCode 原生会话，无法恢复。</p><p>项目数据、模型写入的项目文件、成果、执行来源和已用预算保留。已导出的副本和备份不在本次清理范围。</p>{removing&&<p className="status-text status-warning">上次清理尚未完成；核对原生状态后继续清理。</p>}</>:<p>{conversation.status==='archived'?'恢复后回到“对话”列表，可继续对话；已暂停的目标需另行恢复。':'归档后移至“已归档”列表，历史与上下文保留，可随时查看或恢复。'}</p>}
+  </form>:<div className="dialog-body"><div className="conversation-name-row"><p className="conversation-name">{conversation.title}</p>{!confirm&&!removing&&<button disabled={busy} onClick={()=>void readTitle()}>重命名会话</button>}</div>
+   {confirm||removing?<><p>将永久清除该会话的聊天、上下文快照和 OpenCode 原生会话，无法恢复。</p><p>项目数据、模型写入的项目文件、成果、执行来源和已用预算保留。已导出的副本和备份不在本次清理范围。</p>{removing&&<p className="status-text status-warning">上次清理尚未完成；核对原生状态后继续清理。</p>}</>:<p>{conversation.status==='archived'?'恢复后回到“未归档”列表，可继续对话；已暂停的目标需另行恢复。':'归档后移至“已归档”列表，历史与上下文保留，可随时查看或恢复。'}</p>}
    {error&&<p role="alert" className="status-text status-danger">{error}</p>}
-   <footer><button disabled={busy} onClick={close}>取消</button>{confirm||removing?<button className="delete-conversation" disabled={busy} onClick={()=>act('delete')}>{busy?'正在核对与清理…':removing?'重试清理':'永久删除'}</button>:<><button disabled={busy} onClick={()=>void readTitle()}>重命名</button><button disabled={busy} className="delete-conversation" onClick={()=>setConfirm(true)}>删除…</button><button className="primary-button" disabled={busy} onClick={()=>act(conversation.status==='archived'?'restore':'archive')}>{busy?'正在处理…':conversation.status==='archived'?'恢复会话':'归档会话'}</button></>}</footer>
+   <footer><button disabled={busy} onClick={close}>取消</button>{confirm||removing?<button className="delete-conversation" disabled={busy} onClick={()=>act('delete')}>{busy?'正在核对与清理…':removing?'重试清理':'永久删除'}</button>:<><button disabled={busy} className="delete-conversation" onClick={()=>setConfirm(true)}>删除…</button><button className="primary-button" disabled={busy} onClick={()=>act(conversation.status==='archived'?'restore':'archive')}>{busy?'正在处理…':conversation.status==='archived'?'恢复会话':'归档会话'}</button></>}</footer>
   </div>}
  </dialog>;
 }

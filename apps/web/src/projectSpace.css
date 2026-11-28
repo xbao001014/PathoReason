@@ -1,0 +1,36 @@
+.project-space-tools{display:grid;gap:var(--spacing-12);padding-bottom:var(--spacing-12)}
+.project-space-tools .conversation-tabs{margin:0}
+.new-project-button{display:flex;align-items:center;justify-content:center;gap:var(--spacing-8);width:100%;min-height:44px;border:1px solid var(--color-control-border);border-radius:var(--radius-buttons);font-size:var(--text-body);font-weight:var(--weight-support);color:var(--color-ink);background:var(--color-paper)}
+.project-space-search.search{display:flex;align-items:center;gap:var(--spacing-8);width:100%;min-width:0;height:40px;box-sizing:border-box;margin:0;padding:0 var(--spacing-12);color:var(--color-text-secondary);border:1px solid var(--color-control-border);border-radius:var(--radius-inputs);background:var(--color-paper)}
+.project-space-search svg{flex:none}
+.project-space-search input{min-width:0;flex:1;width:100%;font-size:var(--text-body);color:var(--color-ink)}
+.project-space-search input::-webkit-search-cancel-button{display:none}
+.project-space-search .icon-button{flex:none;width:24px;height:28px;padding:0;color:var(--color-text-secondary)}
+.project-space-search:focus-within{outline:2px solid var(--color-ink);outline-offset:2px}
+.project-space-search input:focus{outline:none;box-shadow:none}
+.project-sidebar .project-tree{margin-top:0;scrollbar-gutter:stable;scroll-padding-top:var(--project-sticky-height,var(--spacing-48));isolation:isolate}
+.project-tree .project-group{margin-bottom:var(--spacing-8)}
+.project-group-controls{position:sticky;top:0;z-index:1;background:var(--color-surface-alt);padding-block:var(--spacing-4)}
+.project-tree .project-heading{gap:var(--spacing-4);min-height:40px}
+.project-tree .project-heading .project-row{padding:var(--spacing-8) var(--spacing-4);gap:var(--spacing-4);font-size:var(--text-body);color:var(--color-ink);flex-wrap:wrap}
+.project-tree .project-row .overflow-title{flex-basis:90px}
+.project-tree .project-conversations-toggle,.project-tree .project-manage{flex:0 0 32px;height:36px}
+.project-session-tools{display:grid;gap:var(--spacing-8);padding:var(--spacing-8) var(--spacing-4) var(--spacing-12) var(--spacing-20);border-bottom:1px solid var(--color-hairline)}
+.project-session-tools .new-conversation,.project-recover{display:flex;align-items:center;justify-content:flex-start;gap:var(--spacing-8);width:100%;min-height:40px;height:auto;padding:var(--spacing-8) var(--spacing-12);font-size:var(--text-body);font-weight:var(--weight-support);color:var(--color-ink);background:var(--color-paper);border:1px solid var(--color-hairline);border-radius:var(--radius-buttons);box-shadow:none}
+.project-session-tools .new-conversation>span{margin:0;color:inherit}
+.project-tree .session-list{margin:var(--spacing-8) 0 var(--spacing-12) var(--spacing-16);padding-left:var(--spacing-4)}
+.project-space-message{padding:var(--spacing-12);font-size:var(--text-body);color:var(--color-text-secondary)}
+.project-space-message p{margin:0 0 var(--spacing-8);line-height:1.6}
+.project-space-message button{padding:var(--spacing-8) var(--spacing-12);border:1px solid var(--color-hairline);border-radius:var(--radius-buttons);font-size:var(--text-body);color:var(--color-ink);background:var(--color-paper)}
+.project-tree :is(button,input):focus-visible,.new-project-button:focus-visible{outline:2px solid var(--color-ink);outline-offset:2px}
+.creation-dialog .creation-project-name{margin:0;overflow-wrap:anywhere;font-size:var(--text-body);color:var(--color-text-secondary)}
+.creation-dialog .creation-type-label{display:flex;align-items:center;gap:var(--spacing-8)}
+.creation-dialog .creation-budget{padding:var(--card-padding-compact);border:1px solid var(--color-hairline);border-radius:var(--radius-cards)}
+.creation-dialog .creation-budget summary{cursor:pointer;font-size:var(--text-body);color:var(--color-ink)}
+.creation-dialog .creation-budget[open] summary{margin-bottom:var(--spacing-16)}
+.creation-dialog .creation-error{margin:0;font-size:var(--text-body);line-height:1.6}
+.creation-dialog footer{flex-wrap:wrap;gap:var(--spacing-12)}
+.creation-dialog label{min-width:0}
+.conversation-name-row{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--spacing-12);flex-wrap:wrap;margin-bottom:var(--spacing-16)}
+.conversation-name-row .conversation-name{margin:0;flex:1;min-width:120px}
+.conversation-name-row>button{padding:var(--spacing-8) var(--spacing-12);border:1px solid var(--color-hairline);border-radius:var(--radius-buttons);font-size:var(--text-body);color:var(--color-ink);background:var(--color-paper)}
