@@ -1,0 +1,6 @@
+.time-evidence{display:inline-flex;align-items:baseline;flex-wrap:wrap;gap:var(--spacing-4);max-width:100%;font-size:var(--text-caption);font-weight:var(--weight-body);line-height:1.5;color:var(--color-text-muted);font-variant-numeric:tabular-nums}
+.time-evidence time{white-space:nowrap}
+.user-message>.user-message-meta{display:flex;align-items:baseline;justify-content:flex-end;flex-wrap:wrap;gap:var(--spacing-8);max-width:100%}
+.turn .automatic-turn{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--spacing-8)}
+.conversation-dialog .creation-time-record{display:block;margin:0 0 var(--spacing-16)}
+.history-entry .time-evidence{justify-content:flex-start;text-align:left}

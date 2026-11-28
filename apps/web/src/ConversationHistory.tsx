@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom';
 import type {TurnView} from './generated';
 import {statusLabel,statusTone} from './status';
 import './conversation-history.css';
+import {TimeEvidence} from './TimeEvidence';
 
 const extraStatus:Record<string,string>={interrupt_requested:'正在停止',recovery_required:'需要核对连接'};
 export type HistoryHandle={jumpTo:(id:string)=>boolean};
@@ -101,7 +102,7 @@ export const ConversationHistory=forwardRef<HistoryHandle,{turns:TurnView[];chil
     <span className="history-entry-meta"><span>第 {index+1} 轮 · {t.origin==='goal'?'自动推进':'你的消息'}</span><span className={'status-text status-'+statusTone(t.turn.status)}>{extraStatus[t.turn.status]||statusLabel(t.turn.status)}</span></span>
     <strong>{t.origin==='goal'?'系统自动推进':excerpt(t.user_text,120)||'无消息正文'}</strong>
     <span className="history-excerpt">{excerpt(t.text,200)||'尚无回复正文'}</span>
-    <time dateTime={t.turn.created_at}>{new Date(t.turn.created_at).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</time>
+    <TimeEvidence value={t.turn.created_at} label={t.origin==='goal'?'开始':'提交'}/>{t.turn.finished_at&&<TimeEvidence value={t.turn.finished_at} label="结束"/>}
    </button>)}{!entries.length&&<p>没有匹配的历史消息</p>}</div>
   </div>,document.body)}
  </div>;
