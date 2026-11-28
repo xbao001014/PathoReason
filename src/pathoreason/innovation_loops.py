@@ -12,15 +12,11 @@ from .persistence import ACTIVE, Conflict, Missing, encoded, uid, now
 from .innovation_loop_budget import TERMINAL, remaining_seconds, used_seconds, require_experiment
 from .innovation_loop_contracts import LoopView,LoopMetric,LoopBaseline
 from .innovation_loop_store import LoopStore
+from .innovation_loop_inputs import derived_inputs, science_digest
 from .training_contracts import TrainingBudget
 from .training_files import canonical, relative, file_digest
 
 RUNNING = {'queued', 'running', 'waiting_resource', 'stopping'}
-
-
-def science_digest(plan):
-    return canonical_digest({k: v for k, v in plan.items()
-                             if k not in {'snapshot_id', 'environment_id', 'execution_profiles', 'proposed_budget'}})
 
 
 def read_metrics(training, experiment, units, metric, *, attempts=None):
@@ -290,6 +286,11 @@ After a terminal receipt load innovation-checkpoint, inspect outputs, review thi
 next discriminating direction. Distinguish technical repair from a new scientific experiment. No extra data,
 split, features, sealed evaluation, GPU, memory or total time may be added. Suggestions are priorities unless
 direction_constraint explicitly limits the search. The original baseline and target never move.
+Completed formal experiments in THIS loop may supply declared, hash-bound development outputs
+(including copied checkpoints) to later plans. The host resolves their provenance at propose and
+rechecks bytes before dispatch; this is not new patient data and needs no extra user approval.
+Keep the original patient split. For an unrecognized checkpoint, inspect its completed source
+attempt and declared output hash, then correct the reference; never substitute unrelated data.
 For confirmation=true use the complete original comparison slots and frozen validation metric. Screening
 scores do not satisfy a target. With an unmet target, completed is rejected: continue with a useful new action,
 or report a concrete genuine blocker. Without a target, conclude only after reviewed experiment evidence.
@@ -299,21 +300,26 @@ do not begin manuscript work or claim scientific approval. Platform checks numer
 causal scientific validity. Current loop state and remaining time override earlier dialogue and Skill text.
 '''
 
-    def validate_plan(self, doc, plan):
+    def validate_plan(self, doc, plan, db=None):
         b = doc['boundary']
         if plan['gpu_uuid'] != b['gpu_uuid'] or plan['memory_gib'] > b['memory_gib']:
             raise Conflict('innovation_loop_resource_outside_delegation')
         if plan['evaluation'] != 'development_only' or any(u['phase']!='fit' for u in plan['units']):
             raise Conflict('innovation_loop_validation_only')
         identities = {(f['path'], f['sha256'], f['role'], f['subject_id']) for f in b['inputs']}
-        if any((f['path'],f['sha256'],f['role'],f['subject_id']) not in identities for f in plan['inputs']):
-            raise Conflict('innovation_loop_input_outside_delegation')
+        extra = [f for f in plan['inputs']
+                 if (f['path'],f['sha256'],f['role'],f['subject_id']) not in identities]
+        if db is None:
+            with self.s.store.connect() as connection:
+                return self.validate_plan(doc, plan, connection)
+        origins = derived_inputs(db, doc, extra)
         splits = {(f['path'],f['sha256']) for f in b['splits']}
         files = {f['id']:f for f in plan['inputs']}
         for unit in plan['units']:
             split = files.get(unit.get('split_input_id'))
             if splits and (not split or (split['path'],split['sha256']) not in splits):
                 raise Conflict('innovation_loop_patient_split_changed')
+        return origins
 
     def guard_training(self,db,tid,experiment_id,operation):
         if not experiment_id or operation not in ('prepare','repair','pilot_prepare','pilot_freeze','launch','retry','stop'):
@@ -337,7 +343,7 @@ causal scientific validity. Current loop state and remaining time override earli
         if not row:
             return
         doc = self.ledger.require_active(db, row[0])
-        self.validate_plan(doc, experiment['plan'])
+        self.validate_plan(doc, experiment['plan'], db)
         if science_digest(experiment['plan']) != json.loads(row[1])['science_digest']:
             raise Conflict('innovation_loop_register_new_scientific_experiment')
         require_experiment(db, experiment['id'])
@@ -385,7 +391,7 @@ causal scientific validity. Current loop state and remaining time override earli
             raise Conflict('innovation_loop_new_unapproved_experiment_required')
         if experiment['conversation_id']!=doc['conversation_id']:
             raise Conflict('innovation_loop_experiment_conversation_mismatch')
-        self.validate_plan(doc, experiment['plan'])
+        origins = self.validate_plan(doc, experiment['plan'])
         selected=body.comparison_unit_ids or [u['id'] for u in experiment['plan']['units']]
         units=[u for u in experiment['plan']['units'] if u['id'] in set(selected)]
         if len(units)!=len(selected):raise ValueError('innovation_loop_invalid_comparison_units')
@@ -401,7 +407,8 @@ causal scientific validity. Current loop state and remaining time override earli
                 if (any(previous[k]!=getattr(body,k) for k in ('hypothesis','rationale','parent_round_id','confirmation'))
                         or previous['comparison_unit_ids']!=selected):
                     raise Conflict('innovation_loop_proposal_changed')
-                return {'round_id':old[1], 'experiment_id':experiment['id'], 'status':'proposed'}
+                return {'round_id':old[1], 'experiment_id':experiment['id'], 'status':'proposed',
+                        'derived_inputs':previous.get('derived_inputs', [])}
             if body.parent_round_id and not db.execute('SELECT 1 FROM innovation_loop_rounds WHERE id=? AND loop_id=?',
                                                      (body.parent_round_id,doc['id'])).fetchone():
                 raise Conflict('innovation_loop_parent_round_mismatch')
@@ -419,12 +426,14 @@ causal scientific validity. Current loop state and remaining time override earli
             item = dict(id=uid('round'), hypothesis=body.hypothesis, rationale=body.rationale,
                         parent_round_id=body.parent_round_id, experiment_id=experiment['id'], state='proposed',
                         baseline_experiment_id=doc['baseline']['experiment_id'], confirmation=body.confirmation,
-                        comparison_unit_ids=selected)
+                        comparison_unit_ids=selected, derived_inputs=origins)
             db.execute('INSERT INTO innovation_loop_rounds VALUES(?,?,?)', (item['id'],doc['id'],encoded(item)))
             db.execute('INSERT INTO innovation_loop_experiments VALUES(?,?,?,?)',
-                       (experiment['id'],doc['id'],item['id'],encoded({'science_digest':science_digest(experiment['plan'])})))
-            self.ledger.save(db, doc, 'experiment_proposed', round_id=item['id'], experiment_id=experiment['id'])
-        return {'round_id':item['id'], 'experiment_id':experiment['id'], 'status':'proposed'}
+                       (experiment['id'],doc['id'],item['id'],encoded({'science_digest':science_digest(experiment['plan']),
+                                                                     'derived_inputs':origins})))
+            self.ledger.save(db, doc, 'experiment_proposed', round_id=item['id'], experiment_id=experiment['id'],
+                             derived_inputs=origins)
+        return {'round_id':item['id'], 'experiment_id':experiment['id'], 'status':'proposed', 'derived_inputs':origins}
 
     def execute(self, doc, experiment, actor):
         training = self.s.training
@@ -445,7 +454,7 @@ causal scientific validity. Current loop state and remaining time override earli
                 pilot = training.account.get(db, pilot_id, doc['project_id'])
                 if pilot['plan']['gpu_pilot']['parent_experiment_id']!=experiment['id']:
                     raise Conflict('innovation_loop_pilot_parent_mismatch')
-                self.validate_plan(doc, pilot['plan'])
+                self.validate_plan(doc, pilot['plan'], db)
                 db.execute('INSERT OR IGNORE INTO innovation_loop_experiments VALUES(?,?,?,?)',
                            (pilot_id,doc['id'],link[0],encoded({'science_digest':science_digest(pilot['plan'])})))
             if pilot['status']=='completed':
