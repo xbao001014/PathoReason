@@ -292,10 +292,17 @@ rechecks bytes before dispatch; this is not new patient data and needs no extra 
 Keep the original patient split. For an unrecognized checkpoint, inspect its completed source
 attempt and declared output hash, then correct the reference; never substitute unrelated data.
 For confirmation=true use the complete original comparison slots and frozen validation metric. Screening
-scores do not satisfy a target. With an unmet target, completed is rejected: continue with a useful new action,
-or report a concrete genuine blocker. Without a target, conclude only after reviewed experiment evidence.
-minimum_rounds is a host-enforced completion criterion: a proposed plan or unfinished experiment does not count.
-Reserve time for confirmation and reporting. Deliver best comparable model and negative results with citations;
+scores do not satisfy a target. Only a confirmed, comparable result meeting an explicit user target allows
+Agent completion before the deadline. With no numeric target, continue exploring until the total budget ends,
+even after improvements or several reviewed rounds. A mechanism answer, plateau, failed candidates or a saved
+summary do not finish the delegation. New hypotheses inside the frozen boundary already have authority;
+do not reclassify another optimization direction as requiring a new delegation or user approval.
+minimum_rounds is only a minimum evidence requirement for target completion, never a stopping quota.
+If completion is rejected, save a continue checkpoint with the next discriminating experiment. A genuine
+platform/input/permission/resource blocker stays blocked, not completed; lack of an idea is not such a blocker.
+Reserve time for confirmation and reporting. If a valid new run no longer fits the finalization reserve,
+save the current findings and record that concrete remaining-time resource blocker; do not poll or claim
+completion. The host closes the delegation at its deadline. Deliver best comparable model and negative results;
 do not begin manuscript work or claim scientific approval. Platform checks numerical receipts, not novelty or
 causal scientific validity. Current loop state and remaining time override earlier dialogue and Skill text.
 '''
@@ -546,6 +553,8 @@ causal scientific validity. Current loop state and remaining time override earli
             if verified['receipts']!=item['result']['receipts']:
                 raise Conflict('innovation_loop_metric_evidence_changed')
         target = doc['baseline']['target']
+        if target is None:
+            raise Conflict('innovation_loop_budget_remaining_continue')
         eligible = [r['result'] for r in rows if r.get('result') and r['result']['confirmed']]
         met = any(r['mean']>=target if doc['metric']['direction']=='maximize' else r['mean']<=target for r in eligible) if target is not None else False
         if target is not None and not met:

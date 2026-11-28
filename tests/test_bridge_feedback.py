@@ -14,6 +14,18 @@ def test_publish_area_error_explains_actual_next_step():
     assert result['http_status']==422
 
 
+@pytest.mark.parametrize('code', ['innovation_loop_budget_remaining_continue','innovation_loop_target_not_met_continue'])
+def test_rejected_loop_completion_explains_how_to_continue(code):
+    result=http_failure(error({'detail':code}))
+    assert result['error']==code and 'continue checkpoint' in result['next']
+    assert 'summary' in result['next'] or 'report' in result['next']
+
+
+def test_finalization_reserve_is_a_resource_stop_not_success():
+    result=http_failure(error({'detail':'innovation_loop_finalize_with_remaining_time'}))
+    assert 'resource blocker' in result['next'] and 'host will close' in result['next']
+
+
 def test_error_details_do_not_echo_body_or_tokens():
     result=http_failure(error({'detail':[{'loc':['body','turn_id'],'type':'missing','msg':'bad PRIVATE_GRANT','input':{'grant':'PRIVATE_GRANT'}}]}))
     assert result['issues']==[{'loc':['body','turn_id'],'type':'missing'}]

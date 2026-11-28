@@ -35,12 +35,12 @@ def experiment(s,pid,cid,name='base',score=.65,status='completed',parameters=Non
     return doc
 
 
-async def started(fixture,target=None,seconds=30.):
+async def started(fixture,target=None,seconds=30.,direction='maximize'):
     s,_,_,r=fixture;formal_runtime(r);v=study(s,turns=20)
     cid=s.store.conversations(v.project_id)[0]['id'];s.goals.start=lambda:None;r.hold=True
     base=experiment(s,v.project_id,cid)
     body=LoopStart(request_key='loop_start',baseline_experiment_id=base['id'],baseline_unit_ids=['unit_base'],
-                   max_seconds=seconds,metric={'target':target})
+                   max_seconds=seconds,metric={'target':target,'direction':direction})
     view=await s.loops.start(cid,body)
     tid=s.store.turns(cid)[-1]['id'];await accepted(s,tid)
     return s,r,v,cid,view,tid,body
@@ -285,6 +285,90 @@ def test_explicit_big_loop_acceptance_requires_two_executed_reviews(fixture):
         with s.store.connect(True) as db:
             with pytest.raises(Conflict,match='more_reviewed_rounds_required'):s.loops.completion(db,tid)
         review_round(s,tid,v,cid,'second_real_review',.69,parent=first['round_id'])
-        with s.store.connect(True) as db:s.loops.completion(db,tid)
+        with s.store.connect(True) as db:
+            with pytest.raises(Conflict,match='budget_remaining_continue'):s.loops.completion(db,tid)
+        await s.close()
+    asyncio.run(case())
+
+
+@pytest.mark.parametrize('score', [.60, .75])
+@pytest.mark.parametrize('answer_only', [False, True])
+def test_time_only_loop_cannot_finish_after_reviews_or_shrink_to_a_subproblem(fixture, score, answer_only):
+    async def case():
+        s,r,v,cid,view,tid,body=await started(fixture,seconds=300.)
+        with s.store.connect(True) as db:
+            doc=s.loops.ledger.get(db,view.id);doc['minimum_rounds']=2;s.loops.ledger.save(db,doc,'synthetic_minimum')
+        _,parent,_=review_round(s,tid,v,cid,'mechanism_first',score)
+        review_round(s,tid,v,cid,'mechanism_second',score,parent=parent['round_id'])
+        path=Path(v.workspace)/'outputs/mechanism-summary.md';path.write_text('Synthetic subproblem evidence')
+        before=s.goals.view(cid).model_dump()
+        with pytest.raises(Conflict,match='budget_remaining_continue'):
+            s.goals.checkpoint(GoalCheckpoint(turn_id=tid,grant=s.guidance.grant(tid),
+                expected_revision=before['revision'],outcome='completed',summary='Mechanism answered; summary delivered',
+                completion_criteria=['Finish this mechanism question'],answer_only=answer_only,
+                evidence={'files':['outputs/mechanism-summary.md']}))
+        assert s.goals.view(cid).model_dump()==before
+        assert s.loops.view(cid).state=='active' and s.loops.view(cid).remaining_seconds>250
+        # Correcting the rejected completion must actually schedule the next turn/experiment.
+        s.goals.checkpoint(GoalCheckpoint(turn_id=tid,grant=s.guidance.grant(tid),
+            expected_revision=before['revision'],outcome='continue',summary='Keep negative and positive evidence',
+            next_action='Try another in-scope optimization hypothesis',evidence={'files':['outputs/mechanism-summary.md']}))
+        await finish(s,r,tid);await s.goals.tick()
+        follow=s.store.turns(cid)[-1]['id'];await accepted(s,follow)
+        assert follow!=tid and s.goals.view(cid).state=='active'
+        r.hold=True
+        review_round(s,follow,v,cid,'next_direction',score,parent=parent['round_id'])
+        assert len(s.loops.view(cid).rounds)==3 and s.loops.view(cid).max_seconds==300.
+        await s.close()
+    asyncio.run(case())
+
+
+@pytest.mark.parametrize('direction,target,screen,confirmation', [
+    ('maximize',.7,.75,.71), ('minimize',.6,.55,.59)])
+def test_screened_target_hit_requires_confirmation_in_both_directions(fixture,direction,target,screen,confirmation):
+    async def case():
+        s,r,v,cid,view,tid,body=await started(fixture,target=target,seconds=300.,direction=direction)
+        _,parent,_=review_round(s,tid,v,cid,'screened_hit',screen)
+        with s.store.connect(True) as db:
+            with pytest.raises(Conflict,match='target_not_met_continue'):s.loops.completion(db,tid)
+        review_round(s,tid,v,cid,'confirmation_hit',confirmation,confirmation=True,parent=parent['round_id'])
+        path=Path(v.workspace)/'outputs/confirmed.md';path.write_text('Synthetic confirmed target evidence')
+        s.goals.checkpoint(GoalCheckpoint(turn_id=tid,grant=s.guidance.grant(tid),
+            expected_revision=s.goals.view(cid).revision,outcome='completed',summary='Confirmed target met',
+            evidence={'files':['outputs/confirmed.md']}))
+        await finish(s,r,tid)
+        assert s.loops.view(cid).state=='target_met'
+        await s.close()
+    asyncio.run(case())
+
+
+def test_real_blocker_is_not_completion_and_deadline_closes_with_unmet_target(fixture):
+    async def case():
+        s,r,v,cid,view,tid,body=await started(fixture,target=.9,seconds=300.)
+        review_round(s,tid,v,cid,'negative',.60)
+        s.goals.checkpoint(GoalCheckpoint(turn_id=tid,grant=s.guidance.grant(tid),
+            expected_revision=s.goals.view(cid).revision,outcome='blocked',summary='Synthetic GPU unavailable',
+            blocker={'kind':'resource','required_action':'Restore the selected GPU'}))
+        await finish(s,r,tid);await s.loops.tick()
+        assert s.loops.view(cid).state=='blocked' and s.goals.view(cid).state=='blocked'
+        with s.store.connect(True) as db:
+            doc=s.loops.ledger.get(db,view.id);doc['active_since']-=600;doc['active_monotonic']-=600
+            s.loops.ledger.save(db,doc,'synthetic_deadline')
+        await s.loops.tick()
+        assert s.loops.view(cid).state=='time_exhausted'
+        assert s.goals.view(cid).state=='budget_exhausted'
+        await s.close()
+    asyncio.run(case())
+
+
+def test_user_can_end_a_time_only_delegation_before_its_deadline(fixture):
+    async def case():
+        s,r,v,cid,view,tid,body=await started(fixture,seconds=300.)
+        await s.loops.control(cid,LoopControl(request_key='explicit-user-finish',
+            expected_revision=s.loops.view(cid).revision,action='finish'))
+        r.hold=False;await settled(s,tid);await s.loops.tick()
+        ended=s.loops.view(cid)
+        assert ended.state=='completed' and ended.reason=='user_finish' and ended.remaining_seconds>250
+        assert s.goals.view(cid).completion_scope=='not_complete'
         await s.close()
     asyncio.run(case())
