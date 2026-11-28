@@ -149,6 +149,8 @@ async def lifespan(app):
         await app.state.service.close();await app.state.auth.close()
 
 app=FastAPI(title='PathoReason',version='0.6.15',lifespan=lifespan)
+from .read_transport import ReadTransportMiddleware
+app.add_middleware(ReadTransportMiddleware)
 def service():return app.state.service
 
 @app.middleware('http')
@@ -419,12 +421,13 @@ async def reconcile(tid:str):
     if row['status']=='recovery_required':service().schedule(tid)
     return service().view(row)
 @app.get('/api/v1/conversations/{cid}/events')
-async def events(cid:str,request:Request,after:int=0):
+async def events(cid:str,request:Request,after:int=0,live:bool=False):
     service().store.conversation(cid)
     try:header_cursor=int(request.headers.get('last-event-id','0'))
     except ValueError:raise HTTPException(400,'invalid_event_cursor')
     if after<0 or header_cursor<0:raise HTTPException(400,'invalid_event_cursor')
     cursor=max(after,header_cursor)
+    if live and cursor==0:cursor=service().store.event_cursor(cid)
     async def stream():
         nonlocal cursor
         ticks=0

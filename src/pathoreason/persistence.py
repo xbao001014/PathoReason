@@ -194,3 +194,6 @@ class Store:
     def events(self,cid,after):
         self.conversation(cid)
         with self.connect() as db:return [json.loads(r[0]) for r in db.execute("SELECT document FROM events WHERE conversation_id=? AND seq>? ORDER BY seq LIMIT 100",(cid,after))]
+    def event_cursor(self,cid):
+        self.conversation(cid)
+        with self.connect() as db:return db.execute('SELECT coalesce(max(seq),0) FROM events WHERE conversation_id=?',(cid,)).fetchone()[0]

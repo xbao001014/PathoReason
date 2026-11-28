@@ -24,3 +24,7 @@ TypeScript/Vite 构建、调度器单元验证、80 轮对比、空闲／后台�
 调度器测试：在服务器 Node 24 下运行 `node apps/web/tests/refreshScheduler.test.mjs`。浏览器脚本与结果在 `/data/bxn/PathoReason/acceptance/frontend-performance-20261104/`。
 
 仅静态发布：追加哈希资源、原子替换 index，保留旧资源和发布前备份；应用及 OpenCode 不重启，实际提交与服务身份由 release.json 记录。
+
+## 2026-11-29：读取、缓存与历史推送
+
+新增 GET 压缩、内容哈希资源长缓存、会话内存快照、首次实时订阅及慢轮询合并。服务器和实页测量、缓存授权边界、最终前后对比、退化记录与开发发布回退见 [慢链路读取与缓存](FRONTEND_READ_CACHE.md)。历史事件与科研账本保留，未调用研究模型。
