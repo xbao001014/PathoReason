@@ -1,5 +1,8 @@
 """Loop-scoped graph service: factual projections plus versioned public Agent records."""
 import json
+import threading
+import time
+from collections import OrderedDict
 from .contracts import canonical_digest
 from .persistence import Conflict,Missing,encoded,now,uid
 from .research_graph_contracts import GraphSnapshot,GraphChanges,GraphRef,Decision,Knowledge,Review,Candidate
@@ -10,6 +13,8 @@ from .research_graph_projection import project
 class ResearchGraph:
     def __init__(self,service,loops):
         self.s=service;self.loops=loops;self.store=GraphStore(service.store)
+        self._view_lock=threading.Lock()
+        self._view_syncs=OrderedDict()
 
     def loop(self,db,cid):
         self.s.store.check_conversation(db,cid)
@@ -30,39 +35,72 @@ class ResearchGraph:
             if source:hashes.add(canonical_digest({'kind':'checked_research_source','files':source}))
         return hashes
 
-    def _snapshot(self,db,loop):
-        nodes=self.store.objects(db,loop['id']);edges=self.store.objects(db,loop['id'],'edge')
-        current=next((n['id'] for n in reversed(nodes) if n['type']=='experiment' and n['execution_state'] in ('queued','running','waiting_resource')),None)
+    def _metadata(self,db,loop):
+        row=db.execute('''SELECT id FROM research_graph_nodes WHERE loop_id=?
+            AND json_extract(document,'$.type')='experiment'
+            AND json_extract(document,'$.execution_state') IN ('queued','running','waiting_resource')
+            ORDER BY rowid DESC LIMIT 1''',(loop['id'],)).fetchone()
+        current=row[0] if row else None
         best=loop.get('best_result') or {}
         best_id=stable_id('experiment',best['experiment_id']) if best.get('experiment_id') else None
         baseline=loop['baseline']['metric']['mean']
         if not best or (best['mean']<=baseline if loop['metric']['direction']=='maximize' else best['mean']>=baseline):
             best_id=stable_id('baseline',loop['id'])
-        return GraphSnapshot(loop_id=loop['id'],project_id=loop['project_id'],graph_revision=self.store.revision(db,loop['id']),
+        return dict(schema_version=GraphSnapshot.model_fields['schema_version'].default,loop_id=loop['id'],project_id=loop['project_id'],
             loop_state=loop['state'],loop_reason=loop.get('reason'),strategy=loop.get('research_strategy','legacy'),
-            baseline_node_id=stable_id('baseline',loop['id']),current_node_id=current,best_node_id=best_id,nodes=nodes,edges=edges)
+            baseline_node_id=stable_id('baseline',loop['id']),current_node_id=current,best_node_id=best_id,scientific_approval=False)
 
-    def snapshot(self,cid):
-        with self.s.store.connect(True) as db:
-            loop=self.loop(db,cid);self.sync(db,loop)
+    def _snapshot(self,db,loop):
+        return GraphSnapshot(**self._metadata(db,loop),graph_revision=self.store.revision(db,loop['id']),
+            nodes=self.store.objects(db,loop['id']),edges=self.store.objects(db,loop['id'],'edge'))
+
+    def _prepare_view(self,cid):
+        """Coalesce viewer-only projection work; Agent reads and writes remain strict."""
+        with self._view_lock:
+            with self.s.store.connect() as db:
+                loop=self.loop(db,cid)
+                token=(loop['revision'],self.store.revision(db,loop['id']))
+            prior=self._view_syncs.get(loop['id'])
+            if prior and prior[0]==token and time.monotonic()-prior[1]<2.:
+                self._view_syncs.move_to_end(loop['id'])
+                return
+            with self.s.store.connect(True) as db:
+                loop=self.loop(db,cid);self.sync(db,loop)
+                token=(loop['revision'],self.store.revision(db,loop['id']))
+            self._view_syncs[loop['id']]=(token,time.monotonic())
+            self._view_syncs.move_to_end(loop['id'])
+            while len(self._view_syncs)>24:self._view_syncs.popitem(last=False)
+
+    def snapshot(self,cid,*,viewer=False):
+        if viewer:self._prepare_view(cid)
+        with self.s.store.connect(not viewer) as db:
+            if viewer:db.execute('BEGIN')
+            loop=self.loop(db,cid)
+            if not viewer:self.sync(db,loop)
             return self._snapshot(db,loop)
 
-    def changes(self,cid,after,limit=200):
+    def changes(self,cid,after,limit=200,*,viewer=False):
         if after<0 or not 1<=limit<=500:raise ValueError('graph_invalid_cursor')
-        with self.s.store.connect(True) as db:
-            loop=self.loop(db,cid);self.sync(db,loop);revision=self.store.revision(db,loop['id'])
+        if viewer:self._prepare_view(cid)
+        with self.s.store.connect(not viewer) as db:
+            if viewer:db.execute('BEGIN')
+            loop=self.loop(db,cid)
+            if not viewer:self.sync(db,loop)
+            revision=self.store.revision(db,loop['id'])
             rows=db.execute('SELECT document FROM research_graph_changes WHERE loop_id=? AND revision>? ORDER BY revision LIMIT ?',
                             (loop['id'],after,limit+1)).fetchall()
             changes=[json.loads(r[0]) for r in rows[:limit]]
             reset=after>revision or bool(changes and changes[0]['revision']!=after+1)
             return GraphChanges(loop_id=loop['id'],after=after,graph_revision=revision,changes=[] if reset else changes,
                                 reset_required=reset,has_more=len(rows)>limit,
-                                meta=self._snapshot(db,loop).model_dump(mode='json',exclude={'nodes','edges','graph_revision'}))
+                                meta=self._metadata(db,loop))
 
-    def detail(self,cid,nid,before=None):
+    def detail(self,cid,nid,before=None,*,viewer=False):
         if before is not None and before<1:raise ValueError('graph_invalid_version_cursor')
-        with self.s.store.connect(True) as db:
-            loop=self.loop(db,cid);self.sync(db,loop)
+        with self.s.store.connect(not viewer) as db:
+            if viewer:db.execute('BEGIN')
+            loop=self.loop(db,cid)
+            if not viewer:self.sync(db,loop)
             node=self.store.node(db,loop['id'],nid)
             versions=[json.loads(r[0]) for r in db.execute('SELECT document FROM research_graph_versions WHERE loop_id=? AND kind=? AND id=? AND revision<? ORDER BY revision DESC LIMIT 51',
                                                          (loop['id'],'node',nid,before or node['revision']+1))]

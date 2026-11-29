@@ -26,10 +26,11 @@ function NodeFacts({node}:{node:GraphNode}){const f=node.facts as {metric?:{mean
 export function ResearchGraphDialog({cid,onClose}:{cid:string;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),viewport=useRef<HTMLDivElement>(null),detailFocus=useRef<HTMLElement>(null),selectionFocus=useRef<HTMLElement|null>(null),returnFocus=useRef(document.activeElement as HTMLElement|null),titleId=useId();
  const [snapshot,setSnapshot]=useState<GraphSnapshot|null>(null),[error,setError]=useState(''),[selected,setSelected]=useState(''),[detail,setDetail]=useState<{node:GraphNode;versions:GraphNode[];has_more?:boolean;next_before?:number|null}|null>(null),[detailError,setDetailError]=useState('');
+ const [refreshing,setRefreshing]=useState(false),[historyOpen,setHistoryOpen]=useState(false);
  const [query,setQuery]=useState(''),[type,setType]=useState(''),[state,setState]=useState(''),[assessment,setAssessment]=useState(''),[semantic,setSemantic]=useState(false),[list,setList]=useState(()=>matchMedia('(max-width:700px)').matches),[follow,setFollow]=useState(false),[zoom,setZoom]=useState(1),[collapsed,setCollapsed]=useState<Set<string>>(new Set()),[limit,setLimit]=useState(100),[acknowledged,setAcknowledged]=useState<Set<string>>(new Set());
  const positions=useRef(new Map<string,Position>()),layoutLoop=useRef(''),first=useRef(true);
  useEffect(()=>{dialog.current?.showModal();return()=>returnFocus.current?.focus();},[]);
- useEffect(()=>subscribeResearchGraph(cid,result=>{setError(result.error);if(result.snapshot){const next=result.snapshot;setSnapshot(old=>old?.loop_id===next.loop_id&&old.graph_revision>next.graph_revision?old:next);
+ useEffect(()=>subscribeResearchGraph(cid,result=>{setError(result.error);setRefreshing(result.refreshing);if(!result.snapshot){setSnapshot(null);return;}if(result.snapshot){const next=result.snapshot;setSnapshot(old=>old?.loop_id===next.loop_id&&old.graph_revision>next.graph_revision?old:next);
   if(first.current){first.current=false;setAcknowledged(new Set(next.nodes.map(n=>n.id)));if(next.nodes.length>80)setCollapsed(new Set(next.nodes.filter(n=>n.type==='hypothesis').map(n=>n.id)));}
  }}),[cid]);
  useEffect(()=>{setLimit(100);},[query,type,state,assessment]);
@@ -51,10 +52,11 @@ export function ResearchGraphDialog({cid,onClose}:{cid:string;onClose:()=>void})
  const locate=(id:string|null|undefined)=>{if(!id)return;setSelected(id);const node=nodeMap.get(id);if(!node)return;setCollapsed(old=>{const next=new Set(old);let p=node.parent_id;const seen=new Set<string>();while(p&&!seen.has(p)){seen.add(p);next.delete(p);p=nodeMap.get(p)?.parent_id||null;}return next;});setTimeout(()=>{const position=positions.current.get(id);if(position)viewport.current?.scrollTo({left:position.x*zoom-30,top:position.y*zoom-30,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});},0);};
  useEffect(()=>{if(follow&&snapshot?.current_node_id)locate(snapshot.current_node_id);},[snapshot?.current_node_id,follow]);
  useEffect(()=>{if(selected)detailFocus.current?.focus({preventScroll:window.innerWidth>900});},[selected]);
- useEffect(()=>{if(!selected)return;let live=true;const controller=new AbortController();setDetail(null);setDetailError('');
+ useEffect(()=>{setHistoryOpen(false);setDetail(null);setDetailError('');},[selected]);
+ useEffect(()=>{if(!selected||!historyOpen)return;let live=true;const controller=new AbortController();setDetail(null);setDetailError('');
   fetch('/api/v2/conversations/'+encodeURIComponent(cid)+'/innovation-loop/graph/nodes/'+encodeURIComponent(selected),{signal:controller.signal,cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('节点详情读取失败，请重新选择节点。');return r.json();}).then(value=>{if(live&&value.node.id===selected)setDetail(value);}).catch(e=>{if(live&&e.name!=='AbortError')setDetailError(e.message);});
   return()=>{live=false;controller.abort();};
- },[cid,selected,chosen?.revision]);
+ },[cid,selected,chosen?.revision,historyOpen]);
  function toggle(id:string){setCollapsed(old=>{const next=new Set(old);next.has(id)?next.delete(id):next.add(id);return next;});}
  function fit(){if(viewport.current){setZoom(Math.max(.25,Math.min(1,viewport.current.clientWidth/width)));viewport.current.scrollTo({left:0,top:0});}}
  function choose(id:string){selectionFocus.current=document.activeElement as HTMLElement;setSelected(id);}
@@ -63,6 +65,7 @@ export function ResearchGraphDialog({cid,onClose}:{cid:string;onClose:()=>void})
   <header><div><h2 id={titleId}>研究图谱</h2><p>问题、实验、证据与下一步决策</p></div><button type="button" onClick={onClose} aria-label="关闭研究图谱">关闭</button></header>
   {error&&<p role="alert" className="status-text status-danger">{error}<button type="button" onClick={()=>void refreshResearchGraph(cid)}>重试</button></p>}
   {!snapshot&&<p role="status">正在读取研究图谱…</p>}
+  {snapshot&&refreshing&&<p role="status">已显示上次读取的图谱，正在核对最新状态…</p>}
   {snapshot&&<>
    {snapshot.loop_state==='finishing'&&snapshot.loop_reason==='time_exhausted'&&<p role="status">预算已到，当前实验继续完成；不再启动新运行或模型复盘。</p>}
    {snapshot.loop_state==='time_exhausted'&&<p>研究预算已耗尽，已有实验和未完成复盘保留。</p>}
@@ -101,7 +104,7 @@ export function ResearchGraphDialog({cid,onClose}:{cid:string;onClose:()=>void})
      <ul>{shown.source_refs.map((r,i)=><li key={i}>{r.kind}：{r.kind==='node'?<button type="button" onClick={()=>locate(r.id)}>{nodeMap.get(r.id)?.title||r.id}</button>:r.kind==='artifact'?<a href={'/api/v1/research-projects/'+encodeURIComponent(shown.project_id)+'/artifacts/'+encodeURIComponent(r.id)+'/content'} target="_blank" rel="noreferrer">{r.id}</a>:<span>{r.id}</span>}{r.revision!=null?` · v${r.revision}`:''}{r.sha256&&<span className="research-source-sha"> SHA256 {r.sha256}</span>}</li>)}</ul>
      {semantic&&<><h4>证据关联</h4><ul>{snapshot.edges.filter(e=>e.relation!=='derives'&&(e.source_id===shown.id||e.target_id===shown.id)).map(e=><li key={e.id}>{e.relation}：{e.public_summary}（v{e.source_revision} → v{e.target_revision}）</li>)}</ul></>}
      {shown.type==='experiment'&&<details><summary>实验计划、运行与尝试</summary><pre>{JSON.stringify(shown.facts,null,2)}</pre></details>}
-     {detailError&&<p role="alert">{detailError}</p>}{detail&&detail.versions.length>1&&<details><summary>修订历史（{detail.versions.length}）</summary>{detail.versions.map(v=><div key={v.revision}><strong>v{v.revision}</strong><p>{v.public_summary}</p><p>{v.limitations.join('；')}</p></div>)}{detail.has_more&&<button type="button" onClick={()=>{const id=selected;fetch('/api/v2/conversations/'+encodeURIComponent(cid)+'/innovation-loop/graph/nodes/'+encodeURIComponent(id)+'?before='+detail.next_before,{cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('旧版本读取失败');return r.json();}).then(value=>setDetail(old=>old?.node.id===id?{...old,versions:[...old.versions,...value.versions],has_more:value.has_more,next_before:value.next_before}:old)).catch(e=>setDetailError(e.message));}}>查看更早版本</button>}</details>}
+     <details key={selected} onToggle={e=>{if(e.currentTarget.open)setHistoryOpen(true);}}><summary>修订历史{detail?`（${detail.versions.length}）`:""}</summary>{historyOpen&&!detail&&!detailError&&<p role="status">正在读取修订历史…</p>}{detailError&&<p role="alert">{detailError}</p>}{detail&&<>{detail.versions.map(v=><div key={v.revision}><strong>v{v.revision}</strong><p>{v.public_summary}</p><p>{v.limitations.join('；')}</p></div>)}{detail.has_more&&<button type="button" onClick={()=>{const id=selected;fetch('/api/v2/conversations/'+encodeURIComponent(cid)+'/innovation-loop/graph/nodes/'+encodeURIComponent(id)+'?before='+detail.next_before,{cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('旧版本读取失败');return r.json();}).then(value=>setDetail(old=>old?.node.id===id?{...old,versions:[...old.versions,...value.versions],has_more:value.has_more,next_before:value.next_before}:old)).catch(e=>setDetailError(e.message));}}>查看更早版本</button>}</>}</details>
     </aside>}
    </div>
    <footer>{nodes.length} 个节点 · 图谱修订 {snapshot.graph_revision} · 查看、筛选和布局不启动研究</footer>

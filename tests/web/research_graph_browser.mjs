@@ -19,8 +19,8 @@ function append(){const n=node('new_plan','plan','hyp',{execution_state:'draft',
 const server=createServer((req,res)=>{
  if(req.url.endsWith('/events?live=true')){res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'});res.write(': ready\n\n');streams.add(res);res.on('close',()=>streams.delete(res));return;}
  if(req.url.startsWith('/api/')){requests.push({url:req.url,method:req.method});res.setHeader('Content-Type','application/json');if(offline){res.writeHead(503);res.end('{}');return;}
-  if(req.url.endsWith('/graph')){res.end(JSON.stringify(graph));return;}
-  if(req.url.includes('/changes?')){const after=Number(new URL(req.url,'http://local').searchParams.get('after'));const {nodes,edges,...meta}=graph;res.end(JSON.stringify({loop_id:graph.loop_id,after,graph_revision:graph.graph_revision,changes:changes.filter(c=>c.revision>after),reset_required:after>graph.graph_revision,has_more:false,meta}));return;}
+  if(req.url.endsWith('/graph')){const body=JSON.stringify(graph);if(mode==='slow')setTimeout(()=>res.end(body),1200);else res.end(body);return;}
+  if(req.url.includes('/changes?')){const after=Number(new URL(req.url,'http://local').searchParams.get('after'));const {nodes,edges,...meta}=graph;const body=JSON.stringify({loop_id:graph.loop_id,after,graph_revision:graph.graph_revision,changes:changes.filter(c=>c.revision>after),reset_required:after>graph.graph_revision,has_more:false,meta});if(mode==='slow')setTimeout(()=>res.end(body),1200);else res.end(body);return;}
   if(req.url.includes('/nodes/')){const n=graph.nodes.find(n=>n.id===req.url.split('/').at(-1));res.end(JSON.stringify({node:n,versions:[n],graph_revision:graph.graph_revision}));return;}
   res.writeHead(404);res.end('{}');return;
  }
@@ -44,8 +44,12 @@ try{
  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
  assert.ok(await evaluate('document.querySelector("dialog").scrollWidth<=document.querySelector("dialog").clientWidth+1'));
  const selector=width>700?'.research-graph-node[data-node-id="review"] .research-node-select':'.research-graph-list [data-node-id="review"] .research-node-select';
+ const beforeDetails=requests.filter(r=>r.url.includes('/nodes/')).length;
  await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);await until('document.querySelector(".research-graph-detail")?.textContent.includes("不可判定")');
  assert.ok(await evaluate('document.querySelector(".research-graph-detail").textContent.includes("不能评价整个机制")'));
+ assert.equal(requests.filter(r=>r.url.includes('/nodes/')).length,beforeDetails);
+ await evaluate(`Array.from(document.querySelectorAll('.research-graph-detail summary')).find(n=>n.textContent.startsWith('修订历史')).click()`);await until('document.querySelector(".research-graph-detail").textContent.includes("修订历史（1）")');
+ assert.equal(requests.filter(r=>r.url.includes('/nodes/')).length,beforeDetails+1);
  let shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(join(out,`graph-${width}.png`),Buffer.from(shot.data,'base64'));
  await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='收起详情').click()`);
  if(width>700){await evaluate(`(()=>{const v=document.querySelector('.research-graph-viewport');v.scrollLeft=200;v.scrollTop=30;})()`);}
@@ -63,6 +67,18 @@ try{
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await until('!document.querySelector("[role=listbox]")');assert.ok(await evaluate('!!document.querySelector("dialog")'));
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});await until('!document.querySelector("dialog")');assert.equal(await evaluate('document.activeElement.id'),'graph-open');
  results.push({width,detail:true,negative_not_failed:true,uncertainty_preserved:true,incremental_update:true,viewport_stable:true,search:true,escape_focus:true,disconnect_recovery:true,collapse:true,keyboard_menu:true,overflow:false});
+ }
+ for(const width of [1440,390]){
+  reset();mode='slow';await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?slow=${width}`});await until('!!document.getElementById("graph-open")');
+  const coldStart=Date.now();await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("5 个节点")');const coldMs=Date.now()-coldStart;
+  await evaluate(`document.querySelector('[aria-label="关闭研究图谱"]').click()`);await until('!document.querySelector("dialog")');
+  const fullBefore=requests.filter(r=>r.url.endsWith('/graph')).length;
+  const warmStart=Date.now();await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("5 个节点")');const warmMs=Date.now()-warmStart;
+  assert.ok(warmMs<500,`warm graph took ${warmMs}ms`);assert.ok(await evaluate('document.body.textContent.includes("正在核对最新状态")'));
+  assert.equal(requests.filter(r=>r.url.endsWith('/graph')).length,fullBefore);
+  await until('!document.body.textContent.includes("正在核对最新状态")');
+  await evaluate(`document.querySelector('[aria-label="关闭研究图谱"]').click()`);await until('!document.querySelector("dialog")');
+  results.push({width,slow_read_ms:1200,coldMs,warmMs,reopen_from_memory:true,delta_revalidation:true});mode='normal';
  }
  reset(true);await call('Emulation.setDeviceMetricsOverride',{width:390,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?large=1`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").focus();document.getElementById("graph-open").click()');await until('document.body.textContent.includes("1005 个节点")');assert.ok(await evaluate('document.querySelectorAll("[data-node-id]").length<=100'));await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('加载更多')).click()`);await until('document.querySelectorAll("[data-node-id]").length===200');
  assert.equal(requests.filter(r=>r.method!=='GET').length,0);assert.deepEqual(errors,[]);writeFileSync(join(out,'results.json'),JSON.stringify({scope:'synthetic graph UI; no model/training',results,large_graph_nodes:1005,read_only:true,errors},null,2));console.log(JSON.stringify({out,results,large_graph_nodes:1005}));
