@@ -1,0 +1,64 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "name": {
+      "default": "macro_auc",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "path": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 8,
+      "minItems": 1,
+      "title": "Path",
+      "type": "array"
+    },
+    "file": {
+      "default": "metrics.json",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "File",
+      "type": "string"
+    },
+    "direction": {
+      "default": "maximize",
+      "enum": [
+        "maximize",
+        "minimize"
+      ],
+      "title": "Direction",
+      "type": "string"
+    },
+    "target": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target"
+    },
+    "improvement": {
+      "anyOf": [
+        {
+          "exclusiveMinimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Improvement"
+    }
+  },
+  "title": "LoopMetric",
+  "type": "object"
+}

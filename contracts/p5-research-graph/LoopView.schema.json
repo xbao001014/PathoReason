@@ -1,0 +1,222 @@
+{
+  "$defs": {
+    "LoopMetric": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "macro_auc",
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "path": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Path",
+          "type": "array"
+        },
+        "file": {
+          "default": "metrics.json",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "direction": {
+          "default": "maximize",
+          "enum": [
+            "maximize",
+            "minimize"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "target": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target"
+        },
+        "improvement": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Improvement"
+        }
+      },
+      "title": "LoopMetric",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "pathoreason.innovation-loop/1",
+      "default": "pathoreason.innovation-loop/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "conversation_id": {
+      "title": "Conversation Id",
+      "type": "string"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "integer"
+    },
+    "state": {
+      "enum": [
+        "active",
+        "pausing",
+        "paused",
+        "finishing",
+        "blocked",
+        "waiting_input",
+        "completed",
+        "target_met",
+        "time_exhausted",
+        "cancelled"
+      ],
+      "title": "State",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    },
+    "goal_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Goal Id"
+    },
+    "max_seconds": {
+      "title": "Max Seconds",
+      "type": "number"
+    },
+    "minimum_rounds": {
+      "default": 1,
+      "title": "Minimum Rounds",
+      "type": "integer"
+    },
+    "used_seconds": {
+      "title": "Used Seconds",
+      "type": "number"
+    },
+    "remaining_seconds": {
+      "title": "Remaining Seconds",
+      "type": "number"
+    },
+    "baseline": {
+      "additionalProperties": true,
+      "title": "Baseline",
+      "type": "object"
+    },
+    "metric": {
+      "$ref": "#/$defs/LoopMetric"
+    },
+    "suggestions": {
+      "title": "Suggestions",
+      "type": "string"
+    },
+    "direction_constraint": {
+      "title": "Direction Constraint",
+      "type": "string"
+    },
+    "best_result": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Best Result"
+    },
+    "rounds": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Rounds",
+      "type": "array"
+    },
+    "events": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Events",
+      "type": "array"
+    },
+    "project_allowance": {
+      "additionalProperties": true,
+      "title": "Project Allowance",
+      "type": "object"
+    },
+    "scientific_approval": {
+      "const": false,
+      "default": false,
+      "title": "Scientific Approval",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "id",
+    "project_id",
+    "conversation_id",
+    "revision",
+    "state",
+    "max_seconds",
+    "used_seconds",
+    "remaining_seconds",
+    "baseline",
+    "metric",
+    "suggestions",
+    "direction_constraint"
+  ],
+  "title": "LoopView",
+  "type": "object"
+}

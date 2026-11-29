@@ -33,6 +33,7 @@ from .goals import GoalCheckpoint,GoalControl,GoalView,GoalRecoveryInput
 from .budget_settings import BudgetSettingsUpdate,BudgetSettingsView
 from .training_contracts import TrainingView,TrainingToolInput,TrainingDecision,TrainingAuditQuery
 from .innovation_loop_contracts import LoopStart,LoopControl,LoopView,LoopTool,LoopBaseline
+from .research_graph_contracts import GraphSnapshot,GraphChanges
 from .research_workbench import ResearchWorkbenchView, project_snapshot
 from .workbench_outcomes import review_material
 from .training_progress import TrainingProgressView,TrainingTelemetryView,project_progress,telemetry
@@ -268,6 +269,18 @@ async def innovation_loop_baselines(cid:str,response:Response):
     response.headers['Cache-Control']='no-store'
     return await asyncio.to_thread(service().loops.baselines,cid)
 
+@app.get('/api/v2/conversations/{cid}/innovation-loop/graph',response_model=GraphSnapshot)
+async def research_graph_snapshot(cid:str):
+    return await asyncio.to_thread(service().loops.graph.snapshot,cid)
+
+@app.get('/api/v2/conversations/{cid}/innovation-loop/graph/changes',response_model=GraphChanges)
+async def research_graph_changes(cid:str,after:int=0,limit:int=200):
+    return await asyncio.to_thread(service().loops.graph.changes,cid,after,limit)
+
+@app.get('/api/v2/conversations/{cid}/innovation-loop/graph/nodes/{nid}')
+async def research_graph_node(cid:str,nid:str,before:int|None=None):
+    return await asyncio.to_thread(service().loops.graph.detail,cid,nid,before)
+
 @app.post('/api/v2/conversations/{cid}/innovation-loop',response_model=LoopView)
 async def innovation_loop_start(cid:str,body:LoopStart):return await service().loops.start(cid,body)
 
@@ -370,7 +383,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.79-p5-loop-progress-drain'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.80-p5-research-graph'}
 @app.get('/api/v1/research-projects',response_model=list[ManagedProject])
 async def projects(include_archived:bool=False):return service().projects.list(include_archived)
 @app.get('/api/v1/research-projects/{pid}/lifecycle',response_model=ProjectLifecycleView)

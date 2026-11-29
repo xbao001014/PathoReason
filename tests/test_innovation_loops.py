@@ -35,11 +35,11 @@ def experiment(s,pid,cid,name='base',score=.65,status='completed',parameters=Non
     return doc
 
 
-async def started(fixture,target=None,seconds=30.,direction='maximize'):
+async def started(fixture,target=None,seconds=30.,direction='maximize',research_strategy='legacy'):
     s,_,_,r=fixture;formal_runtime(r);v=study(s,turns=20)
     cid=s.store.conversations(v.project_id)[0]['id'];s.goals.start=lambda:None;r.hold=True
     base=experiment(s,v.project_id,cid)
-    body=LoopStart(request_key='loop_start',baseline_experiment_id=base['id'],baseline_unit_ids=['unit_base'],
+    body=LoopStart(research_strategy=research_strategy,request_key='loop_start',baseline_experiment_id=base['id'],baseline_unit_ids=['unit_base'],
                    max_seconds=seconds,metric={'target':target,'direction':direction})
     view=await s.loops.start(cid,body)
     tid=s.store.turns(cid)[-1]['id'];await accepted(s,tid)
@@ -180,7 +180,7 @@ def test_expiration_aborts_model_and_settles_without_another_model_call(fixture)
 
 def test_metrics_cannot_be_forged_changed_or_selected_from_test(fixture):
     s,_,_,r=fixture;v=study(s,turns=20);cid=s.store.conversations(v.project_id)[0]['id']
-    doc=experiment(s,v.project_id,cid);metric=LoopStart(request_key='x',baseline_experiment_id=doc['id'],baseline_unit_ids=['unit_base'],max_seconds=30).metric.model_dump()
+    doc=experiment(s,v.project_id,cid);metric=LoopStart(research_strategy='legacy',request_key='x',baseline_experiment_id=doc['id'],baseline_unit_ids=['unit_base'],max_seconds=30).metric.model_dump()
     with pytest.raises(ValueError,match='validation_metric_required'):
         read_metrics(s.training,doc,['unit_base'],{**metric,'path':['test','auc']})
     path=s.data/'synthetic-receipts/base/metrics.json';path.write_text('{"best_val_macro_auc":0.99}')
@@ -195,7 +195,7 @@ def test_existing_waiting_goal_gets_separate_conversation_and_start_replay(fixtu
             outcome='needs_input',summary='Historical task waits for a decision'))
         await finish(s,r,tid)
         original=s.goals.view(cid).model_dump();base=experiment(s,v.project_id,cid)
-        body=LoopStart(request_key='new-loop',baseline_experiment_id=base['id'],baseline_unit_ids=['unit_base'],max_seconds=30.)
+        body=LoopStart(research_strategy='legacy',request_key='new-loop',baseline_experiment_id=base['id'],baseline_unit_ids=['unit_base'],max_seconds=30.)
         loop=await s.loops.start(cid,body);await accepted(s,s.store.turns(loop.conversation_id)[-1]['id'])
         assert loop.conversation_id!=cid and loop.project_id==v.project_id
         assert s.goals.view(cid).model_dump()==original

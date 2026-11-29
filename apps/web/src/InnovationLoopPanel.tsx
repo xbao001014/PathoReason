@@ -5,6 +5,7 @@ import {statusTone} from './status';
 import type {LoopBaseline,LoopControl,LoopStart,LoopView} from './generated';
 import type {ModelSelectionController} from './useModelSelection';
 import './innovation-loop.css';
+import {ResearchGraphDialog} from './ResearchGraph';
 
 export type LoopSummary={state:string;remaining:number;rounds:number};
 const terminal=new Set(['completed','target_met','time_exhausted','cancelled']);
@@ -14,6 +15,7 @@ function duration(seconds:number){const minutes=Math.max(0,Math.ceil(seconds/60)
 type Round={id:string;hypothesis:string;state:string;conclusion?:string;next_action?:string;result?:{mean:number;confirmed:boolean;comparable:boolean}};
 
 export function InnovationLoopPanel({cid,visible,running,readOnly,selection,onNavigate,onChange,onStatus}:{cid:string;visible:boolean;running:boolean;readOnly:boolean;selection?:ModelSelectionController;onNavigate:(cid:string)=>void;onChange:()=>void;onStatus:(s:LoopSummary|null)=>void}){
+ const [graphOpen,setGraphOpen]=useState(false);
  const [value,setValue]=useState<LoopView|null>(null),[baselines,setBaselines]=useState<LoopBaseline[]>([]),[baseline,setBaseline]=useState('');
  const [hours,setHours]=useState(''),[mode,setMode]=useState<'none'|'absolute'|'improvement'>('none'),[target,setTarget]=useState(''),[suggestions,setSuggestions]=useState(''),[additional,setAdditional]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[loaded,setLoaded]=useState(false);
@@ -39,6 +41,8 @@ export function InnovationLoopPanel({cid,visible,running,readOnly,selection,onNa
  return <div className="innovation-loop-panel">
   {!loaded&&!error&&<p role="status">正在读取自主研究状态…</p>}
   {value&&<>
+   <div><button type="button" onClick={()=>setGraphOpen(true)}>研究图谱</button></div>
+   {graphOpen&&<ResearchGraphDialog key={cid} cid={cid} onClose={()=>setGraphOpen(false)}/>}
    <div className="innovation-loop-overview"><strong className={'status-text status-'+statusTone(value.state)}>{value.state==='finishing'&&value.reason==='time_exhausted'?'预算已到，等待当前实验完成':labels[value.state]||value.state}</strong><span>第 {Math.max(1,rounds.length)} 轮 · 剩余 {duration(value.remaining_seconds)}</span></div>
    {value.state==='finishing'&&value.reason==='time_exhausted'&&<p role="status">不再启动新实验。当前实验按原计划和训练上限完成后结束研究；你仍可暂停或结束训练。</p>}
    <dl className="innovation-loop-metrics"><div><dt>基线验证指标</dt><dd>{Number((value.baseline.metric as {mean:number}).mean).toFixed(5)}</dd></div><div><dt>最佳可比结果</dt><dd>{value.best_result?Number(value.best_result.mean).toFixed(5):'尚未形成'}</dd></div>{value.baseline.target!==null&&<div><dt>目标</dt><dd>{Number(value.baseline.target).toFixed(5)}</dd></div>}<div><dt>总时间</dt><dd>{duration(value.max_seconds)}</dd></div></dl>

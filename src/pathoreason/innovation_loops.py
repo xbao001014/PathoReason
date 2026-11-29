@@ -68,6 +68,8 @@ class InnovationLoops:
     def __init__(self, service):
         self.s = service
         self.ledger = LoopStore(service.store)
+        from .research_graph import ResearchGraph
+        self.graph = ResearchGraph(service,self)
 
     def current(self, cid):
         with self.s.store.connect() as db:
@@ -99,6 +101,7 @@ class InnovationLoops:
     def purge_project(self,db,pid):
         for row in db.execute('SELECT document FROM innovation_loops WHERE project_id=?',(pid,)).fetchall():
             doc=json.loads(row[0]);lid=doc['id']
+            self.graph.store.purge(db,lid)
             for table in ('innovation_loop_events','innovation_loop_experiments','innovation_loop_rounds','innovation_loop_aliases'):
                 db.execute('DELETE FROM '+table+' WHERE loop_id=?',(lid,))
             keep={k:doc[k] for k in ('id','project_id','conversation_id','revision','max_seconds')}
@@ -308,7 +311,7 @@ a pilot, repair/retry, candidate or model analysis is admitted after the deadlin
 Deliver best comparable model and negative results;
 do not begin manuscript work or claim scientific approval. Platform checks numerical receipts, not novelty or
 causal scientific validity. Current loop state and remaining time override earlier dialogue and Skill text.
-'''
+''' + (self.graph.prompt(tid) if doc.get('research_strategy','legacy')=='graph' else '')
 
     def validate_plan(self, doc, plan, db=None):
         b = doc['boundary']
@@ -354,6 +357,7 @@ causal scientific validity. Current loop state and remaining time override earli
             return
         doc = self.ledger.require_active(db, row[0])
         self.validate_plan(doc, experiment['plan'], db)
+        self.graph.validate_launch(db,doc,experiment)
         if science_digest(experiment['plan']) != json.loads(row[1])['science_digest']:
             raise Conflict('innovation_loop_register_new_scientific_experiment')
         require_experiment(db, experiment['id'])
@@ -384,6 +388,11 @@ causal scientific validity. Current loop state and remaining time override earli
             doc = self.for_turn(db, row['id'])
         if not doc:
             raise Conflict('innovation_loop_delegation_required')
+        if body.operation=='graph_inspect':
+            return self.graph.snapshot(doc['conversation_id']).model_dump(mode='json')
+        if body.operation=='graph_update':
+            if not body.idempotency_key or body.graph is None:raise ValueError('graph_mutation_identity_required')
+            return self.graph.mutate(row['id'],body.idempotency_key,body.graph)
         if body.operation=='inspect':
             return self.view(doc['conversation_id']).model_dump(mode='json')
         if not body.idempotency_key or not body.experiment_id:
@@ -429,6 +438,7 @@ causal scientific validity. Current loop state and remaining time override earli
         if len(variants)!=1:raise ValueError('innovation_loop_select_one_candidate_comparison')
         with self.s.store.connect(True) as db:
             self.ledger.require_active(db, doc['id'])
+            binding=self.graph.bind_proposal(db,doc,body)
             old = db.execute('SELECT loop_id,round_id FROM innovation_loop_experiments WHERE experiment_id=?', (experiment['id'],)).fetchone()
             if old:
                 if old[0] != doc['id']:
@@ -437,6 +447,10 @@ causal scientific validity. Current loop state and remaining time override earli
                 if (any(previous[k]!=getattr(body,k) for k in ('hypothesis','rationale','parent_round_id','confirmation'))
                         or previous['comparison_unit_ids']!=selected):
                     raise Conflict('innovation_loop_proposal_changed')
+                if binding and previous.get('graph_binding')!=binding:
+                    earlier=previous.get('graph_binding');previous['graph_binding']=binding
+                    db.execute('UPDATE innovation_loop_rounds SET document=? WHERE id=?',(encoded(previous),previous['id']))
+                    self.ledger.save(db,doc,'graph_binding_revised',round_id=previous['id'],previous_binding=earlier,graph_binding=binding)
                 return {'round_id':old[1], 'experiment_id':experiment['id'], 'status':'proposed',
                         'derived_inputs':previous.get('derived_inputs', [])}
             if body.parent_round_id and not db.execute('SELECT 1 FROM innovation_loop_rounds WHERE id=? AND loop_id=?',
@@ -457,6 +471,7 @@ causal scientific validity. Current loop state and remaining time override earli
                         parent_round_id=body.parent_round_id, experiment_id=experiment['id'], state='proposed',
                         baseline_experiment_id=doc['baseline']['experiment_id'], confirmation=body.confirmation,
                         comparison_unit_ids=selected, derived_inputs=origins)
+            if binding:item['graph_binding']=binding
             db.execute('INSERT INTO innovation_loop_rounds VALUES(?,?,?)', (item['id'],doc['id'],encoded(item)))
             db.execute('INSERT INTO innovation_loop_experiments VALUES(?,?,?,?)',
                        (experiment['id'],doc['id'],item['id'],encoded({'science_digest':science_digest(experiment['plan']),
@@ -544,6 +559,7 @@ causal scientific validity. Current loop state and remaining time override earli
             score['confirmed'] = item['confirmation'] and score['comparable']
         with self.s.store.connect(True) as db:
             current = self.ledger.require_active(db, doc['id'])
+            self.graph.bind_review(db,current,item,body,experiment)
             item.update(state='reviewed', conclusion=body.conclusion, next_action=body.next_action,
                         result=score, experiment_status=experiment['status'], plan_digest=experiment['plan_digest'])
             db.execute('UPDATE innovation_loop_rounds SET document=? WHERE id=?', (encoded(item),item['id']))

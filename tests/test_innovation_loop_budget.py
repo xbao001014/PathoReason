@@ -14,7 +14,7 @@ def ledger(tmp_path):
 
 
 def create(store,ledger,key='start'):
-    body=LoopStart(request_key=key,baseline_experiment_id='exp_base',baseline_unit_ids=['unit_base'],max_seconds=100.)
+    body=LoopStart(research_strategy='legacy',request_key=key,baseline_experiment_id='exp_base',baseline_unit_ids=['unit_base'],max_seconds=100.)
     with store.connect(True) as db:
         return ledger.create(db,'conv_fixture','prj_fixture',body,{'id':'exp_base'},{'inputs':[]})
 
@@ -50,7 +50,7 @@ def test_changed_start_payload_rejected(ledger):
     store,ledger=ledger;create(store,ledger)
     with store.connect(True) as db:
         with pytest.raises(Conflict,match='request_conflict'):
-            ledger.create(db,'conv_fixture','prj_fixture',LoopStart(request_key='start',baseline_experiment_id='exp_base',baseline_unit_ids=['unit_base'],max_seconds=200.),{}, {})
+            ledger.create(db,'conv_fixture','prj_fixture',LoopStart(research_strategy='legacy',request_key='start',baseline_experiment_id='exp_base',baseline_unit_ids=['unit_base'],max_seconds=200.),{}, {})
 
 
 def test_all_child_experiments_share_deadline_and_parent_state(ledger):

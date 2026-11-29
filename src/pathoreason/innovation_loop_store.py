@@ -74,6 +74,7 @@ class LoopStore:
                    active_since=time.time(), active_monotonic=time.monotonic(), clock_boot_id=boot_identity(),
                    baseline=baseline, boundary=boundary, metric=body.metric.model_dump(mode='json'),
                    suggestions=body.suggestions, direction_constraint=body.direction_constraint, best_result=None,
+                   research_strategy=body.research_strategy,
                    request_template={k: payload[k] for k in ('model', 'reasoning_effort', 'output_limit_tokens')
                                      if payload[k] is not None})
         db.execute('INSERT INTO innovation_loops VALUES(?,?,?,?)', (doc['id'], pid, cid, encoded(doc)))

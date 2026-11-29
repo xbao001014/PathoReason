@@ -3,6 +3,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .contracts import Identifier
 from .reasoning import ReasoningEffort
+from .research_graph_contracts import GraphMutation,GraphRef
 
 
 class Record(BaseModel):
@@ -38,6 +39,7 @@ class LoopStart(Record):
     model: str = Field(default='deepseek-v4-pro', min_length=1, max_length=100)
     reasoning_effort: ReasoningEffort | None = None
     output_limit_tokens: int | None = Field(default=None, ge=1, le=65536)
+    research_strategy: Literal['graph','legacy'] = 'graph'
 
 
 class LoopControl(Record):
@@ -69,7 +71,7 @@ class LoopControl(Record):
 class LoopTool(Record):
     turn_id: Identifier
     grant: str = Field(min_length=1, max_length=128)
-    operation: Literal['inspect', 'propose', 'execute', 'review']
+    operation: Literal['inspect', 'propose', 'execute', 'review', 'graph_inspect', 'graph_update']
     idempotency_key: Identifier | None = None
     experiment_id: Identifier | None = None
     expected_revision: int | None = Field(default=None, ge=1, description='Current concrete experiment revision from training inspect; not the loop or goal revision.')
@@ -80,6 +82,10 @@ class LoopTool(Record):
     next_action: str = Field(default='', max_length=2000)
     confirmation: bool = False
     comparison_unit_ids: list[Identifier] = Field(default_factory=list, max_length=1000, description='Fit units of one candidate across its seeds/folds; exclude control models and other hyperparameter candidates.')
+    graph: GraphMutation | None = None
+    graph_plan: GraphRef | None = None
+    graph_decision: GraphRef | None = None
+    graph_review: GraphRef | None = None
 
 
 class LoopView(Record):

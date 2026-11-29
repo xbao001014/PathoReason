@@ -86,3 +86,7 @@ for model in [ProviderSettingsView,ProviderSettingsUpdate]:
 from pathoreason.innovation_loop_contracts import LoopStart,LoopControl,LoopView,LoopTool,LoopBaseline,LoopMetric
 for model in [LoopStart,LoopControl,LoopView,LoopTool,LoopBaseline,LoopMetric]:
     (root/f"contracts/{target}"/f"{model.__name__}.schema.json").write_text(json.dumps(model.model_json_schema(),indent=2)+"\n")
+
+from pathoreason.research_graph_contracts import GraphSnapshot,GraphChanges,GraphNode,GraphEdge,GraphMutation
+for model in [GraphSnapshot,GraphChanges,GraphNode,GraphEdge,GraphMutation]:
+    (root/f"contracts/{target}"/f"{model.__name__}.schema.json").write_text(json.dumps(model.model_json_schema(),indent=2)+"\n")

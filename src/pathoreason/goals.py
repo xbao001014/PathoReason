@@ -593,7 +593,7 @@ class Goals:
                 from .innovation_loop_progress import progress
                 host_evidence, host_wait = progress(self.s, db, tid)
                 verified = [*(checkpoint['verified_evidence'] if checkpoint else []), *host_evidence]
-                hashes = {e['sha256'] for e in verified}
+                hashes = self.s.loops.graph.progress_hashes(db,tid,verified)
                 fresh = bool(hashes-set(goal['processed_evidence']))
                 if fresh:
                     goal['processed_evidence'] = sorted(set(goal['processed_evidence']) | hashes)

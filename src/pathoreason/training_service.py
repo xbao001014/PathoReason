@@ -105,7 +105,7 @@ class Training:
     def _authority(self,body):
         row=self.s.store.turn(body.turn_id);self.s.store.conversation(row['conversation_id'],writable=True)
         if row['status']!='running' or not hmac.compare_digest(body.grant,self.s.guidance.grant(body.turn_id)):raise Conflict('training_turn_authority_required')
-        if body.operation not in ('list','inspect','audit'):
+        if body.operation not in ('list','inspect','audit','graph_inspect'):
             self.s.loops.guard_turn(body.turn_id)
             with self.account.db() as db:
                 self.s.loops.guard_training(db,body.turn_id,body.experiment_id,body.operation)
@@ -113,13 +113,13 @@ class Training:
         turn=json.loads(row['document'])
         with self.s.store.connect() as db:frozen=json.loads(db.execute('SELECT document FROM runtime_configs WHERE digest=?',(turn['config_digest'],)).fetchone()[0])
         if canonical_digest(frozen)!=turn['config_digest']:raise Conflict('runtime_configuration_changed')
-        if frozen.get('execution_scope')=='dialogue' or (frozen.get('execution_scope')=='inspection' and body.operation not in ('list','inspect','audit')):raise Conflict('training_outside_turn_scope')
+        if frozen.get('execution_scope')=='dialogue' or (frozen.get('execution_scope')=='inspection' and body.operation not in ('list','inspect','audit','graph_inspect')):raise Conflict('training_outside_turn_scope')
         with self.s.store.connect() as db:
             context=db.execute('SELECT document FROM turn_guidance_context WHERE turn_id=?',(body.turn_id,)).fetchone()
         if context:
             context=json.loads(context[0]);option=next((x for x in context['proposal']['options'] if x['id']==context.get('selected_option_id')),None)
             scope=option['scope'] if option else None
-            if scope=='clarify' or (scope=='inspect' and body.operation not in ('list','inspect','audit')):raise Conflict('training_outside_turn_scope')
+            if scope=='clarify' or (scope=='inspect' and body.operation not in ('list','inspect','audit','graph_inspect')):raise Conflict('training_outside_turn_scope')
         return row
     def receipt(self,view,full=False):
         value=view.model_dump()

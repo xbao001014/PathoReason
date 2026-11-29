@@ -24,7 +24,7 @@ time.sleep(30)
     s,r,v,cid,request,task,child,body,_=setup_plan(fixture,environment,script,units=1,study_turns=10)
     base=experiment(s,v.project_id,cid);s.goals.start=lambda:None;r.hold=True
     async def case():
-        loop=await s.loops.start(cid,LoopStart(request_key='real-worker-deadline',baseline_experiment_id=base['id'],
+        loop=await s.loops.start(cid,LoopStart(research_strategy='legacy',request_key='real-worker-deadline',baseline_experiment_id=base['id'],
             baseline_unit_ids=['unit_base'],max_seconds=30.))
         tid=s.store.turns(cid)[-1]['id'];await accepted(s,tid)
         raw=s.training.account.view(child.id,v.project_id)
@@ -69,7 +69,7 @@ time.sleep(30)
                                  {'kind':'engineering_fixture'})
     base=experiment(s,v.project_id,cid);s.goals.start=lambda:None;r.hold=True
     async def case():
-        loop=await s.loops.start(cid,LoopStart(request_key='drain-stop-'+stop_kind,baseline_experiment_id=base['id'],
+        loop=await s.loops.start(cid,LoopStart(research_strategy='legacy',request_key='drain-stop-'+stop_kind,baseline_experiment_id=base['id'],
             baseline_unit_ids=['unit_base'],max_seconds=30.))
         tid=s.store.turns(cid)[-1]['id'];await accepted(s,tid)
         raw=s.training.account.view(child.id,v.project_id)
@@ -111,7 +111,7 @@ time.sleep(2)
     s,r,v,cid,request,task,child,body,_=setup_plan(fixture,environment,script,units=2,study_turns=10)
     base=experiment(s,v.project_id,cid);s.goals.start=lambda:None;r.hold=True
     async def case():
-        loop=await s.loops.start(cid,LoopStart(request_key='real-worker-drain',baseline_experiment_id=base['id'],
+        loop=await s.loops.start(cid,LoopStart(research_strategy='legacy',request_key='real-worker-drain',baseline_experiment_id=base['id'],
             baseline_unit_ids=['unit_base'],max_seconds=30.))
         tid=s.store.turns(cid)[-1]['id'];await accepted(s,tid)
         raw=s.training.account.view(child.id,v.project_id)
@@ -161,7 +161,7 @@ value=json.load(open(files[0]['path']))['value'] if files else 0.125
     s,r,v,cid,request,task,parent,body,_=setup_plan(fixture,environment,script,units=1,study_turns=10)
     base=experiment(s,v.project_id,cid);s.goals.start=lambda:None;r.hold=True
     async def case():
-        loop=await s.loops.start(cid,LoopStart(request_key='derived-worker-chain',baseline_experiment_id=base['id'],
+        loop=await s.loops.start(cid,LoopStart(research_strategy='legacy',request_key='derived-worker-chain',baseline_experiment_id=base['id'],
             baseline_unit_ids=['unit_base'],max_seconds=120.))
         tid=s.store.turns(cid)[-1]['id'];await accepted(s,tid)
         raw=s.training.account.view(parent.id,v.project_id)

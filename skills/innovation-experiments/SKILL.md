@@ -7,6 +7,8 @@ description: Turn a selected baseline innovation into discriminating experiments
 
 当前可信上下文包含自主研究委托时，先按 [自主研究循环](../baseline-innovation/references/autonomous-loop.md) 推进：范围内新实验及预实验使用宿主 innovation 工具派发，不逐轮要求用户审批；普通模式保留以下授权规则。
 
+当前委托采用 `strategy=graph` 时，按 [研究图谱与分层记忆](../baseline-innovation/references/research-graph.md) 读取全局证据、保存候选与分支决策，并将具体提案和复盘绑定图谱版本；图谱编辑不计为科研进展。
+
 从用户已选候选及其证据开始；若只有模糊方向，使用 [baseline-innovation](../baseline-innovation/SKILL.md) 补齐关键假设。延续已有授权，先完成可审阅的准备，再处理真正需要用户决定的分岔。复用 [task-code-workspaces](../task-code-workspaces/SKILL.md) 与 [training-execution](../training-execution/SKILL.md)，不另建执行通道。
 
 ## 准备有判别力的矩阵

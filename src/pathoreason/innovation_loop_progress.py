@@ -12,6 +12,15 @@ def progress(service, db, tid):
     if not loop or loop['state'] != 'active':
         return [], None
     evidence, waiting = [], None
+    if loop.get('research_strategy','legacy')=='graph':
+        for row in db.execute('''SELECT c.document FROM task_code_checks c JOIN task_code_tasks t ON t.id=c.task_id
+                WHERE t.project_id=? AND json_extract(c.document,'$.actor.turn_id')=?
+                AND json_extract(c.document,'$.status')='passed'
+                AND json_extract(c.document,'$.revision')=t.revision''',(loop['project_id'],tid)):
+            check=json.loads(row[0]);files=check['code']['files']
+            source={name:value['sha256'] for name,value in files.items() if name.endswith('.py') or name=='requirements.lock'}
+            if source:evidence.append({'kind':'task_source_check','id':check['id'],
+                'sha256':canonical_digest({'kind':'checked_research_source','files':source}),'scope':'source_structure_only'})
     for row in db.execute('''SELECT e.experiment_id,r.document FROM innovation_loop_experiments e
             JOIN innovation_loop_rounds r ON r.id=e.round_id AND r.loop_id=e.loop_id WHERE e.loop_id=?''', (loop['id'],)):
         item = json.loads(row[1])
