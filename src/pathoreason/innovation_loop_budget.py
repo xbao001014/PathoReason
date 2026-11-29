@@ -30,12 +30,21 @@ def experiment_limit(db, experiment_id):
     """Legacy experiments have no parent limit. Membership cannot be forged by tasks."""
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='innovation_loop_experiments'").fetchone():
         return True, float('inf')
-    row = db.execute('''SELECT l.document FROM innovation_loops l
+    row = db.execute('''SELECT l.document,e.document FROM innovation_loops l
         JOIN innovation_loop_experiments e ON e.loop_id=l.id WHERE e.experiment_id=?''',
         (experiment_id,)).fetchone()
     if not row:
         return True, float('inf')
     doc = json.loads(row[0])
+    admission = json.loads(row[1]).get('admitted_run')
+    if admission and (doc['state']=='active' or doc['state']=='finishing' and doc.get('reason')=='time_exhausted'):
+        current = db.execute('SELECT document FROM training_experiments WHERE id=?', (experiment_id,)).fetchone()
+        current = json.loads(current[0]) if current else {}
+        if (current.get('status') in ('queued','running','waiting_resource') and current.get('authorized')
+                and all(current.get(k)==admission[k] for k in ('run_id','plan_digest','scope_digest'))):
+            # Only this admitted run may drain, within its frozen experiment/unit budgets.
+            elapsed = max(0., used_seconds(doc)-admission['loop_used_seconds'])
+            return True, max(0., min(admission['expires_at']-time.time(), admission['max_seconds']-elapsed))
     return doc['state'] == 'active', remaining_seconds(doc)
 
 

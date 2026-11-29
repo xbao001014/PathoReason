@@ -76,3 +76,26 @@ def test_legacy_database_and_terminal_state_keep_old_semantics(tmp_path,ledger):
     with store.connect(True) as db:
         ledger.transition(db,doc,'time_exhausted','deadline')
         with pytest.raises(Conflict,match='already_terminal'):ledger.transition(db,doc,'active','resume')
+
+
+def test_only_exact_admitted_run_can_drain_and_user_stop_wins(ledger):
+    store,ledger=ledger;doc=create(store,ledger)
+    with store.connect(True) as db:
+        db.execute('CREATE TABLE training_experiments(id TEXT PRIMARY KEY,project_id TEXT,document TEXT)')
+        current=dict(id='exp_running',status='running',authorized=True,run_id='run_original',
+                     plan_digest='frozen-plan',scope_digest='frozen-scope')
+        admission={k:current[k] for k in ('run_id','plan_digest','scope_digest')}
+        admission.update(expires_at=time.time()+30,max_seconds=30.,loop_used_seconds=used_seconds(doc))
+        db.execute('INSERT INTO training_experiments VALUES(?,?,?)',(current['id'],'prj_fixture',json.dumps(current)))
+        db.execute('INSERT INTO innovation_loop_experiments VALUES(?,?,?,?)',
+                   (current['id'],doc['id'],'round_fixture',json.dumps({'admitted_run':admission})))
+        doc['max_seconds']=.00001
+        ledger.transition(db,doc,'finishing','time_exhausted')
+        assert 0<require_experiment(db,current['id'])<=30
+        for key in ('run_id','plan_digest','scope_digest'):
+            altered={**current,key:'different'}
+            db.execute('UPDATE training_experiments SET document=?',(json.dumps(altered),))
+            with pytest.raises(InterruptedError):require_experiment(db,current['id'])
+        db.execute('UPDATE training_experiments SET document=?',(json.dumps(current),))
+        ledger.transition(db,doc,'pausing','user_pause')
+        with pytest.raises(InterruptedError):require_experiment(db,current['id'])

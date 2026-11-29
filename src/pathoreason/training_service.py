@@ -485,7 +485,9 @@ class Training:
             if actor.get('kind')=='agent' and actor.get('turn_id'):
                 goal=db.execute('SELECT g.document FROM research_goals g JOIN goal_turns t ON t.goal_id=g.id WHERE t.turn_id=?',(actor['turn_id'],)).fetchone()
                 if goal and json.loads(goal[0])['state']!='active':raise Conflict('training_continuous_goal_not_active')
-            current.update(status='queued',run_id=run_id,revision=revision+1,controller=None,queued_at=time.time());self.account.save(db,current);self.s.goals.bind_training(db,current,run_id,actor);self.account.event(db,eid,'run_queued',actor=actor,run_id=run_id,plan_digest=d['plan_digest'],controller=request['controller_files'])
+            current.update(status='queued',run_id=run_id,revision=revision+1,controller=None,queued_at=time.time())
+            self.s.loops.admit_run(db,current)
+            self.account.save(db,current);self.s.goals.bind_training(db,current,run_id,actor);self.account.event(db,eid,'run_queued',actor=actor,run_id=run_id,plan_digest=d['plan_digest'],controller=request['controller_files'])
         command=[sys.executable,'-I','-B','-c','import sys;sys.path.insert(0,'+repr(str(run/'controller'))+');from pathoreason.training_worker import main;main('+repr(str(run))+')']
         try:
             with open(run/'supervisor.log','xb') as log:subprocess.Popen(command,env={'PATH':'/usr/bin:/bin','LANG':'C.UTF-8','PYTHONDONTWRITEBYTECODE':'1'},stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,close_fds=True,start_new_session=True)

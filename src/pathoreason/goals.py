@@ -590,6 +590,13 @@ class Goals:
             elif evidence_error:
                 goal.update(state='blocked',reason=evidence_error)
             else:
+                from .innovation_loop_progress import progress
+                host_evidence, host_wait = progress(self.s, db, tid)
+                verified = [*(checkpoint['verified_evidence'] if checkpoint else []), *host_evidence]
+                hashes = {e['sha256'] for e in verified}
+                fresh = bool(hashes-set(goal['processed_evidence']))
+                if fresh:
+                    goal['processed_evidence'] = sorted(set(goal['processed_evidence']) | hashes)
                 guide = db.execute('SELECT payload FROM conversation_guidance WHERE source_turn_id=?',(tid,)).fetchone()
                 if guide and not (checkpoint and checkpoint.get('manuscript_review')) and not (json.loads(guide[0])['kind']=='next_step' and checkpoint and checkpoint['outcome']=='completed'):
                     goal.update(state='waiting_input',reason='goal_user_choice',summary=json.loads(guide[0])['question'])
@@ -599,15 +606,14 @@ class Goals:
                         next_action='核对任务范围后继续；工具自动批准不会改变本轮范围。',
                         blocker={'kind':'input','required_action':'使用任务栏的原范围恢复入口，或在输入框说明下一步工作。'})
                 elif not checkpoint:
-                    goal['stagnant_turns'] += 1
+                    goal['stagnant_turns'] = 0 if fresh else goal['stagnant_turns']+1
+                    if host_evidence:goal['evidence']=host_evidence
                     goal.update(summary='本轮未保存目标检查点。',next_action='核对当前目标和已有结果，保存真实目标检查点；不要重复已完成的操作。',reason='goal_checkpoint_missing')
                 else:
-                    goal.update(summary=checkpoint['summary'],next_action=checkpoint['next_action'],evidence=checkpoint['verified_evidence'])
+                    goal.update(summary=checkpoint['summary'],next_action=checkpoint['next_action'],evidence=verified)
                     if checkpoint['completion_criteria']:goal['completion_criteria']=checkpoint['completion_criteria']
-                    hashes = {e['sha256'] for e in checkpoint['verified_evidence']}
-                    fresh = bool(hashes-set(goal['processed_evidence']))
-                    goal['stagnant_turns'] = 0 if fresh else goal['stagnant_turns']+1
-                    if fresh:goal['processed_evidence']=sorted(set(goal['processed_evidence'])|hashes)
+                    real_wait = host_wait and checkpoint['outcome']=='waiting' and checkpoint['wait_for']==host_wait
+                    goal['stagnant_turns'] = 0 if fresh else goal['stagnant_turns']+(0 if real_wait else 1)
                     outcome = checkpoint['outcome']
                     goal['blocker']=checkpoint.get('blocker')
                     goal['state'] = {'continue':'active','needs_input':'waiting_input'}.get(outcome,outcome)
@@ -618,6 +624,9 @@ class Goals:
                         self.s.loops.settled(db,tid,goal)
                         if not self.s.loops.for_turn(db,tid):self.s.stages.settled(db,row,goal,checkpoint)
                     self.s.manuscripts.settled(db,row,goal,checkpoint)
+                if goal['state']=='active' and host_wait:
+                    # Wait on the real bound run instead of spending model turns polling it.
+                    goal.update(state='waiting',reason='goal_training_running',wait_for=host_wait,wait_started_at=now())
                 if goal['state']=='active' and goal['stagnant_turns']>=2:
                     goal.update(state='blocked',reason='goal_no_progress',summary='连续两轮未形成可核验的新进展，已停止自动接续。')
                 if goal['state']=='active' and goal_limit_reached(goal):

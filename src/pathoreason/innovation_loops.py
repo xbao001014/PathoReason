@@ -302,7 +302,10 @@ If completion is rejected, save a continue checkpoint with the next discriminati
 platform/input/permission/resource blocker stays blocked, not completed; lack of an idea is not such a blocker.
 Reserve time for confirmation and reporting. If a valid new run no longer fits the finalization reserve,
 save the current findings and record that concrete remaining-time resource blocker; do not poll or claim
-completion. The host closes the delegation at its deadline. Deliver best comparable model and negative results;
+completion. At the deadline the host closes admissions and stops model continuation; an already admitted
+run may finish its complete frozen matrix within its own experiment/unit budgets. No new formal run after
+a pilot, repair/retry, candidate or model analysis is admitted after the deadline. Actual overrun remains charged.
+Deliver best comparable model and negative results;
 do not begin manuscript work or claim scientific approval. Platform checks numerical receipts, not novelty or
 causal scientific validity. Current loop state and remaining time override earlier dialogue and Skill text.
 '''
@@ -354,6 +357,26 @@ causal scientific validity. Current loop state and remaining time override earli
         if science_digest(experiment['plan']) != json.loads(row[1])['science_digest']:
             raise Conflict('innovation_loop_register_new_scientific_experiment')
         require_experiment(db, experiment['id'])
+
+    def admit_run(self, db, experiment):
+        """Freeze drain authority atomically with dispatch; never inferred from Agent text."""
+        row = db.execute('SELECT loop_id,document FROM innovation_loop_experiments WHERE experiment_id=?',
+                         (experiment['id'],)).fetchone()
+        if not row:
+            return
+        loop = self.ledger.require_active(db, row[0])
+        other = db.execute('''SELECT 1 FROM training_experiments t JOIN innovation_loop_experiments e ON e.experiment_id=t.id
+            WHERE e.loop_id=? AND t.id!=? AND json_extract(t.document,'$.status') IN ('queued','running','waiting_resource','stopping')''',
+                           (row[0],experiment['id'])).fetchone()
+        if other:
+            raise Conflict('innovation_loop_training_still_active')
+        member = json.loads(row[1])
+        member['admitted_run'] = {k: experiment[k] for k in ('run_id','plan_digest','scope_digest')}
+        member['admitted_run']['expires_at'] = time.time()+experiment['budget']['max_wall_seconds']
+        member['admitted_run']['loop_used_seconds'] = used_seconds(loop)
+        member['admitted_run']['max_seconds'] = experiment['budget']['max_wall_seconds']
+        db.execute('UPDATE innovation_loop_experiments SET document=? WHERE experiment_id=?',
+                   (encoded(member),experiment['id']))
 
     def call(self, body):
         row = self.s.training._authority(body)
@@ -482,11 +505,12 @@ causal scientific validity. Current loop state and remaining time override earli
             if current['budget'] is None:
                 proposed = current['plan'].get('proposed_budget') or {}
                 reserve=min(300.,max(1.,doc['max_seconds']*0.05))
-                allocation = min(left-reserve, proposed.get('max_wall_seconds',left))
-                if allocation<=0:
+                if left<=reserve:
                     raise Conflict('innovation_loop_finalize_with_remaining_time')
+                # The deadline closes admissions; this finite frozen allowance bounds drain.
+                allocation = proposed.get('max_wall_seconds',left-reserve)
                 current['budget'] = TrainingBudget(max_wall_seconds=float(wall+allocation),
-                    max_gpu_seconds=float(gpu+allocation) if current['plan']['gpu_uuid'] else 0.,
+                    max_gpu_seconds=float(gpu+min(allocation,proposed.get('max_gpu_seconds',allocation))) if current['plan']['gpu_uuid'] else 0.,
                     max_unit_seconds=float(min(allocation,7*86400,proposed.get('max_unit_seconds',allocation))),
                     max_attempts_per_unit=min(3,proposed.get('max_attempts_per_unit',3))).model_dump()
                 current['attempt_window'] = {'id':uid('loop_approval'), 'number':1,
@@ -586,6 +610,15 @@ causal scientific validity. Current loop state and remaining time override earli
             if row:
                 goal=json.loads(row[0]);goal.update(state='paused',reason='innovation_loop_'+reason)
                 self.s.goals._save(db,goal,'innovation_loop_stop')
+
+    def close_admissions(self, db, doc):
+        self.ledger.transition(db,doc,'finishing','time_exhausted')
+        if doc.get('goal_id'):
+            row=db.execute('SELECT document FROM research_goals WHERE id=?',(doc['goal_id'],)).fetchone()
+            if row:
+                goal=json.loads(row[0]);goal.update(state='paused',reason='innovation_loop_deadline_draining',
+                    summary='研究时间已到，不再启动新实验；当前已启动实验按冻结计划和训练上限完成后收尾。')
+                self.s.goals._save(db,goal,'innovation_loop_deadline_draining')
 
     async def control(self, cid, body):
         async with self.s.lock:
@@ -689,8 +722,8 @@ causal scientific validity. Current loop state and remaining time override earli
             for doc in docs:
                 if doc['state'] in TERMINAL or doc['state']=='paused':
                     continue
-                if remaining_seconds(doc)<=0 and doc.get('reason')!='time_exhausted':
-                    self.request_stop(db,doc,'finishing','time_exhausted')
+                if doc['state'] in ('active','blocked','waiting_input') and remaining_seconds(doc)<=0:
+                    self.close_admissions(db,doc)
                 if doc['state']=='active' and doc.get('goal_id'):
                     row=db.execute('SELECT document FROM research_goals WHERE id=?',(doc['goal_id'],)).fetchone()
                     goal=json.loads(row[0]) if row else None

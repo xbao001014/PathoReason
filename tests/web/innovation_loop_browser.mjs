@@ -68,5 +68,20 @@ try{
   assert.equal(posts.at(-1).action,'resume');assert.equal(posts.at(-1).additional_seconds,7200);assert.equal(value.max_seconds,93600);assert.equal(value.used_seconds,45000);
   results.push({width,legacy_recovery:true,remaining_not_reset:true,atomic_extend_resume:true,overflow:false});
  }
+ for(const width of [1440,390,320]){
+  for(const action of ['pause','finish']){
+   value={...value,state:'finishing',reason:'time_exhausted',revision:30,max_seconds:43200,used_seconds:43260,remaining_seconds:0,baseline:{metric:{mean:.69697},target:null},metric};
+   await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?drain=${width}-${action}`});
+   await until('document.body.textContent.includes("预算已到，等待当前实验完成")');
+   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
+   const label=action==='pause'?'暂停研究':'结束并保留结果';
+   assert.equal(await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(label)}).disabled`),false);
+   const shot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(join(out,`drain-${width}-${action}.png`),Buffer.from(shot.data,'base64'));
+   await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(label)}).click()`);
+   await until(`document.body.textContent.includes(${JSON.stringify(action==='pause'?'研究已暂停':'研究已结束')})`);
+   assert.equal(posts.at(-1).action,action);assert.equal(value.max_seconds,43200);assert.equal(value.used_seconds,43260);
+  }
+  results.push({width,deadline_drain:true,user_pause:true,user_finish:true,overrun_preserved:true,overflow:false});
+ }
  assert.deepEqual(errors,[]);writeFileSync(join(out,'results.json'),JSON.stringify({scope:'synthetic UI only; no model or training',results,errors},null,2));console.log(JSON.stringify({out,results}));
 }finally{ws?.close();chrome.kill('SIGTERM');server.close();unlinkSync(entry);}

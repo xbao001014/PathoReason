@@ -10,7 +10,7 @@
 
 1. 使用 baseline-innovation 形成有依据的竞争假设和最小判别实验，由 Agent 自己实现、核验并冻结源码。保持患者名单、特征及评价边界；不需要用户重新选择每个范围内方向。
 2. 通过现有 training 工具准备具体新实验，随后 innovation `propose`，绑定 experiment_id、当前实验 expected_revision、hypothesis、rationale、可选 parent_round_id。单实验含对照或多个候选时，用 comparison_unit_ids 明确本候选的比较单元；禁止混合不同候选的分数取均值。来源、参数规律、公平性和实际机制读数继续按创新证据契约记录。
-3. 调用 innovation `execute`。服务端检查范围并从剩余总时间派生独立子额度，不调用用户 Training authorize，也不自己修改预算。支持 GPU 预实验的正式草案先 training `pilot_prepare`；再对父正式实验调用 innovation execute，实际派发其受限预实验。按真实回执 waiting。预实验完成后 training `pilot_freeze`，inspect 父实验最新修订，再 execute 父实验。已有冻结检查、FP32 与数据隔离规则保留。
+3. 调用 innovation `execute`。服务端检查范围并冻结独立子额度，不调用用户 Training authorize，也不自己修改预算。有明确 proposed_budget 时沿用其有限训练时长上限，否则由剩余时间派生。支持 GPU 预实验的正式草案先 training `pilot_prepare`；再对父正式实验调用 innovation execute，实际派发其受限预实验。按真实回执 waiting。预实验完成后 training `pilot_freeze`，inspect 父实验最新修订，再 execute 父实验。已有冻结检查、FP32 与数据隔离规则保留。
 4. 训练等待使用普通目标检查点 `waiting`，wait_for.kind=training_run，run_id 必须取实际派发回执。结束当前模型回合，禁止轮询。失败由 Agent 诊断；技术问题仍在原实验使用 training repair，不换实验刷新尝试。假设不获支持进入负结果复盘和新方向。
 5. 终态后使用 innovation-checkpoint，核对实际运行、全部必要单元、曲线、指标和原始产物。调用 innovation `review`，提交 conclusion 和 next_action；宿主读取所冻结指标文件并校验运行归属和 SHA，不接受仅用文字给出一个分数。参数或实现变化需说明其科学影响；工程检查和效果分别解释。
 
@@ -25,3 +25,7 @@
 总时间包含规划、环境、排队、训练和分析，不能用新实验、修复、换窗或重复启动重置。规划时利用实际单元耗时，预留确认及总结；`innovation_loop_finalize_with_remaining_time` 表示新训练已无法放入剩余收尾额度。此时保存报告、最佳可比模型来源、所有失败及限制，并按剩余训练时间不足记录具体 resource 阻塞；不轮询、不提前 completed，截止由宿主标记为时间耗尽。不要进入论文阶段，不把数值阈值通过当作科学审核。
 
 同项目上下文换窗可以由宿主在既有范围内完成，沿用委托、目标和历史消耗。暂停、终止、时间耗尽及未知执行由宿主管理，不靠模型的自述恢复。新数据、患者划分、特征、测试访问或资源扩张交用户决定；不要用自然语言或 shell 绕过委托工具。
+
+总时间到达后关闭新派发并停止模型接续，但允许到期前已启动的当前运行完成其冻结矩阵的全部单元。该例外只绑定原 run_id、计划和 scope；预实验完成不授权到期后启动正式实验，也不允许新方案或 repair/retry。实验、单元、GPU 和尝试上限继续生效，排队也受已启动运行的有限截止约束；用户暂停/结束/取消仍可立即停止。实际超时继续记账，不修改总额度。到期后不再启动新的模型复盘，数值结果和未完成复盘状态如实保留。
+
+训练尝试终态及创新复盘回执由宿主补充到目标进展判定，即使检查点遗漏文件引用，真实负结果也不会被误判为空转。同一回执重复读取、改写复盘文字不计为新进展；继续使用 waiting 和真实 run_id，避免轮询。宿主进展只证明执行节点推进，不代表科学结论或允许提前完成。
