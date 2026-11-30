@@ -66,10 +66,15 @@ try{
  const target=await call('Target.createTarget',{url:'about:blank'},null);sid=(await call('Target.attachToTarget',{targetId:target.targetId,flatten:true},null)).sessionId;await call('Page.enable');await call('Runtime.enable');
  await call('Page.addScriptToEvaluateOnNewDocument',{source:`localStorage.setItem('pathoreason:view','chat');localStorage.setItem('pathoreason:project','pa');localStorage.setItem('pathoreason:conversation:pa','a');localStorage.setItem('pathoreason:conversation:pb','b');const originalInterval=window.setInterval;window.setInterval=(fn,ms,...args)=>originalInterval(fn,ms===15000?150:ms,...args);window.__sources=[];window.EventSource=class {static OPEN=1;readyState=0;constructor(url){this.url=url;window.__sources.push(this);setTimeout(()=>this.open(),15);}open(){if(this.readyState===2)return;this.readyState=1;this.onopen?.();}close(){this.readyState=2;}emit(value){this.onmessage?.({data:JSON.stringify(value)});}};`});
 
- for(const width of [1440,390,320]){
+ for(const width of [1920,1440,390,320]){
   reset();await reload(width);await fill('.composer textarea','保留的研究草稿');
   assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('.workspace-nav button')).slice(0,3).map(b=>b.getAttribute('aria-label'))"),['执行操作台','研究脉络','研究工作台']);
+  await click('[aria-label="研究工作台"]');await until('!!document.querySelector(".workbench-content")');
+  const workbenchBounds=await evaluate('(()=>{const r=document.querySelector(".workbench-content").getBoundingClientRect();return {left:r.left,width:r.width};})()');
   await click('[aria-label="研究脉络"]');await until('document.querySelectorAll(".map-stage-flow>li").length===5');
+  const mapBounds=await evaluate('(()=>{const r=document.querySelector(".research-map-content").getBoundingClientRect();return {left:r.left,width:r.width};})()');
+  assert.ok(Math.abs(mapBounds.left-workbenchBounds.left)<=1);assert.ok(Math.abs(mapBounds.width-workbenchBounds.width)<=1);
+
   assert.equal(await evaluate('document.querySelectorAll("dialog[open]").length'),0);
   await click('.map-stage-flow>li:first-child button');await until('!!document.querySelector(".map-stage-detail")');
   assert.ok(await evaluate('document.querySelector(".map-stage-flow>li:first-child").textContent.includes("尚无阶段回执")'));
@@ -88,7 +93,7 @@ try{
   assert.ok(!await evaluate('document.documentElement.scrollWidth>innerWidth+1'));
   await click('#research-map-tab-flow');offline=true;await click('[aria-label="刷新研究脉络"]');await until('document.querySelector(".map-error")?.textContent.includes("读取失败")');assert.equal(await evaluate('document.querySelectorAll(".map-stage-flow>li").length'),5);offline=false;await click('.map-error button');await until('!document.querySelector(".map-error")');
   await evaluate(`document.querySelector('#research-map-tab-flow').focus()`);await call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight'});await until('document.activeElement.id==="research-map-tab-graph"');
-  results.push({width,nav_order:true,embedded_graph:true,stage_sources:true,artifact_preview:true,return_to_source:true,draft_preserved:true,historical_loop_selection:true,keyboard:true,disconnect_preserves_snapshot:true,no_overflow:true});
+  results.push({width,nav_order:true,workbench_width_and_edges:true,embedded_graph:true,stage_sources:true,artifact_preview:true,return_to_source:true,draft_preserved:true,historical_loop_selection:true,keyboard:true,disconnect_preserves_snapshot:true,no_overflow:true});
  }
  await openDrawer();await click('[aria-label="展开项目会话：合成项目 pb"]');await until('document.querySelector(".research-map-header")?.textContent.includes("pb")');await click('#research-map-tab-graph');await until('document.querySelector(".map-no-graph")?.textContent.includes("没有自主研究记录")');assert.ok(!await evaluate('document.querySelector(".research-map").textContent.includes("旧记录基线")'));
  assert.ok(requests.every(r=>r.method==='GET'));assert.deepEqual(errors,[]);

@@ -1,4 +1,4 @@
-.rw{padding:var(--card-padding);background:var(--color-surface-alt)}
+.rw,.rw-layout{padding:var(--card-padding);background:var(--color-surface-alt)}
 .rw-content{display:flex;flex-direction:column;gap:var(--card-gap)}
 .rw h1,.rw h2,.rw h3,.rw p{margin:0}.rw h1{font-size:var(--text-heading-sm);line-height:1.4;overflow-wrap:anywhere}.rw h2{font-size:20px;line-height:1.5}.rw h3{font-size:var(--text-subheading);line-height:1.5}.rw p{line-height:1.65}.rw small,.rw-caption{font-size:var(--text-caption);color:var(--color-text-muted)}
 .rw-muted{color:var(--color-text-secondary)}.rw button{white-space:normal}.rw :is(p,dd,td,th,code,blockquote){overflow-wrap:anywhere}

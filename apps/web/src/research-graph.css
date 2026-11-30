@@ -89,7 +89,6 @@
 .research-focus-bar strong{font-size:var(--text-body);font-weight:var(--weight-primary);overflow-wrap:anywhere}
 .research-focus-label,.research-focus-count{font-size:var(--text-caption);color:var(--color-text-secondary)}
 .research-focus-label{color:var(--status-info);font-weight:var(--weight-primary)}
-.research-focus-actions{display:flex;flex-wrap:wrap;gap:8px;flex-shrink:0}
 .research-graph button[aria-pressed=true]:not(.research-node-select){color:var(--status-info);border-color:var(--status-info-border);background:var(--status-info-bg)}
 .research-graph-node[data-focus-role=selected]{outline:2px solid var(--status-info);outline-offset:2px;border-color:var(--status-info-border);background:var(--status-info-bg)}
 .research-graph-node[data-focus-role=upstream],.research-graph-node[data-focus-role=downstream]{border-color:var(--status-info-border);box-shadow:var(--shadow-card)}
@@ -110,7 +109,7 @@
 .research-graph-list .research-focus-role{flex-shrink:0}
 @keyframes research-flow-direction{to{stroke-dashoffset:-56}}
 @media(prefers-reduced-motion:reduce){.research-graph.has-flow-motion .research-flow-trace{display:none;animation:none}}
-@media(max-width:900px){.research-focus-bar{align-items:stretch;flex-direction:column}.research-focus-actions{flex-shrink:1}}
+@media(max-width:900px){.research-focus-bar{align-items:stretch;flex-direction:column}}
 /* Incremental graph updates must not let browser scroll anchoring move the camera. */
 .research-graph-viewport{overflow-anchor:none}
 
@@ -164,3 +163,12 @@
 .research-graph-fullscreen{border-radius:0}
 .research-graph .research-canvas-frame>.research-graph-viewport:focus-visible{outline:2px solid var(--status-info);outline-offset:-2px}
 .research-graph .research-graph-viewport:focus:not(:focus-visible){outline:none}
+
+/* Content starts at the left; reader settings stay anchored to the right. */
+.research-graph-actions{align-items:flex-start;justify-content:space-between;gap:16px 24px}
+.research-content-actions,.research-view-actions,.research-zoom-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%}
+.research-content-actions{flex:1 1 280px;justify-content:flex-start}
+.research-view-actions{flex:0 1 auto;justify-content:flex-end;margin-left:auto}
+.research-zoom-controls{justify-content:flex-end}
+.research-graph-actions button,.research-graph-actions label{max-width:100%;box-sizing:border-box}
+@media(max-width:600px){.research-content-actions,.research-view-actions{flex-basis:100%}.research-view-actions{padding-top:12px;border-top:1px solid var(--color-hairline)}}

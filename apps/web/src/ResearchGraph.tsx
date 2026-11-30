@@ -37,7 +37,7 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
  const [fullscreen,setFullscreen]=useState(false),[fullscreenFilters,setFullscreenFilters]=useState(false),[panning,setPanning]=useState(false),[canvasSize,setCanvasSize]=useState({width:640,height:440});
  const [mount]=useState(()=>document.createElement('div'));
  const inlineHost=useRef<HTMLDivElement>(null),fullDialog=useRef<HTMLDialogElement>(null),fullscreenToggle=useRef<HTMLButtonElement>(null),wasFullscreen=useRef(false),previousList=useRef(false);
- const readingCenter=useRef<{x:number;y:number}|null>(null),paddingBefore=useRef<{element:HTMLDivElement;x:number;y:number}|null>(null);
+ const readingCenter=useRef<{x:number;y:number}|null>(null),mountedViewport=useRef<HTMLDivElement|null>(null);
  const padX=canvasSize.width/2,padY=canvasSize.height/2;
  useLayoutEffect(()=>{mount.className='research-graph-mount';inlineHost.current?.appendChild(mount);return()=>mount.remove();},[mount]);
  useLayoutEffect(()=>{
@@ -47,8 +47,10 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
   let nextFrame=0;const frame=requestAnimationFrame(()=>{nextFrame=requestAnimationFrame(()=>{const v=viewport.current,c=readingCenter.current;if(v&&c)v.scrollTo({left:c.x*zoom,top:c.y*zoom,behavior:'instant'});if(fullscreen)v?.focus({preventScroll:true});else fullscreenToggle.current?.focus({preventScroll:true});});});
   return()=>{cancelAnimationFrame(frame);cancelAnimationFrame(nextFrame);if(dialog.open)dialog.close();if(host.isConnected)host.appendChild(mount);root.style.overflow=previousOverflow;};
  },[fullscreen,mount]);
- useLayoutEffect(()=>{const v=viewport.current;if(!v)return;const update=()=>setCanvasSize(old=>old.width===v.clientWidth&&old.height===v.clientHeight?old:{width:v.clientWidth,height:v.clientHeight});update();const observer=new ResizeObserver(update);observer.observe(v);return()=>observer.disconnect();},[list,fullscreen]);
- useLayoutEffect(()=>{const v=viewport.current;if(!v)return;const old=paddingBefore.current;v.scrollLeft+=padX-(old?.element===v?old.x:0);v.scrollTop+=padY-(old?.element===v?old.y:0);paddingBefore.current={element:v,x:padX,y:padY};},[padX,padY,list]);
+ useLayoutEffect(()=>{const v=viewport.current;if(!v)return;const update=()=>setCanvasSize(old=>old.width===v.clientWidth&&old.height===v.clientHeight?old:{width:v.clientWidth,height:v.clientHeight});update();const observer=new ResizeObserver(update);observer.observe(v);return()=>observer.disconnect();},[list,fullscreen,snapshot?.loop_id]);
+ // Half-viewport margins preserve the world center when the viewport changes.
+ // Initialize once after the first snapshot and its measured margins are ready.
+ useLayoutEffect(()=>{const v=viewport.current;if(!v||mountedViewport.current===v||Math.abs(padX-v.clientWidth/2)>1||Math.abs(padY-v.clientHeight/2)>1)return;v.scrollTo({left:padX,top:padY,behavior:'instant'});mountedViewport.current=v;},[padX,padY,list,snapshot?.loop_id]);
  function toggleFullscreen(){const v=viewport.current;const position=selected?positions.current.get(selected):undefined;readingCenter.current=v?{x:(v.scrollLeft-padX+v.clientWidth/2)/zoom,y:(v.scrollTop-padY+v.clientHeight/2)/zoom}:position?{x:position.x+NODE_WIDTH/2,y:position.y+NODE_HEIGHT/2}:null;setCameraTarget(null);setPreview('');setPanning(false);pan.current=null;if(!fullscreen){previousList.current=list;setList(false);setFullscreenFilters(false);}else setList(previousList.current);setFullscreen(v=>!v);}
  const restoringFocus=useRef(false);
  useEffect(()=>{const update=()=>setPageVisible(!document.hidden);document.addEventListener('visibilitychange',update);return()=>document.removeEventListener('visibilitychange',update);},[]);
@@ -91,7 +93,7 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
  function fit(){if(viewport.current){setZoom(Math.max(.25,Math.min(1,viewport.current.clientWidth/width)));viewport.current.scrollTo({left:padX,top:padY});}}
  const visibleIds=new Set(visible.map(n=>n.id));
  const graph=<section className={'research-graph'+(fullscreen?' is-fullscreen':'')+(fullscreenFilters?' show-fullscreen-filters':'')+(motion&&pageVisible?' has-flow-motion':'')} data-focus-node={focusId||undefined} aria-labelledby={titleId} onKeyDown={e=>{if(!e.defaultPrevented&&e.key==='Escape'){if(selected){e.preventDefault();e.stopPropagation();clearFocus();}else if(fullscreen){e.preventDefault();e.stopPropagation();toggleFullscreen();}}}}>
-  <header className="research-graph-heading"><div><span className="map-eyebrow">02 · 自主研究</span><h2 id={titleId}>研究图谱</h2></div><button type="button" onClick={()=>onConversation(cid)}>返回研究对话 ↗</button></header>
+  <header className="research-graph-heading"><div><span className="map-eyebrow">02 · 自主研究</span><h2 id={titleId}>研究图谱</h2></div></header>
   {error&&<ReadState state="error" label="暂时无法读取研究图谱" detail={error} busy={refreshing} onRetry={()=>refreshResearchGraph(cid,loopId)} retryLabel="重试" compact/>}
   {!snapshot&&!error&&<ReadState label="正在读取研究图谱…"/>}
   {snapshot&&refreshing&&!error&&<ReadState state="refreshing" label="正在核对最新状态…" compact/>}
@@ -106,13 +108,28 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
     <ComposerSelect variant="form" label="科研判断" value={assessment} options={[{value:'',label:'全部科研判断'},...Object.entries(assessments).map(([value,label])=>({value,label}))]} onChange={setAssessment}/>
     </div></details>
    </div>
-   <div className="research-graph-actions"><button type="button" ref={fullscreenToggle} className="research-fullscreen-toggle" onClick={toggleFullscreen} aria-label={fullscreen?'退出全屏画布':'全屏展示研究图谱'}><span aria-hidden="true">{fullscreen?'⤡':'⛶'}</span>{fullscreen?'退出全屏':'全屏画布'}</button>{fullscreen&&<button type="button" aria-expanded={fullscreenFilters} onClick={()=>setFullscreenFilters(v=>!v)}>筛选节点</button>}<button type="button" onClick={()=>setList(v=>!v)}>{list?'切换画布':'切换列表'}</button>{snapshot.current_node_id&&<button type="button" onClick={()=>locate(snapshot.current_node_id)}>当前实验</button>}<button type="button" onClick={()=>locate(snapshot.best_node_id)}>最好可比结果</button>{selected&&<button type="button" onClick={()=>locate(selected)}>定位选中节点</button>}
-    <label><input type="checkbox" checked={semantic} onChange={e=>setSemantic(e.target.checked)}/>证据关系</label>{snapshot.current_node_id&&<label><input type="checkbox" checked={follow} onChange={e=>setFollow(e.target.checked)}/>跟随当前分支</label>}
-    {newlyAdded.length>0&&<button type="button" onClick={()=>{setAcknowledged(new Set(nodes.map(n=>n.id)));locate(newlyAdded.at(-1)?.id);}}>新增 {newlyAdded.length} 个节点</button>}
-    {!list&&<><button type="button" aria-pressed={motion} title="沿已记录派生关系展示阅读方向" onClick={()=>setMotion(v=>!v)}>流向动效</button><button type="button" aria-label="缩小图谱" onClick={()=>setZoom(v=>Math.max(.25,v-.15))}>−</button><span>{Math.round(zoom*100)}%</span><button type="button" aria-label="放大图谱" onClick={()=>setZoom(v=>Math.min(2,v+.15))}>＋</button><button type="button" onClick={fit}>适应宽度</button></>}
+   <div className="research-graph-actions">
+    <div className="research-content-actions" role="group" aria-label="图谱内容导航">
+     <button type="button" onClick={()=>onConversation(cid)}>返回研究对话 ↗</button>
+     {fullscreen&&<button type="button" aria-expanded={fullscreenFilters} onClick={()=>setFullscreenFilters(v=>!v)}>筛选节点</button>}
+     {snapshot.current_node_id&&<button type="button" onClick={()=>locate(snapshot.current_node_id)}>当前实验</button>}
+     <button type="button" onClick={()=>locate(snapshot.best_node_id)}>最好可比结果</button>
+     {selected&&<button type="button" onClick={()=>locate(selected)}>定位选中节点</button>}
+     {newlyAdded.length>0&&<button type="button" onClick={()=>{setAcknowledged(new Set(nodes.map(n=>n.id)));locate(newlyAdded.at(-1)?.id);}}>新增 {newlyAdded.length} 个节点</button>}
+     {selected&&<><button type="button" aria-pressed={branchOnly} onClick={focusBranch}>{branchOnly?'恢复全图':'只看此分支'}</button><button type="button" onClick={clearFocus}>取消聚焦</button></>}
+     <label><input type="checkbox" checked={semantic} onChange={e=>setSemantic(e.target.checked)}/>证据关系</label>
+    </div>
+    <div className="research-view-actions" role="group" aria-label="图谱功能设置">
+     {snapshot.current_node_id&&<label><input type="checkbox" checked={follow} onChange={e=>setFollow(e.target.checked)}/>跟随当前分支</label>}
+     {!list&&<><button type="button" aria-pressed={motion} title="沿已记录派生关系展示阅读方向" onClick={()=>setMotion(v=>!v)}>流向动效</button>
+      <div className="research-zoom-controls" role="group" aria-label="图谱缩放"><button type="button" aria-label="缩小图谱" onClick={()=>setZoom(v=>Math.max(.25,v-.15))}>−</button><span>{Math.round(zoom*100)}%</span><button type="button" aria-label="放大图谱" onClick={()=>setZoom(v=>Math.min(2,v+.15))}>＋</button><button type="button" onClick={fit}>适应宽度</button></div>
+     </>}
+     <button type="button" onClick={()=>setList(v=>!v)}>{list?'切换画布':'切换列表'}</button>
+     <button type="button" ref={fullscreenToggle} className="research-fullscreen-toggle" onClick={toggleFullscreen} aria-label={fullscreen?'退出全屏画布':'全屏展示研究图谱'}><span aria-hidden="true">{fullscreen?'⤡':'⛶'}</span>{fullscreen?'退出全屏':'全屏画布'}</button>
+    </div>
    </div>
    <div className="research-flow-guide"><span><i aria-hidden="true">↓</i> 派生方向</span><span><i aria-hidden="true">◎</i> 选中查看上下游</span>{semantic&&<span className="research-history-key">┄ 证据 / 历史关系</span>}</div>
-   {selected&&chosen&&<div className="research-focus-bar" aria-label="选中分支" role="status"><div><span className="research-focus-label">当前焦点</span><strong>{chosen.title}</strong><span className="research-focus-count">已记录上游 {focus.upstream.size} · 后续 {focus.downstream.size}</span></div><div className="research-focus-actions"><button type="button" aria-pressed={branchOnly} onClick={focusBranch}>{branchOnly?'恢复全图':'只看此分支'}</button><button type="button" onClick={clearFocus}>取消聚焦</button></div></div>}
+   {selected&&chosen&&<div className="research-focus-bar" aria-label="选中分支" role="status"><div><span className="research-focus-label">当前焦点</span><strong>{chosen.title}</strong><span className="research-focus-count">已记录上游 {focus.upstream.size} · 后续 {focus.downstream.size}</span></div></div>}
    <div className={'research-graph-body'+(shown?' has-detail':'')}>
     {list?<div className="research-list-frame"><div className="research-graph-list research-graph-scroll"><ol aria-label="研究图谱节点列表">{visible.slice(0,limit).map(n=><li key={n.id} data-node-id={n.id} data-focus-role={nodeRole(n.id)}>
       <button type="button" className="research-node-select" aria-pressed={selected===n.id} onFocus={()=>previewNode(n.id)} onBlur={()=>setPreview('')} onClick={()=>choose(n.id)}><span>{kinds[n.type]} · {n.title}</span>{roleName(n.id)&&<span className="research-focus-role">{roleName(n.id)}</span>}</button>

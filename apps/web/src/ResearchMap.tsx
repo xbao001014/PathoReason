@@ -12,8 +12,8 @@ import './research-map.css';
 const loopLabels:Record<string,string>={active:'研究中',paused:'已暂停',pausing:'正在暂停',finishing:'正在完成当前实验',completed:'已结束',target_met:'目标已达到',time_exhausted:'预算已用完',cancelled:'已取消',blocked:'遇到阻塞',waiting_input:'待回复'};
 const stageLabels:Record<string,string>={active:'进行中',ready:'待交接',completed:'阶段已交付',unknown:'尚无阶段回执'};
 const stageQuestions:Record<string,string>={data:'研究什么，证据来自哪里？',baseline:'以什么模型和协议作为起点？',innovation:'哪些假设值得验证与深入？',analysis:'证据支持什么，还有哪些限制？',manuscript:'如何组织结论与研究交付？'};
-type Props={pid:string;projectTitle:string;onConversation:(cid:string,turnId?:string)=>void;onArtifact:(id:string)=>void};
-export function ResearchMap({pid,projectTitle,onConversation,onArtifact}:Props){
+type Props={structuredWorkbench?:boolean;pid:string;projectTitle:string;onConversation:(cid:string,turnId?:string)=>void;onArtifact:(id:string)=>void};
+export function ResearchMap({pid,projectTitle,onConversation,onArtifact,structuredWorkbench=false}:Props){
  const key='research-map:'+pid;
  const [snapshot,setSnapshot]=useState<ResearchMapView|null>(()=>readSnapshots.get<ResearchMapView>(key)||null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[refresh,setRefresh]=useState(0);
  const [section,setSection]=useState<'flow'|'graph'>('flow'),[selectedStage,setSelectedStage]=useState(''),[selectedLoop,setSelectedLoop]=useState(''),[materialLimit,setMaterialLimit]=useState(20);
@@ -33,7 +33,7 @@ export function ResearchMap({pid,projectTitle,onConversation,onArtifact}:Props){
  useEffect(()=>{setMaterialLimit(20);if(selectedStage)detail.current?.focus({preventScroll:true});},[selectedStage]);
  function chooseStage(s:MapStage){stageTrigger.current=document.activeElement as HTMLElement;setSelectedStage(s.id);}
  function tabsKey(e:React.KeyboardEvent<HTMLDivElement>){if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const next=e.key==='Home'?'flow':e.key==='End'?'graph':section==='flow'?'graph':'flow';setSection(next);document.getElementById('research-map-tab-'+next)?.focus();}}
- return <section className="research-map" aria-label="研究脉络"><div className="research-map-content">
+ return <section className={'workbench research-map'+(structuredWorkbench?' rw-layout':'')} aria-label="研究脉络"><div className="workbench-content research-map-content">
   <header className="research-map-header"><div><p className="map-eyebrow">{projectTitle}</p><h1>研究脉络</h1></div><button className="map-refresh" disabled={loading} onClick={()=>setRefresh(v=>v+1)} aria-label="刷新研究脉络">{loading?'读取中…':'刷新'}</button></header>
   <div className="research-map-tabs" role="tablist" aria-label="研究脉络视图" onKeyDown={tabsKey}>{([{id:'flow',title:'研究流程',number:'01'},{id:'graph',title:'自主研究图谱',number:'02'}] as const).map(t=><button role="tab" id={'research-map-tab-'+t.id} aria-controls={'research-map-section-'+t.id} aria-selected={section===t.id} tabIndex={section===t.id?0:-1} key={t.id} onClick={()=>setSection(t.id)}><span aria-hidden="true">{t.number}</span>{t.title}{t.id==='graph'&&loops.length>0&&<small>{loops.length}</small>}</button>)}</div>
   {error&&<ReadState className="map-error" state="error" label="暂时无法读取研究脉络" detail={error} busy={loading} onRetry={()=>setRefresh(v=>v+1)}/>}

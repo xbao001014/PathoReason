@@ -525,6 +525,7 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--color-control-bo
 .outline-button{color:var(--color-ink);border-color:var(--color-control-border);font-size:14px;font-weight:500;border-radius:var(--radius-buttons)}
 
 .workbench,.skill-library{background:var(--color-canvas);padding-top:36px}
+.workbench{scrollbar-gutter:stable}
 .workbench-content{width:100%;min-width:0;max-width:var(--page-max-width);margin-inline:auto}
 .skill-library>*{max-width:var(--page-max-width);margin-left:auto;margin-right:auto}
 

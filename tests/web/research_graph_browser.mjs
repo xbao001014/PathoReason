@@ -43,9 +43,14 @@ try{
  reset();await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?w=${width}`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").focus();document.getElementById("graph-open").click()');await until('document.body.textContent.includes("5 个节点")');
  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
  assert.ok(await evaluate('document.querySelector(".research-graph").scrollWidth<=document.querySelector(".research-graph").clientWidth+1'));
+ assert.ok(await evaluate('(()=>{const a=document.querySelector(".research-graph-actions").getBoundingClientRect(),c=document.querySelector(".research-content-actions").getBoundingClientRect(),v=document.querySelector(".research-view-actions").getBoundingClientRect();return Math.abs(a.left-c.left)<=1&&Math.abs(a.right-v.right)<=1;})()'));
+ assert.ok(await evaluate('!!document.querySelector(".research-content-actions label input")&&!!document.querySelector(".research-view-actions .research-fullscreen-toggle")&&!document.querySelector(".research-content-actions .research-fullscreen-toggle")'));
+
  const selector=width>700?'.research-graph-node[data-node-id="review"] .research-node-select':'.research-graph-list [data-node-id="review"] .research-node-select';
  const beforeDetails=requests.filter(r=>r.url.includes('/nodes/')).length;
  await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);await until('document.querySelector(".research-graph-detail")?.textContent.includes("不可判定")');
+ if(width>700)await until('(()=>{const n=document.querySelector("[data-node-id=review]").getBoundingClientRect(),v=document.querySelector(".research-graph-viewport"),r=v.getBoundingClientRect();return Math.abs(n.x+n.width/2-r.x-v.clientWidth/2)<=1&&Math.abs(n.y+n.height/2-r.y-v.clientHeight/2)<=1;})()');
+
  assert.ok(await evaluate('document.querySelector(".research-graph-detail").textContent.includes("不能评价整个机制")'));
  assert.equal(requests.filter(r=>r.url.includes('/nodes/')).length,beforeDetails);
  await evaluate(`Array.from(document.querySelectorAll('.research-graph-detail summary')).find(n=>n.textContent.startsWith('修订历史')).click()`);await until('document.querySelector(".research-graph-detail").textContent.includes("修订历史（1）")');
@@ -66,7 +71,7 @@ try{
  await evaluate(`document.querySelector('[aria-label="节点类型"]').focus()`);await call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown'});await until('!!document.querySelector("[role=listbox]")');
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await until('!document.querySelector("[role=listbox]")');assert.ok(await evaluate('!!document.querySelector(".research-graph")'));
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await until('!document.querySelector(".research-graph")');await until('document.activeElement.id==="graph-open"');
- results.push({width,detail:true,negative_not_failed:true,uncertainty_preserved:true,incremental_update:true,viewport_stable:true,search:true,escape_focus:true,disconnect_recovery:true,collapse:true,keyboard_menu:true,overflow:false});
+ results.push({width,toolbar_content_left_settings_right:true,detail:true,negative_not_failed:true,uncertainty_preserved:true,incremental_update:true,viewport_stable:true,search:true,escape_focus:true,disconnect_recovery:true,collapse:true,keyboard_menu:true,overflow:false});
  }
  // The focus lens follows authored current derivations, preserving camera and positions.
  reset();graph.nodes.push(node('peer','hypothesis','base'),node('peer_plan','plan','peer'),node('isolated','knowledge'));
@@ -132,6 +137,9 @@ try{
  assert.equal(requests.length,readsBeforeFull);
  assert.ok(await evaluate('(()=>{const r=document.querySelector(".research-graph-fullscreen").getBoundingClientRect();return r.x===0&&r.y===0&&r.width===innerWidth&&r.height===innerHeight;})()'));
  assert.ok(await evaluate('(()=>{const f=document.querySelector(".research-canvas-frame").getBoundingClientRect(),v=document.querySelector(".research-graph-viewport").getBoundingClientRect(),d=document.querySelector(".research-detail-frame").getBoundingClientRect(),a=document.querySelector(".research-graph-detail").getBoundingClientRect();return v.left-f.left>=8&&v.top-f.top>=8&&f.right-v.right>=8&&a.top-d.top>=8&&d.right-a.right>=8;})()'));
+ const resizeCenter=await evaluate('({x:document.querySelector(".research-graph-viewport").scrollLeft,y:document.querySelector(".research-graph-viewport").scrollTop})');
+ await call('Emulation.setDeviceMetricsOverride',{width:1280,height:1000,deviceScaleFactor:1,mobile:false});await sleep(100);assert.deepEqual(await evaluate('({x:document.querySelector(".research-graph-viewport").scrollLeft,y:document.querySelector(".research-graph-viewport").scrollTop})'),resizeCenter);
+ await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});await sleep(100);
  const panPoint=await evaluate('(()=>{const v=document.querySelector(".research-graph-viewport"),r=v.getBoundingClientRect();return {x:r.x+30,y:r.y+90};})()');
  assert.ok(await evaluate('!document.elementFromPoint('+panPoint.x+','+panPoint.y+').closest(".research-graph-node")'));
  const cameraBeforePan=await evaluate('({x:document.querySelector(".research-graph-viewport").scrollLeft,y:document.querySelector(".research-graph-viewport").scrollTop})');
@@ -151,7 +159,7 @@ try{
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await until('!document.querySelector(".research-graph-detail")');assert.ok(await evaluate('document.querySelector(".research-graph-fullscreen").open'));
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await until('!document.querySelector(".research-graph-fullscreen").open');await sleep(100);
  assert.ok(await evaluate('document.activeElement===document.querySelector(".research-fullscreen-toggle")'));assert.ok(await evaluate('window.__originalCanvas===document.querySelector(".research-graph-viewport")'));assert.ok(await evaluate('document.documentElement.style.overflow===window.__originalOverflow'));
- results.push({fullscreen_native_modal:true,same_canvas_dom:true,no_extra_reads:true,blank_pan_both_axes:true,node_body_excluded:true,grab_feedback:true,inset_scroll_surfaces:true,keyboard_modal_scope:true,escape_layers:true,restore_focus:true});
+ results.push({fullscreen_native_modal:true,resize_preserves_center:true,same_canvas_dom:true,no_extra_reads:true,blank_pan_both_axes:true,node_body_excluded:true,grab_feedback:true,inset_scroll_surfaces:true,keyboard_modal_scope:true,escape_layers:true,restore_focus:true});
  for(const width of [390,320]){
   await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?canvas-mobile=${width}`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("9 个节点")');
   await evaluate('document.querySelector("[data-node-id=plan] .research-node-select").click()');await until('!!document.querySelector(".research-graph-detail")');await evaluate('document.querySelector(".research-fullscreen-toggle").click()');await until('document.querySelector(".research-graph-fullscreen").open&&!!document.querySelector(".research-graph-viewport")');await sleep(300);
