@@ -57,3 +57,5 @@
 @media(prefers-reduced-motion:reduce){.map-stage-flow button{transition:none}}
 
 @media(min-width:1001px) and (max-width:1499px){.map-stage-flow>li:nth-child(4){grid-column:3;grid-row:2}.map-stage-flow>li:nth-child(5){grid-column:2;grid-row:2}.map-stage-flow>li:nth-child(4)::after{content:'←';left:-22px;right:auto}}
+
+.map-loop-picker>.status-text{flex-shrink:0;white-space:nowrap}.map-refresh{flex-shrink:0;white-space:nowrap}

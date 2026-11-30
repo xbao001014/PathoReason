@@ -1,4 +1,4 @@
-import type {GraphNode} from './researchGraphFeed';
+import type {GraphNode,GraphSnapshot} from './researchGraphFeed';
 export const NODE_WIDTH=272,NODE_HEIGHT=160,COLUMN_GAP=48,ROW_GAP=72;
 export type GraphPosition={x:number;y:number};
 // Existing coordinates survive telemetry and appended nodes. Missing parents
@@ -19,4 +19,11 @@ export function graphLayout(nodes:GraphNode[],previous=new Map<string,GraphPosit
   occupied.get(row)!.add(column);positions.set(n.id,{x:32+column*(NODE_WIDTH+COLUMN_GAP),y:32+row*(NODE_HEIGHT+ROW_GAP)});
  }
  return positions;
+}
+
+// Edges bind exact node versions. A retained old edge is history, not a
+// current parent merely because its endpoint IDs still exist on the canvas.
+export function historicalGraphEdge(edge:GraphSnapshot['edges'][number],nodes:Map<string,GraphNode>){
+ const source=nodes.get(edge.source_id),target=nodes.get(edge.target_id);
+ return !source||!target||source.revision!==edge.source_revision||target.revision!==edge.target_revision||(edge.relation==='derives'&&target.parent_id!==source.id);
 }

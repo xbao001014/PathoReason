@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {graphLayout,NODE_WIDTH,NODE_HEIGHT} from '../../apps/web/src/researchGraphLayout.ts';
+import {graphLayout,historicalGraphEdge,NODE_WIDTH,NODE_HEIGHT} from '../../apps/web/src/researchGraphLayout.ts';
 import type {GraphNode} from '../../apps/web/src/researchGraphFeed';
 const n=(id:string,parent_id:string|null=null)=>({id,parent_id}) as GraphNode;
 test('out of order branches and orphan roots have readable non-overlapping positions',()=>{
@@ -13,4 +13,13 @@ test('new siblings, long paths and malformed cycles preserve existing coordinate
  assert.deepEqual(next.get('a'),initial.get('a'));assert.deepEqual(next.get('b'),initial.get('b'));
  assert.equal(graphLayout([n('x','y'),n('y','x')]).size,2);
  const long=Array.from({length:1005},(_,i)=>n('n'+i,i?'n'+(i-1):null));assert.equal(graphLayout(long).size,1005);
+});
+
+test('old version links and removed parents remain history, never current trunk',()=>{
+ const nodes=new Map([['parent',{...n('parent'),revision:1}],['child',{...n('child','parent'),revision:1}]]);
+ const edge={source_id:'parent',target_id:'child',source_revision:1,target_revision:1,relation:'derives'} as any;
+ assert.equal(historicalGraphEdge(edge,nodes),false);
+ nodes.set('child',{...n('child'),revision:2});assert.equal(historicalGraphEdge(edge,nodes),true);
+ assert.equal(historicalGraphEdge({...edge,target_revision:2},nodes),true);
+ nodes.set('child',{...n('child','parent'),revision:2});assert.equal(historicalGraphEdge({...edge,target_revision:2},nodes),false);
 });
