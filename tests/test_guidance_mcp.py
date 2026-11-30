@@ -69,6 +69,19 @@ def test_offer_uses_same_field_feedback_without_side_effects(monkeypatch, tmp_pa
     assert not calls
 
 
+def test_graph_node_identity_error_distinguishes_creation_from_update():
+    from pathoreason.research_graph_contracts import NodeWrite
+    with pytest.raises(bridge.ValidationError) as invalid:
+        NodeWrite.model_validate({'expected_revision':1,'title':'Synthetic review','public_summary':'PRIVATE_GRANT_VALUE',
+            'source_refs':[{'kind':'experiment','id':'exp_fixture'}],
+            'content':{'kind':'review','observations':['Synthetic negative result'],'evidence_validity':'valid',
+                'hypothesis_change':'Unresolved','next_questions':['Use existing receipts']}})
+    result=bridge.validation_result(invalid.value);body=json.loads(result['content'][0]['text'])
+    assert 'omit id' in body['next'] and 'node.expected_revision=0' in body['next']
+    assert 'graph.expected_graph_revision is separate' in body['next']
+    assert 'PRIVATE_GRANT_VALUE' not in json.dumps(result)
+
+
 def test_every_registered_host_tool_is_visible_to_formal_sessions(monkeypatch, tmp_path):
     from pathoreason.permission_settings import formal_rules, PermissionSettings
     from test_permission_settings import action

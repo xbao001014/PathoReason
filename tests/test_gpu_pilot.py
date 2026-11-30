@@ -119,7 +119,20 @@ def test_pilot_is_separate_train_only_draft_and_parent_cannot_launch(fixture,env
     assert not s.training.view(parent.id).attempts and not s.training.view(child.id).attempts
 
 
-def test_verified_reports_freeze_before_formal_approval_and_changes_invalidate(fixture,environment,monkeypatch):
+def handoff_pilot(s,p,cid,experiments):
+    dest=s.new_conversation(p.project_id,'Synthetic loop handoff')['id']
+    doc=dict(id='loop_pilot_handoff',project_id=p.project_id,conversation_id=dest,
+             state='active',max_seconds=60.,charged_seconds=0.,active_since=None)
+    with s.store.connect(True) as db:
+        db.execute('INSERT INTO innovation_loops VALUES(?,?,?,?)',(doc['id'],p.project_id,dest,json.dumps(doc)))
+        db.execute('INSERT INTO innovation_loop_aliases VALUES(?,?)',(cid,doc['id']))
+        for eid in experiments:
+            db.execute('INSERT INTO innovation_loop_experiments VALUES(?,?,?,?)',(eid,doc['id'],'round_synthetic','{}'))
+    return dest
+
+
+@pytest.mark.parametrize('handoff',[False,True])
+def test_verified_reports_freeze_before_formal_approval_and_changes_invalidate(fixture,environment,monkeypatch,handoff):
     s,p,cid,parent,body=pilot_fixture(fixture,environment);no_dispatch(s,monkeypatch)
     child=prepare_pilot(s.training,p.project_id,cid,body.model_copy(update={'experiment_id':parent.id,'expected_revision':parent.revision}),{})
     b=TrainingBudget(max_wall_seconds=60.,max_gpu_seconds=60.,max_unit_seconds=30.,max_attempts_per_unit=2)
@@ -133,8 +146,20 @@ def test_verified_reports_freeze_before_formal_approval_and_changes_invalidate(f
     s.training.account.finish(child.id,attempt['id'],1.,'completed',files={'gpu-pilot.json':file_digest(out/'gpu-pilot.json')})
     s.training.account.state(child.id,'synthetic-pilot','completed')
     parent=s.training.view(parent.id)
+    original_cid=cid
+    if handoff:
+        cid=handoff_pilot(s,p,cid,[parent.id,child.id])
+        # Repeated prepare reuses the completed pilot after a host-recorded handoff.
+        reused=prepare_pilot(s.training,p.project_id,cid,body.model_copy(update={'experiment_id':parent.id,'expected_revision':parent.revision}),{})
+        assert reused.id==child.id and reused.status=='completed'
     # An otherwise accepted legacy report cannot freeze unqualified precision.
     before=s.training.account.view(parent.id)
+    report_path=out/'gpu-pilot.json';report_bytes=report_path.read_bytes()
+    report_path.write_bytes(report_bytes+b' ')
+    with pytest.raises(Conflict,match='report_changed'):
+        freeze_pilot(s.training,p.project_id,cid,body.model_copy(update={'experiment_id':parent.id,'expected_revision':parent.revision}),{})
+    assert s.training.account.view(parent.id)==before
+    report_path.write_bytes(report_bytes)
     with monkeypatch.context() as patch:
         patch.setattr('pathoreason.mil_gpu_pilot.verify_report',lambda *args:{'precision':'bf16','cpu_prefetch':0,'gpu_prefetch':0})
         with pytest.raises(Conflict,match='precision_stability_review_required'):
@@ -145,13 +170,14 @@ def test_verified_reports_freeze_before_formal_approval_and_changes_invalidate(f
     assert not frozen.authorized and frozen.budget is None and not frozen.attempts
     assert frozen.plan.units==parent.plan.units and frozen.plan.inputs==parent.plan.inputs
     assert frozen.plan.execution_profiles['unit_0'].cpu_prefetch==2
+    assert frozen.conversation_id==original_cid
     assert frozen.gpu_pilot_status['measurements']['unit_0']['speedup']==2.
     raw=s.training.account.view(frozen.id);require_pilot(raw)
     raw['plan']['snapshot_id']='f'*64
     with pytest.raises(Conflict,match='stale'):require_pilot(raw)
     raw=s.training.account.view(frozen.id);raw['plan']['execution_profiles']['unit_0']['precision']='bf16'
     with pytest.raises(Conflict,match='stale'):require_pilot(raw)
-    formal=approve(s,cid,frozen,b,key='formal-approval')
+    formal=approve(s,original_cid,frozen,b,key='formal-approval')
     assert formal.authorized and formal.budget==b and not formal.attempts
     raw=s.training.account.view(formal.id);raw['plan']['snapshot_id']='f'*64
     require_pilot(raw)  # Source-only repair may reuse already approved profiles.
@@ -159,6 +185,26 @@ def test_verified_reports_freeze_before_formal_approval_and_changes_invalidate(f
     assert required_state(raw)['measurement_reused_after_technical_repair']
     raw['plan']['environment_id']='c'*64
     with pytest.raises(Conflict,match='stale'):require_pilot(raw)
+
+
+@pytest.mark.parametrize('fault',['unbound','missing_alias','wrong_destination','wrong_project','paused','expired'])
+def test_pilot_handoff_does_not_grant_unrelated_or_stopped_access(fixture,environment,fault):
+    from pathoreason.training_gpu_pilot import require_conversation
+    s,p,cid,parent,body=pilot_fixture(fixture,environment)
+    dest=handoff_pilot(s,p,cid,[parent.id]);pid=p.project_id
+    with s.store.connect(True) as db:
+        if fault=='unbound':db.execute('DELETE FROM innovation_loop_experiments WHERE experiment_id=?',(parent.id,))
+        if fault=='missing_alias':db.execute('DELETE FROM innovation_loop_aliases WHERE conversation_id=?',(cid,))
+        if fault=='wrong_destination':dest='conv_unrelated'
+        if fault=='wrong_project':pid='prj_unrelated'
+        if fault in ('paused','expired'):
+            doc=json.loads(db.execute('SELECT document FROM innovation_loops WHERE id=?',('loop_pilot_handoff',)).fetchone()[0])
+            if fault=='paused':doc['state']='paused'
+            else:doc['charged_seconds']=doc['max_seconds']
+            db.execute('UPDATE innovation_loops SET document=? WHERE id=?',(json.dumps(doc),doc['id']))
+        before=s.training.account.get(db,parent.id)
+        with pytest.raises(Conflict):require_conversation(s.training,db,before,pid,dest)
+        assert s.training.account.get(db,parent.id)==before
 
 
 def test_cpu_to_gpu_review_cannot_bypass_capability_gate():

@@ -48,10 +48,23 @@ def pilot_status(training,doc):
     return {**state,'ready':state['status']=='frozen'}
 
 
+def require_conversation(training,db,experiment,pid,cid):
+    """A host-recorded loop handoff preserves bound experiments, not broad access."""
+    if experiment['project_id']!=pid:raise Conflict('gpu_pilot_conversation_mismatch')
+    if experiment['conversation_id']==cid:return
+    row=db.execute('''SELECT e.loop_id FROM innovation_loop_experiments e
+        JOIN innovation_loops l ON l.id=e.loop_id
+        JOIN innovation_loop_aliases a ON a.loop_id=l.id
+        WHERE e.experiment_id=? AND l.project_id=? AND l.conversation_id=?
+        AND a.conversation_id=?''',(experiment['id'],pid,cid,experiment['conversation_id'])).fetchone()
+    if not row:raise Conflict('gpu_pilot_conversation_mismatch')
+    training.s.loops.ledger.require_active(db,row[0])
+
+
 def prepare_pilot(training,pid,cid,body,actor):
     with training.account.db() as db:
         parent=training.account.get(db,body.experiment_id,pid)
-        if parent['conversation_id']!=cid:raise Conflict('gpu_pilot_conversation_mismatch')
+        require_conversation(training,db,parent,pid,cid)
         if parent['revision']!=body.expected_revision:raise Conflict('training_revision_conflict')
         if parent['status']!='draft' or parent['authorized']:raise Conflict('gpu_pilot_requires_unapproved_formal_plan')
         existing=parent.get('gpu_pilot_requirement') or {}
@@ -102,7 +115,8 @@ def freeze_pilot(training,pid,cid,body,actor):
         if pilot['status']!='completed':raise Conflict('gpu_pilot_not_completed')
         spec=pilot['plan']['gpu_pilot']
         if spec['parent_experiment_id']!=parent['id'] or spec['parent_plan_digest']!=parent['plan_digest']:raise Conflict('gpu_pilot_parent_changed')
-        if pilot['conversation_id']!=cid or parent['conversation_id']!=cid:raise Conflict('gpu_pilot_conversation_mismatch')
+        require_conversation(training,db,parent,pid,cid)
+        require_conversation(training,db,pilot,pid,cid)
         for key in ['task_id','snapshot_id','environment_id','gpu_uuid','memory_gib']:
             if pilot['plan'][key]!=parent['plan'][key]:raise Conflict('gpu_pilot_execution_context_changed')
         parents={u['id']:u for u in parent['plan']['units']}

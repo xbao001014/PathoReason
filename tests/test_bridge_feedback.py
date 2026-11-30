@@ -33,3 +33,10 @@ def test_error_details_do_not_echo_body_or_tokens():
     assert http_failure(error({'detail':'request contained PRIVATE_GRANT value'}))['error']=='bridge_request_failed'
     with pytest.raises(ValidationError) as invalid:TrainingToolInput(turn_id='turn_fixture',grant={'secret':'PRIVATE_GRANT'},operation='list')
     assert 'PRIVATE_GRANT' not in json.dumps(validation_failure(invalid.value))
+
+
+def test_turn_authority_feedback_corrects_credentials_without_replacing_research():
+    result=http_failure(error({'detail':'training_turn_authority_required'}))
+    assert result['error']=='training_turn_authority_required'
+    assert 'CURRENT turn' in result['next'] and 'stopped turn must remain stopped' in result['next']
+    assert 'without creating replacement experiments' in result['next']

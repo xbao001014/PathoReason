@@ -14,10 +14,13 @@ from pathoreason.bridge_feedback import http_failure
 def validation_result(exc):
     # Do not echo input values or Pydantic context: both can contain the grant.
     issues = exc.errors(include_input=False, include_context=False, include_url=False)[:10]
+    next_step='Correct the listed fields and retry. Copy turn_id, grant and the current goal revision from trusted turn context; never invent or print the grant.'
+    if any('graph_node_identity_revision_required' in e.get('msg','') for e in issues):
+        next_step+=' For a new graph node omit id and set node.expected_revision=0. To update an existing node supply its exact id and current node revision. graph.expected_graph_revision is separate; source_refs belong on node, and content.kind selects its typed content.'
     return {'content': [{'type': 'text', 'text': json.dumps({
         'error': 'invalid_tool_arguments',
         'issues': issues,
-        'next': 'Correct the listed fields and retry. Copy turn_id, grant and the current goal revision from trusted turn context; never invent or print the grant.'
+        'next': next_step
     }, ensure_ascii=False)}], 'isError': True}
 
 
