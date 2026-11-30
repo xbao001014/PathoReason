@@ -111,11 +111,13 @@ try{
  await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:5,y:5});await until('!document.querySelector(".research-graph").dataset.focusNode');
  await call('Emulation.setEmulatedMedia',{features:[]});
  results.push({full_branch_focus:true,siblings_excluded:true,keyboard_preview_and_selection:true,intentional_center:true,telemetry_camera_stable:true,branch_scope_preserves_positions:true,restore_scope:true,reduced_motion:true,escape_restores_trigger:true,pointer_preview:true});
+ graph.nodes.find(n=>n.id==='plan').title='MAX_MIL 种子稳健性复验：固定患者划分、匹配对照与后续候选方向的比较方案';
  for(const width of [390,320]){
   await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?focus-mobile=${width}`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("9 个节点")');
   await evaluate('document.querySelector("[data-node-id=plan] .research-node-select").click()');await until('!!document.querySelector(".research-focus-bar")');
   await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="只看此分支").click()');await until('document.querySelectorAll("[data-node-id]").length===5');
   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
+  assert.ok(await evaluate('(()=>{const h=document.querySelector(".research-detail-heading h3"),p=h.parentElement;return h.clientWidth>=Math.min(180,p.clientWidth)-1;})()'));
   let mobileShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(join(out,`focus-${width}.png`),Buffer.from(mobileShot.data,'base64'));
   await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="取消聚焦").click()');await until('document.querySelectorAll("[data-node-id]").length===9');
   results.push({width,focus_scope:true,restore:true,overflow:false});
