@@ -1,8 +1,9 @@
 .research-graph{box-sizing:border-box;width:100%;min-width:0;padding:var(--card-padding);border:1px solid var(--color-hairline);border-radius:var(--radius-cards);color:var(--color-ink);background:var(--color-paper);font-size:var(--text-body)}
 .research-graph>header,.research-detail-heading{display:flex;align-items:start;justify-content:space-between;gap:var(--spacing-16)}
-.research-graph>header{margin-bottom:24px}.research-graph-heading h2{margin-top:8px}
+.research-graph>header{margin-bottom:28px}
 .research-graph h2,.research-graph h3,.research-graph h4{margin:0 0 var(--spacing-8);font-weight:var(--weight-primary)}
 .research-graph h2{font-size:var(--text-body-lg)}
+.research-graph .research-graph-heading h2{font-size:var(--text-subheading);font-weight:var(--weight-primary);line-height:1.5;letter-spacing:-.02em;margin:8px 0 0}
 .research-graph h3{font-size:var(--text-body-lg);overflow-wrap:anywhere}
 .research-graph p{margin:0;line-height:1.6;overflow-wrap:anywhere}
 .research-graph button,.research-graph input{font:inherit;color:inherit;border:1px solid var(--color-control-border);border-radius:var(--radius-buttons);background:var(--color-paper);padding:var(--spacing-8) var(--spacing-12);min-width:0}
