@@ -111,3 +111,26 @@ D11 v2 正式两单元均 completed：CLAM_MB seed47 为 **0.6531986532**，MAX_
 最后服务器组合回归 **82 项通过**，包含 pilot 会话交接、报告篡改拒绝、原截止／暂停／超时、错误反馈及 MCP 参数恢复；1 项已有夹具序列化警告。SSH 在测试派发后中断，测试实际完成。已按无活动 pytest 进程、完整 XML 的 82 项零失败／零错误、日志完成行及候选六个文件的确切字节与 SHA 复核产物；验证回执标记 transport_reconciled，未伪造未知的进程退出码，未重复运行训练或重置预算。基线 HEAD `b094159` 相对 `4d9f228` 仅有 App 加载状态和对应文档修改，本次保留。
 
 公共修复目标版本为 `0.6.84-p5-pilot-handoff`，仅在无活动训练及模型回合时部署。随后计划刷新该项目闲置的 pathoreason_dialogue MCP 连接，并通过原 loop 的公开 resume 入口重试一次 D11 登记：不提供科研答案，不追加时间，保留所有消耗和失败。该恢复明确来自开发助手，不算完全自主恢复；只有真实后续回执可证明登记是否成功。若届时余额不足或用户已暂停／结束，不恢复。上线及恢复的确切结果分别以 handoff-deployment.json、mcp-handoff-refresh.json、authority-retry-receipt.json 为准，后续核验再补入文档。
+
+## 公共修复上线与原余额恢复结果
+
+`bd7b941e46b7b384d7250f85e1b0aa1d7a85aa55` 已上线为 `0.6.84-p5-pilot-handoff`；最终组合回归 82 项通过。空闲上线前后 23 张研究相关表内容哈希、原生引擎、前端资源和模型选择不变；用户已有未提交修改保留。仅重新连接当前项目闲置的 pathoreason_dialogue MCP，不重启原生引擎。
+
+随后使用公开控制请求 `p4_graph_authority_retry_20261130_v1` 恢复原 loop，一次恢复时剩余约 367.9 秒，additional_seconds=0、max_seconds 仍为 21600、goal_id 不变。此操作为开发助手在本次 P4 授权范围内的恢复干预，不算完全自主恢复。第 17 回合已真实完成 typed review 登记与 innovation review，D11 round 由 proposed 变为 reviewed，未再出现 grant 授权错误；新的前提下成功不能反证第 16 回合失败，更不能归因于单一提示改动。
+
+### 本轮新暴露、尚未修复的两处证据契约问题
+
+1. `validate_review_controls` 强制 matched_controls 来自不同 experiment，拒绝 D11 同一实验内候选 CLAM 单元与 MAX 配对单元，报 `graph_control_must_be_distinct_experiment`。配对矩阵应能在同一实验中登记身份不重叠的候选及对照单元；后续需要以确切 experiment＋unit 的不重叠身份判定，并继续检查真实指标、模型来源、种子和划分，防止候选给自己作对照。目前不能把退回 attribution=none 后的登记成功当作配对对照绑定已通过。
+2. R-D11 第 2 版的 source_refs 含自身 round 的完整内容哈希。innovation review 改变 round 流程状态／复盘字段后，round SHA 改变，使该复盘标为 evidence_state=changed，后续 H-D11 引用被 `graph_evidence_changed` 拒绝。只读核对表明，原 experiment 的 revision=5 与 SHA 均未变，变化的是 round 记录；这不证明训练指标遭篡改。后续需区分不可变实证与可变流程元数据，或增加 round 的确切历史版本绑定，并补上“typed review 引用本轮→宿主 review→假设更新”的完整回归，避免正常复盘使自身证据失效。原记录与失败保留，不由开发者改写节点或判断。
+
+因此，本次真实测试已证明多轮执行、原余额恢复和部分复盘写入；不能验收证据绑定、累计记忆及自主闭环全部通过。另有 D9 提前资源阻塞、对已有 seed43／44 对照整合不足、修复后真实跨窗 pilot 复用尚未自然触发等限制。实际训练均在截止前结束，本轮未出现真实跨截止训练；完整冻结矩阵 drain、截止后无新运行／模型复盘的工程回归已通过，真实覆盖仍单列待验证。
+
+## 本轮终态与验收结论
+
+2026-11-30 19:59 左右，宿主按原账本截止到期。最终只读回执 `p4-final-state.json`：loop=time_exhausted、goal=budget_exhausted，max_seconds=21600、used_seconds≈21600.33、remaining_seconds=0；活动训练及活动模型回合均为 0。没有继续加时或重发训练。恢复后的第 17–19 回合沿用余额；最终 stagnant_turns=2，图谱编辑和重复纠错没有被当作新的科学进展。
+
+D8／D9／D10／D11 四个新增有效正式轮次已训练完成并登记 reviewed（加上历史 D7 共五轮 reviewed）；两个旧失败／会话重派草案仍保留 proposed，不假装已执行。最终图谱 47 节点，其中 Agent 记录为 5 假设、5 方案、5 决策、5 复盘；没有独立 knowledge 节点。R-D11 与 D-D11-v2 最终仍为 evidence_state=changed，未将其改成已核验。所有有效复盘的 comparable=false、confirmed=false，best_result=null；原 MAX_MIL seed42 读数不变。
+
+**本轮 P4 为部分通过，不能整体验收通过。** 工程确定性检查、原余额恢复、多轮训练和若干负结果驱动后续动作已得到证据；科研层面只有基线稳健性与配对读数线索，尚无确认提点或新机制创新成功。恢复由开发助手干预，不计完全自主成功；跨窗 pilot 修复后的真实触发、同实验对照、可变 round 来源绑定、累计证据复用及预算利用率仍存在待验证或未通过项。实际未出现跨截止训练，不能以工程 drain 回归代替这项真实覆盖。
+
+下一轮公共层修复顺序：先支持确切单元身份下的同实验配对对照；再解决正常复盘导致自身 round 来源失效的问题并补完整闭环回归；随后改善已有证据／匹配对照与实测成本的检索，重验是否减少重复取证和提前停等。保留当前实验、失败、科学判断与累计消耗，开发者不代写修复科研节点；新的真实模型或训练验证仍需有明确可用预算，本轮不自动开启。
