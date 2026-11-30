@@ -6,7 +6,7 @@ import {join,resolve} from 'node:path';
 import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
 const root=resolve('.'),out=process.argv[2]||'/tmp/pathoreason-research-graph-browser';mkdirSync(out,{recursive:true});
-const entry=join(root,'apps/web/.__research-graph-preview.tsx');
+const entry=join(root,'apps/web/.__research-graph-preview-'+process.pid+'.tsx');
 writeFileSync(entry,`import {useState} from 'react';import {createRoot} from 'react-dom/client';import {ResearchGraphPanel} from './src/ResearchGraph';import './src/tokens.css';import './src/status.css';import './src/style.css';function Preview(){const [open,setOpen]=useState(false);return <div onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){setOpen(false);setTimeout(()=>document.getElementById('graph-open')?.focus(),0);}}}><button id="graph-open" onClick={()=>setOpen(true)}>研究图谱</button>{open&&<><button aria-label="关闭研究图谱" onClick={()=>{setOpen(false);setTimeout(()=>document.getElementById('graph-open')?.focus(),0);}}>关闭</button><ResearchGraphPanel cid="synthetic-loop" onConversation={()=>{}} onArtifact={()=>{}}/></>}</div>}createRoot(document.getElementById('root')!).render(<Preview/>);`);
 execFileSync(join(root,'apps/web/node_modules/.bin/esbuild'),[entry,'--bundle','--jsx=automatic','--outfile='+join(out,'preview.js')],{stdio:'pipe'});
 const errors=[],requests=[],streams=new Set();let graph,changes=[],offline=false,mode='normal';
@@ -68,6 +68,58 @@ try{
  await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await until('!document.querySelector(".research-graph")');await until('document.activeElement.id==="graph-open"');
  results.push({width,detail:true,negative_not_failed:true,uncertainty_preserved:true,incremental_update:true,viewport_stable:true,search:true,escape_focus:true,disconnect_recovery:true,collapse:true,keyboard_menu:true,overflow:false});
  }
+ // The focus lens follows authored current derivations, preserving camera and positions.
+ reset();graph.nodes.push(node('peer','hypothesis','base'),node('peer_plan','plan','peer'),node('isolated','knowledge'));
+ graph.edges.push({id:'edge_peer',source_id:'base',target_id:'peer',source_revision:1,target_revision:1,relation:'derives'},{id:'edge_peer_plan',source_id:'peer',target_id:'peer_plan',source_revision:1,target_revision:1,relation:'derives'});
+ await call('Emulation.setDeviceMetricsOverride',{width:1440,height:1100,deviceScaleFactor:1,mobile:false});
+ await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?focus=1`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("8 个节点")');
+ const positionsBefore=await evaluate('Array.from(document.querySelectorAll(".research-graph-node")).map(n=>[n.dataset.nodeId,n.style.left,n.style.top])');
+ await evaluate('document.querySelector("[data-node-id=plan] .research-node-select").focus()');
+ await until('document.querySelector(".research-graph").dataset.focusNode==="plan"');
+ assert.equal(await evaluate('document.querySelectorAll(".research-graph-detail").length'),0);
+ assert.equal(await evaluate('document.querySelectorAll(".research-trunk.is-highlighted").length'),4);
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+ await until('!!document.querySelector(".research-focus-bar")');await sleep(600);
+ assert.equal(await evaluate('document.querySelectorAll("[data-focus-role=upstream]").length'),2);
+ assert.equal(await evaluate('document.querySelectorAll("[data-focus-role=downstream]").length'),2);
+ assert.equal(await evaluate('document.querySelectorAll("[data-focus-role=other]").length'),3);
+ assert.ok(await evaluate('document.querySelector(".research-focus-count").textContent.includes("上游 2 · 后续 2")'));
+ assert.ok(await evaluate('(()=>{const n=document.querySelector("[data-node-id=plan]").getBoundingClientRect(),v=document.querySelector(".research-graph-viewport").getBoundingClientRect();return n.top>=v.top&&n.bottom<=v.bottom&&n.left>=v.left&&n.right<=v.right;})()'));
+ const selectedCamera=await evaluate('({x:document.querySelector(".research-graph-viewport").scrollLeft,y:document.querySelector(".research-graph-viewport").scrollTop})');
+ append();await until('document.body.textContent.includes("新增 1 个节点")');
+ assert.deepEqual(await evaluate('({x:document.querySelector(".research-graph-viewport").scrollLeft,y:document.querySelector(".research-graph-viewport").scrollTop})'),selectedCamera);
+ assert.equal(await evaluate('document.querySelector("[data-node-id=new_plan]").dataset.focusRole'),'other');
+ await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="只看此分支").click()');await until('document.querySelectorAll("[data-node-id]").length===5');
+ assert.deepEqual(await evaluate('Array.from(document.querySelectorAll(".research-graph-node")).map(n=>[n.dataset.nodeId,n.style.left,n.style.top])'),positionsBefore.filter(n=>['base','hyp','plan','exp','review'].includes(n[0])));
+ await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="恢复全图").click()');await until('document.querySelectorAll("[data-node-id]").length===9');
+ assert.equal(await evaluate('getComputedStyle(document.querySelector(".research-flow-trace")).display'),'none');
+ await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="流向动效").click()');
+ assert.equal(await evaluate('getComputedStyle(document.querySelector(".research-flow-trace")).display'),'block');
+ await call('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+ assert.equal(await evaluate('getComputedStyle(document.querySelector(".research-flow-trace")).display'),'none');
+ await call('Emulation.setEmulatedMedia',{features:[]});
+ await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="流向动效").click()');
+ let focusShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(join(out,'focus-desktop.png'),Buffer.from(focusShot.data,'base64'));
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+ await until('!document.querySelector(".research-focus-bar")');assert.ok(await evaluate('document.activeElement.closest("[data-node-id]")?.dataset.nodeId==="plan"'));
+ assert.ok(await evaluate('!!document.querySelector(".research-graph")'));assert.equal(await evaluate('document.querySelector(".research-graph").dataset.focusNode'),undefined);
+ // Fine-pointer preview highlights without selecting or moving the viewport.
+ await evaluate('document.activeElement.blur();document.querySelector(".research-graph-viewport").scrollTo({top:0,left:0})');await sleep(100);
+ const hoverPoint=await evaluate('(()=>{const b=document.querySelector("[data-node-id=base]").getBoundingClientRect();return {x:b.x+40,y:b.y+60};})()');
+ await call('Input.dispatchMouseEvent',{type:'mouseMoved',...hoverPoint});await until('document.querySelector(".research-graph").dataset.focusNode==="base"');
+ assert.equal(await evaluate('document.querySelectorAll(".research-graph-detail").length'),0);
+ await call('Input.dispatchMouseEvent',{type:'mouseMoved',x:5,y:5});await until('!document.querySelector(".research-graph").dataset.focusNode');
+ await call('Emulation.setEmulatedMedia',{features:[]});
+ results.push({full_branch_focus:true,siblings_excluded:true,keyboard_preview_and_selection:true,intentional_center:true,telemetry_camera_stable:true,branch_scope_preserves_positions:true,restore_scope:true,reduced_motion:true,escape_restores_trigger:true,pointer_preview:true});
+ for(const width of [390,320]){
+  await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?focus-mobile=${width}`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("9 个节点")');
+  await evaluate('document.querySelector("[data-node-id=plan] .research-node-select").click()');await until('!!document.querySelector(".research-focus-bar")');
+  await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="只看此分支").click()');await until('document.querySelectorAll("[data-node-id]").length===5');
+  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
+  let mobileShot=await call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});writeFileSync(join(out,`focus-${width}.png`),Buffer.from(mobileShot.data,'base64'));
+  await evaluate('Array.from(document.querySelectorAll("button")).find(b=>b.textContent==="取消聚焦").click()');await until('document.querySelectorAll("[data-node-id]").length===9');
+  results.push({width,focus_scope:true,restore:true,overflow:false});
+ }
  for(const width of [1440,390]){
   reset();mode='slow';await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?slow=${width}`});await until('!!document.getElementById("graph-open")');
   const coldStart=Date.now();await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("5 个节点")');const coldMs=Date.now()-coldStart;
@@ -84,6 +136,7 @@ try{
  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?history=1`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("5 个节点")');
  assert.equal(await evaluate('document.querySelectorAll(".research-trunk").length'),3);assert.equal(await evaluate('document.querySelectorAll("[data-relation-state=historical]").length'),0);
  await evaluate(`Array.from(document.querySelectorAll('.research-graph-actions label')).find(l=>l.textContent.includes('证据关系')).querySelector('input').click()`);await until('document.querySelectorAll("[data-relation-state=historical]").length===1');assert.ok(await evaluate('document.body.textContent.includes("历史派生")'));
+ await evaluate('document.querySelector("[data-node-id=plan] .research-node-select").click()');await until('!!document.querySelector(".research-focus-bar")');assert.equal(await evaluate('document.querySelector("[data-node-id=base]").dataset.focusRole'),'other');assert.equal(await evaluate('document.querySelectorAll(".research-semantic.is-highlighted").length'),0);
  results.push({historical_edge_not_current_trunk:true,exact_versions_visible:true});
  reset(true);await call('Emulation.setDeviceMetricsOverride',{width:390,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?large=1`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").focus();document.getElementById("graph-open").click()');await until('document.body.textContent.includes("1005 个节点")');assert.ok(await evaluate('document.querySelectorAll("[data-node-id]").length<=100'));await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('加载更多')).click()`);await until('document.querySelectorAll("[data-node-id]").length===200');
  assert.equal(requests.filter(r=>r.method!=='GET').length,0);assert.deepEqual(errors,[]);writeFileSync(join(out,'results.json'),JSON.stringify({scope:'synthetic graph UI; no model/training',results,large_graph_nodes:1005,read_only:true,errors},null,2));console.log(JSON.stringify({out,results,large_graph_nodes:1005}));
