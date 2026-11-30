@@ -134,7 +134,9 @@ class ResearchGraph:
             if value['evidence_state']=='changed':raise Conflict('graph_evidence_changed')
         elif ref.kind=='round':
             row=db.execute('SELECT document FROM innovation_loop_rounds WHERE id=? AND loop_id=?',(ref.id,lid)).fetchone()
-            if row:value=json.loads(row[0])
+            if row:
+                from .research_graph_sources import round_reference_value
+                value=round_reference_value(self,db,loop,json.loads(row[0]),ref.sha256)
         elif ref.kind in ('experiment','run','attempt'):
             if ref.kind=='attempt':
                 row=db.execute('SELECT experiment_id,document FROM training_attempts WHERE id=?',(ref.id,)).fetchone()
@@ -217,7 +219,8 @@ class ResearchGraph:
             return result
 
     def write_node(self,db,loop,tid,body):
-        lid=loop['id'];refs=[self.verify_ref(db,loop,r).model_dump(mode='json') for r in body.source_refs]
+        from .research_graph_sources import source_reference
+        lid=loop['id'];refs=[source_reference(self,db,loop,r) for r in body.source_refs]
         old=self.store.node(db,lid,body.id) if body.id else None
         if old and (old['origin']!='agent' or old['revision']!=body.expected_revision):raise Conflict('graph_node_revision_conflict')
         if old and old['type']!=body.content.kind:raise Conflict('graph_node_type_immutable')
@@ -283,8 +286,25 @@ class ResearchGraph:
             if ref.kind=='node':
                 n=self.store.node(db,loop['id'],ref.id)
                 if n['type']=='experiment' and n['facts'].get('experiment_id'):candidates.append(n['facts']['experiment_id'])
+        candidates=set(candidates)
+        if len(candidates)>1:
+            # An explicitly declared control may also appear in source_refs.
+            # Keep paired experiments when their comparison units are disjoint.
+            controls={}
+            for control in review.matched_controls:
+                controls.setdefault(control.experiment.id,set()).update(control.unit_ids)
+            selected=set()
+            for candidate_id in candidates:
+                if candidate_id not in controls:
+                    selected.add(candidate_id);continue
+                row=db.execute('SELECT r.document FROM innovation_loop_rounds r JOIN innovation_loop_experiments e ON r.id=e.round_id WHERE e.experiment_id=? AND e.loop_id=?',
+                               (candidate_id,loop['id'])).fetchone()
+                if row:
+                    item=json.loads(row[0])
+                    if item['experiment_id']==candidate_id and not set(item['comparison_unit_ids'])&controls[candidate_id]:selected.add(candidate_id)
+            candidates=selected
         if len(set(candidates))!=1:raise Conflict('graph_review_one_candidate_experiment_required')
-        eid=candidates[0]
+        eid=next(iter(candidates))
         row=db.execute('SELECT r.document FROM innovation_loop_rounds r JOIN innovation_loop_experiments e ON r.id=e.round_id WHERE e.experiment_id=? AND e.loop_id=?',(eid,loop['id'])).fetchone()
         if not row:raise Conflict('graph_review_formal_candidate_required')
         item=json.loads(row[0]);experiment=self.s.training.account.get(db,eid,loop['project_id'])
@@ -298,7 +318,9 @@ class ResearchGraph:
         matches=set()
         for index,control in enumerate(review.matched_controls):
             verified=self.verify_ref(db,loop,control.experiment)
-            if verified.kind!='experiment' or verified.id==eid:raise Conflict('graph_control_must_be_distinct_experiment')
+            if verified.kind!='experiment':raise Conflict('graph_control_experiment_required')
+            if verified.id==eid and set(control.unit_ids)&set(units):
+                raise Conflict('graph_control_candidate_overlap')
             raw=self.s.training.account.get(db,verified.id,loop['project_id'])
             chosen=[u for u in raw['plan']['units'] if u['id'] in control.unit_ids]
             if len(chosen)!=len(control.unit_ids):raise Conflict('graph_control_units_invalid')
@@ -358,7 +380,8 @@ class ResearchGraph:
                 raise Conflict('graph_registered_choice_changed')
 
     def write_edge(self,db,loop,body,tid):
-        refs=[self.verify_ref(db,loop,r).model_dump(mode='json') for r in body.source_refs]
+        from .research_graph_sources import source_reference
+        refs=[source_reference(self,db,loop,r) for r in body.source_refs]
         source=self.verify_ref(db,loop,body.source);target=self.verify_ref(db,loop,body.target)
         if source.kind!='node' or target.kind!='node':raise ValueError('graph_edge_nodes_required')
         return self.store.put(db,loop['id'],'edge',dict(id=stable_id('edge',[source.id,source.revision,target.id,target.revision,body.relation]),
@@ -385,9 +408,13 @@ candidate plan(s) with controls/readouts/differences/cost/stopping conditions, a
 with its exact node revision, baseline relevance, information value and deferred alternatives. Use graph_plan
 and graph_decision node references in propose. Do not request another user approval for an in-scope direction.
 After training save a typed review referencing the actual experiment, then pass graph_review in review.
+Round references bind registered proposal identity, not mutable workflow status or review prose. Use the
+actual experiment/run/attempt for quantitative evidence. Legacy full-document round hashes stay strict;
+an invalid old reference needs an explicit, evidence-checked Agent revision, never silent rebinding.
 Engineering/measurement failure is indeterminate, not a mechanism rejection. Attribution to seed noise,
 method effect or mechanism requires actual matched_controls experiment references and unit_ids covering the
-candidate seeds/splits; without them use attribution=none and preserve the missing control and uncertainty.
+candidate seeds/splits. Paired controls may share an experiment but must use units disjoint from the candidate
+comparison units; without matched receipts use attribution=none and preserve missing controls and uncertainty.
 Maintain experiment/branch/cumulative knowledge with applicability, limitations and original evidence refs;
 supersedes records revisions without deleting earlier entries. All branches deferred never ends a time-only loop.
 graph_revision is independent of loop/experiment revisions. On a graph_revision_conflict inspect the current

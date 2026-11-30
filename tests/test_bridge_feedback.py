@@ -40,3 +40,15 @@ def test_turn_authority_feedback_corrects_credentials_without_replacing_research
     assert result['error']=='training_turn_authority_required'
     assert 'CURRENT turn' in result['next'] and 'stopped turn must remain stopped' in result['next']
     assert 'without creating replacement experiments' in result['next']
+
+
+@pytest.mark.parametrize('code,phrase',[
+    ('training_revision_conflict','SAME experiment'),
+    ('graph_control_candidate_overlap','disjoint'),
+    ('graph_review_one_candidate_experiment_required','explicitly'),
+    ('graph_evidence_changed','does not prove'),
+    ('goal_completion_evidence_required','evidence object'),
+    ('innovation_loop_select_one_candidate_comparison','comparison_unit_ids')])
+def test_recovery_feedback_preserves_error_and_compute_authority(code,phrase):
+    result=http_failure(error({'detail':code}))
+    assert result['error']==code and result['http_status']==422 and phrase in result['next']

@@ -17,6 +17,10 @@ def validation_result(exc):
     next_step='Correct the listed fields and retry. Copy turn_id, grant and the current goal revision from trusted turn context; never invent or print the grant.'
     if any('graph_node_identity_revision_required' in e.get('msg','') for e in issues):
         next_step+=' For a new graph node omit id and set node.expected_revision=0. To update an existing node supply its exact id and current node revision. graph.expected_graph_revision is separate; source_refs belong on node, and content.kind selects its typed content.'
+    if any(e.get('loc')==('evidence',) and e.get('type')=='model_type' for e in issues):
+        next_step+=' checkpoint.evidence must be an object with artifact_ids, files and task_check_ids lists, not an array or string. Use {} only when there is no evidence to attach. wait_for is a separate object containing kind and the actual registered run_id; completion still requires real evidence.'
+    if any(e.get('loc',())[:1]==('graph',) for e in issues):
+        next_step+=' Graph node writes use graph.expected_graph_revision plus graph.node containing title, public_summary, source_refs, optional parent, and content.kind. Put source_refs on node, not inside content. Node type and evidence_state are host-managed; do not submit them.'
     return {'content': [{'type': 'text', 'text': json.dumps({
         'error': 'invalid_tool_arguments',
         'issues': issues,

@@ -82,6 +82,14 @@ def test_graph_node_identity_error_distinguishes_creation_from_update():
     assert 'PRIVATE_GRANT_VALUE' not in json.dumps(result)
 
 
+@pytest.mark.parametrize('evidence',[[],['PRIVATE_GRANT_VALUE'],'PRIVATE_GRANT_VALUE'])
+def test_checkpoint_evidence_shape_error_gives_safe_object_contract(monkeypatch,tmp_path,evidence):
+    results,calls=run_bridge(monkeypatch,tmp_path,[request(checkpoint(turn_id='turn_example',evidence=evidence))])
+    body=json.loads(results[0]['result']['content'][0]['text'])
+    assert body['error']=='invalid_tool_arguments' and 'must be an object' in body['next']
+    assert 'wait_for is a separate object' in body['next'] and not calls
+
+
 def test_every_registered_host_tool_is_visible_to_formal_sessions(monkeypatch, tmp_path):
     from pathoreason.permission_settings import formal_rules, PermissionSettings
     from test_permission_settings import action
