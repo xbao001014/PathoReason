@@ -1,6 +1,6 @@
 # 研究工作台：阶段、修订与证据展示
 
-0.6.12-p5-workbench。正式研究入口采用新工作台；旧项目工作台保留。设计依据见 [设计说明](RESEARCH_WORKBENCH_REDESIGN.md)，原型见 [离线原型](RESEARCH_WORKBENCH_PROTOTYPE.html)。
+0.6.12-p5-workbench。正式研究入口采用新工作台；旧项目工作台保留。设计依据见 [设计说明](../history/20261128/p5/RESEARCH_WORKBENCH_REDESIGN.md)，原型见 [离线原型](../history/20261128/p5/RESEARCH_WORKBENCH_PROTOTYPE.html)。
 
 ## 使用
 

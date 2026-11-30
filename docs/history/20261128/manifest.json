@@ -1,0 +1,71 @@
+{
+  "schema_version": "pathoreason.documentation-archive/1",
+  "date": "2026-11-28",
+  "scope": "first_batch_docs_only",
+  "records": [
+    {
+      "source": "README.md",
+      "archive": "docs/history/20261128/README.original.md",
+      "original_bytes": 3476,
+      "source_sha256": "4f8e088677b0ea3aa4a80f8040e6cac871d4cc8110e1244587cc5d01cc16d0d9",
+      "archive_sha256": "4f8e088677b0ea3aa4a80f8040e6cac871d4cc8110e1244587cc5d01cc16d0d9",
+      "preservation": "exact_original_bytes"
+    },
+    {
+      "source": "EXECUTION_PLAN.md",
+      "archive": "docs/history/20261128/EXECUTION_PLAN.original.md",
+      "original_bytes": 60049,
+      "source_sha256": "ff601c7e7e2ff765c14edf2ccf11ad8eb5e9657c32ad503a2383a83690b1b3f5",
+      "archive_sha256": "ff601c7e7e2ff765c14edf2ccf11ad8eb5e9657c32ad503a2383a83690b1b3f5",
+      "preservation": "exact_original_bytes"
+    },
+    {
+      "source": "design.md",
+      "archive": "docs/history/20261128/design.original.md",
+      "original_bytes": 54465,
+      "source_sha256": "373d510f96098c420b52a38f36a525cfbcfa2812e4d1092e7508b2b6cb3756f7",
+      "archive_sha256": "373d510f96098c420b52a38f36a525cfbcfa2812e4d1092e7508b2b6cb3756f7",
+      "preservation": "exact_original_bytes"
+    },
+    {
+      "source": "docs/p5/HANDOFF_MANUSCRIPT_CHAIN_20261104.md",
+      "archive": "docs/history/20261128/p5/HANDOFF_MANUSCRIPT_CHAIN_20261104.md",
+      "original_bytes": 15901,
+      "source_sha256": "8a48c640675666a254836c7d3699d787701558853cb8147480d84fcc6e4683dd",
+      "archive_sha256": "6866f830e412f9784513b236e6de71cd50a24f2fc4f7fe3439eef248d8972187",
+      "preservation": "complete_body_with_history_notice_and_rebased_markdown_links"
+    },
+    {
+      "source": "docs/p5/UI_HOVER_FIX_20261030.md",
+      "archive": "docs/history/20261128/p5/UI_HOVER_FIX_20261030.md",
+      "original_bytes": 1917,
+      "source_sha256": "3debd41fdf940e0c235ddc88ae8afe931c3e80fe1f03ea920ff43359517148a7",
+      "archive_sha256": "50da0f9bd5b120f3936701f28e56a09f774ae14a10e5a10109dfa88fa4ea18e9",
+      "preservation": "complete_body_with_history_notice_and_rebased_markdown_links"
+    },
+    {
+      "source": "docs/p5/RESEARCH_WORKBENCH_PROTOTYPE.html",
+      "archive": "docs/history/20261128/p5/RESEARCH_WORKBENCH_PROTOTYPE.html",
+      "original_bytes": 39847,
+      "source_sha256": "e8cd54bcc9f5a9b86682addc92323fdb1283d81c5b100a79716d3de4da9620f0",
+      "archive_sha256": "e8cd54bcc9f5a9b86682addc92323fdb1283d81c5b100a79716d3de4da9620f0",
+      "preservation": "exact_original_bytes"
+    },
+    {
+      "source": "docs/p5/RESEARCH_WORKBENCH_REDESIGN.md",
+      "archive": "docs/history/20261128/p5/RESEARCH_WORKBENCH_REDESIGN.md",
+      "original_bytes": 23997,
+      "source_sha256": "7aeb11b3d211b3bdfd50e21c55fe1fdede142ad269b58a9d675e08b48e6517ae",
+      "archive_sha256": "eac7d084346bd60bd7b36bbbc5d0d6d13e25e4a82b5c30736df49b038d66a3ff",
+      "preservation": "complete_body_with_history_notice_and_rebased_markdown_links"
+    },
+    {
+      "source": "docs/p5/TASK_CODE_WORKSPACES_PLAN.md",
+      "archive": "docs/history/20261128/p5/TASK_CODE_WORKSPACES_PLAN.md",
+      "original_bytes": 17831,
+      "source_sha256": "6d0a752d7d31898c66ea57257d6a07b144f6cf39314f131547f32ce653b25901",
+      "archive_sha256": "bbf188ab4ed12c4884f3b70e5b7f81f135d5c17b402d9915f40a4213ed72370e",
+      "preservation": "complete_body_with_history_notice_and_rebased_markdown_links"
+    }
+  ]
+}

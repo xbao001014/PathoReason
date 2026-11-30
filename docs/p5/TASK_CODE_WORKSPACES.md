@@ -1,6 +1,6 @@
 # 独立任务代码仓库：阶段交付与边界
 
-2026-11-01。依据 `TASK_CODE_WORKSPACES_PLAN.md`。本次源码基于主窗口公共 MIL 提交 `e226b84`；未修改其 `mil_execution.py`、`formal.py`、benchmark-design，亦未纳入 OPERATOR.md、FXIO.md、原规划文件等其他窗口改动。
+2026-11-01。依据 [历史规划](../history/20261128/p5/TASK_CODE_WORKSPACES_PLAN.md)。本次源码基于主窗口公共 MIL 提交 `e226b84`；未修改其 `mil_execution.py`、`formal.py`、benchmark-design，亦未纳入 OPERATOR.md、FXIO.md、原规划文件等其他窗口改动。
 
 ## 当前交付
 

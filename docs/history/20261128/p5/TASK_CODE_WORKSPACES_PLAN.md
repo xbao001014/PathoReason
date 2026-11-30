@@ -1,3 +1,5 @@
+> 历史归档：原路径 docs/p5/TASK_CODE_WORKSPACES_PLAN.md；本页为当时的方案、交接或验收记录，不代表当前状态、待执行任务或新增授权。现行资料见 [开发任务索引](../../../DEVELOPMENT_INDEX.md)。
+
 # PathoReason 独立任务代码仓库与冻结执行规划
 
 日期：2026-11-01。状态：规划交接，尚未实施本文件中的新机制。
@@ -8,7 +10,7 @@ PathoReason 提供病理研究的公共链路、常用工具、Skill 和执行�
 
 本文件将上述目标整理为实施方案。用户本次要求是“落实成文件，另开窗口执行”；本窗口只新增此规划文件，不实施代码改造、部署、训练、研究产物迁移或预算变更。后续窗口根据用户当时的实施指令继续，同范围既有授权不重复索取。
 
-长期原则见 [通用开发与能力验证规则](../DEVELOPMENT_PRINCIPLES.md)：开发助手改进公共系统能力；研究 Agent 自行修改其任务代码并验证。不得由开发助手直接改研究脚本、指标、报告或已登记成果来替代 Agent 完成研究。原始失败、输出、测试暴露和预算消耗保留。
+长期原则见 [通用开发与能力验证规则](../../../DEVELOPMENT_PRINCIPLES.md)：开发助手改进公共系统能力；研究 Agent 自行修改其任务代码并验证。不得由开发助手直接改研究脚本、指标、报告或已登记成果来替代 Agent 完成研究。原始失败、输出、测试暴露和预算消耗保留。
 
 ## 2. 已核对的现状
 
@@ -26,11 +28,11 @@ PathoReason 提供病理研究的公共链路、常用工具、Skill 和执行�
 
 源码入口：
 
-- [formal.py](../../src/pathoreason/formal.py)
-- [business_job.py](../../src/pathoreason/business_job.py)
-- [business_worker.py](../../src/pathoreason/business_worker.py)
-- [compute_exec.py](../../src/pathoreason/compute_exec.py)
-- [P2 实施与范围](../p2/IMPLEMENTATION.md)
+- [formal.py](../../../../src/pathoreason/formal.py)
+- [business_job.py](../../../../src/pathoreason/business_job.py)
+- [business_worker.py](../../../../src/pathoreason/business_worker.py)
+- [compute_exec.py](../../../../src/pathoreason/compute_exec.py)
+- [P2 实施与范围](../../../p2/IMPLEMENTATION.md)
 
 核对时主窗口正在新增公共 MIL 构建和预检查工具，涉及 `src/pathoreason/mil_execution.py`、`scripts/mil_preflight.py`、benchmark-design 的执行准备参考和相关测试。后续窗口先检查其最终提交、文档和验收结果再复用，不能把本文件写作时的未提交状态当作已发布能力。
 

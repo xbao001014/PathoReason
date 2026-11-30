@@ -1,3 +1,5 @@
+> 历史归档：原路径 docs/p5/RESEARCH_WORKBENCH_REDESIGN.md；本页为当时的方案、交接或验收记录，不代表当前状态、待执行任务或新增授权。现行资料见 [开发任务索引](../../../DEVELOPMENT_INDEX.md)。
+
 # 研究工作台改版：任务、阶段、修订与执行证据
 
 2026-11-01；状态：设计交付，未替换线上界面。配套交互原型：[RESEARCH_WORKBENCH_PROTOTYPE.html](RESEARCH_WORKBENCH_PROTOTYPE.html)。原型完全离线，不调用 API、不启动作业、不修改产物；其中任务分组与阶段组织是拟议呈现，不能当作已回填的平台状态。
