@@ -1,0 +1,32 @@
+/* Shared read states; deliberately scoped away from research execution status. */
+div.read-state{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:16px;width:100%;min-width:0;margin:16px 0;padding:var(--card-padding);border:1px solid var(--color-hairline);border-radius:var(--radius-cards);background:var(--color-paper);color:var(--color-ink);font-family:var(--font-geist);font-size:var(--text-body);box-sizing:border-box}
+.read-state .read-state-symbol{display:grid;place-items:center;width:40px;height:40px;border-radius:14px;background:var(--color-surface-alt);color:var(--status-info);align-self:start}
+.read-state--error .read-state-symbol{background:var(--status-danger-bg);color:var(--status-danger)}
+.read-state--empty .read-state-symbol{color:var(--status-neutral)}
+div.read-state--error{border-color:var(--status-danger-border)}
+.read-state .read-state-copy{min-width:0}
+.read-state p.read-state-label{font-size:var(--text-body-lg);font-weight:500;line-height:1.5;overflow-wrap:anywhere;margin:0}
+.read-state p.read-state-detail{font-size:var(--text-body);line-height:1.65;color:var(--color-text-secondary);overflow-wrap:anywhere;margin:6px 0 0}
+.read-state-track{stroke:var(--color-control-fill)}
+.read-state .is-spinning,button.read-state-retry .is-spinning{animation:read-state-turn 1s linear infinite}
+.read-state-skeleton{grid-column:2/-1;display:grid;gap:12px;padding:4px 0 0}
+.read-state-skeleton>span{display:block;height:12px;width:76%;border-radius:6px;background:var(--color-control-fill);animation:read-state-pulse 1.8s ease-in-out infinite}
+.read-state-skeleton>span:nth-child(2){width:92%;animation-delay:.12s}
+.read-state-skeleton>span:nth-child(3){width:54%;animation-delay:.24s}
+button.read-state-retry{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;min-width:0;max-width:100%;padding:10px 16px;border:1px solid var(--color-ink);border-radius:var(--radius-buttons);background:var(--color-ink);color:var(--color-paper);font:500 var(--text-body)/1.4 var(--font-geist);cursor:pointer;text-decoration:none;white-space:nowrap}
+button.read-state-retry:hover:not(:disabled){background:var(--color-text-secondary);color:var(--color-paper);border-color:var(--color-text-secondary)}
+button.read-state-retry:focus-visible{outline:2px solid var(--color-ink);outline-offset:3px}
+button.read-state-retry:disabled{cursor:wait;opacity:.7}
+.read-state button.read-state-retry{font:500 var(--text-body)/1.4 var(--font-geist);background:var(--color-ink);color:var(--color-paper);border-color:var(--color-ink);padding:10px 16px}
+.read-state button.read-state-retry:hover:not(:disabled){background:var(--color-text-secondary);border-color:var(--color-text-secondary)}
+div.read-state--compact{grid-template-columns:24px minmax(0,1fr);gap:12px;padding:16px;margin:12px 0}
+.read-state--compact .read-state-symbol{width:24px;height:24px;border-radius:8px;background:transparent}
+.read-state--compact .read-state-symbol svg{width:20px;height:20px}
+.read-state--compact p.read-state-label{font-size:var(--text-body)}
+.read-state--compact>.read-state-retry{grid-column:2;justify-self:start}
+div.read-state--refreshing{grid-template-columns:20px minmax(0,1fr);gap:8px;padding:0;margin:0;border:0;background:transparent}.read-state--refreshing .read-state-symbol{width:20px;height:20px}.read-state--refreshing p.read-state-label{font-weight:400}
+@keyframes read-state-turn{to{transform:rotate(360deg)}}
+@keyframes read-state-pulse{0%,100%{opacity:.65}50%{opacity:1}}
+@media(max-width:600px){div.read-state{grid-template-columns:32px minmax(0,1fr);padding:var(--card-padding);gap:12px}.read-state .read-state-symbol{width:32px;height:32px}.read-state>.read-state-retry{grid-column:2;justify-self:start}.read-state .read-state-skeleton{grid-column:1/-1}div.read-state--compact{padding:16px;grid-template-columns:24px minmax(0,1fr)}.read-state--compact .read-state-symbol{width:24px;height:24px}}
+@media(prefers-reduced-motion:reduce){.read-state .is-spinning,.read-state-retry .is-spinning,.read-state-skeleton>span{animation:none}}
+@media(max-width:600px){div.read-state--refreshing{grid-template-columns:20px minmax(0,1fr);padding:0;margin:0;gap:8px}.read-state--refreshing .read-state-symbol{width:20px;height:20px}.read-state>.read-state-retry{grid-column:1/-1}}

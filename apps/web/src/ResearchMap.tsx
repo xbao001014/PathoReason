@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {ReadState} from './ReadState';
 import {ComposerSelect} from './ComposerSelect';
 import {ResearchGraphPanel} from './ResearchGraph';
 import {statusTone} from './status';
@@ -35,8 +36,8 @@ export function ResearchMap({pid,projectTitle,onConversation,onArtifact}:Props){
  return <section className="research-map" aria-label="研究脉络"><div className="research-map-content">
   <header className="research-map-header"><div><p className="map-eyebrow">{projectTitle}</p><h1>研究脉络</h1></div><button className="map-refresh" disabled={loading} onClick={()=>setRefresh(v=>v+1)} aria-label="刷新研究脉络">{loading?'读取中…':'刷新'}</button></header>
   <div className="research-map-tabs" role="tablist" aria-label="研究脉络视图" onKeyDown={tabsKey}>{([{id:'flow',title:'研究流程',number:'01'},{id:'graph',title:'自主研究图谱',number:'02'}] as const).map(t=><button role="tab" id={'research-map-tab-'+t.id} aria-controls={'research-map-section-'+t.id} aria-selected={section===t.id} tabIndex={section===t.id?0:-1} key={t.id} onClick={()=>setSection(t.id)}><span aria-hidden="true">{t.number}</span>{t.title}{t.id==='graph'&&loops.length>0&&<small>{loops.length}</small>}</button>)}</div>
-  {error&&<div className="map-error" role="alert">{error}<button onClick={()=>setRefresh(v=>v+1)}>重试</button></div>}
-  {!data&&!error&&<p role="status">正在读取项目流程与研究记录…</p>}
+  {error&&<ReadState className="map-error" state="error" label="暂时无法读取研究脉络" detail={error} busy={loading} onRetry={()=>setRefresh(v=>v+1)}/>}
+  {!data&&!error&&<ReadState label="正在读取项目流程与研究记录…"/>}
   {data&&section==='flow'&&<section className="map-flow-panel" role="tabpanel" id="research-map-section-flow" aria-labelledby="research-map-tab-flow" tabIndex={0}>
    <div className="map-section-heading"><div><span className="map-eyebrow">01 · 项目全程</span><h2>整体研究流程</h2></div><span className="map-legend"><i aria-hidden="true"/>当前阶段</span></div>
    <ol className="map-stage-flow" aria-label="项目研究流程">{stages.map((s,i)=><li key={s.id} className={(s.current?' is-current':'')+(s.id===selectedStage?' is-selected':'')}>

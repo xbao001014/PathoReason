@@ -1,4 +1,5 @@
 import {useEffect,useLayoutEffect,useRef} from 'react';
+import {ReadState} from './ReadState';
 import {ConversationTabs,conversationTab,projectInTab,type ConversationTab} from './ConversationTabs';
 import {OverflowTitle} from './OverflowTitle';
 import type {ManagedProject,ManagedConversation} from './generated';
@@ -47,8 +48,8 @@ export function ProjectSpace(props:Props){
    <ConversationTabs value={tab} onChange={props.onTab}/>
   </div>
   <div ref={list} className="project-list project-tree" id="conversation-tabpanel" role="tabpanel" aria-labelledby={'conversation-tab-'+tab} aria-busy={projectsLoading}>
-   {projectsError&&<div className="project-space-message" role="alert"><p className="status-text status-danger">{projectsError}</p><button onClick={props.onRetryProjects}>重新读取项目</button></div>}
-   {projectsLoading&&!projects.length?<p className="session-empty" role="status">正在读取项目…</p>:filtered.map(p=>{
+   {projectsError&&<ReadState state="error" label="项目列表读取未完成" detail={projectsError} onRetry={props.onRetryProjects} retryLabel="重新读取项目" busy={projectsLoading} compact/>}
+   {projectsLoading&&!projects.length&&!projectsError?<ReadState label="正在读取项目…" compact/>:filtered.map(p=>{
     const selected=p.id===pid,expanded=selected&&!collapsed;
     const rows=sessions.filter(s=>s.project_id===p.id&&conversationTab(s,p)===tab&&s.title.toLocaleLowerCase().includes(sessionQuery));
     return <div key={p.id} className={'project-group'+(selected?' current-project':'')}>
@@ -66,8 +67,8 @@ export function ProjectSpace(props:Props){
       </div>}
      </div>
      {selected&&<div className="session-list" id={'project-sessions-'+p.id} hidden={!expanded} aria-busy={sessionsLoading}>
-      {sessionsError&&<div className="project-space-message" role="alert"><p className="status-text status-danger">{sessionsError}</p><button onClick={props.onRetrySessions}>重新读取会话</button></div>}
-      {sessionsLoading&&!sessions.length?<p className="session-empty" role="status">正在读取会话…</p>:!rows.length&&!sessionsError&&<div className="project-space-message" role="status"><p>{sessionQuery?'没有匹配的会话':p.deletion_state?'项目清理未完成':tab==='archived'?'暂无已归档会话':'暂无会话'}</p>{sessionQuery&&<button onClick={()=>onSessionSearch('')}>清除会话搜索</button>}</div>}
+      {sessionsError&&<ReadState state="error" label="会话列表读取未完成" detail={sessionsError} onRetry={props.onRetrySessions} retryLabel="重新读取会话" busy={sessionsLoading} compact/>}
+      {sessionsLoading&&!sessions.length&&!sessionsError?<ReadState label="正在读取会话…" compact/>:!rows.length&&!sessionsError&&<div className="project-space-message" role="status"><p>{sessionQuery?'没有匹配的会话':p.deletion_state?'项目清理未完成':tab==='archived'?'暂无已归档会话':'暂无会话'}</p>{sessionQuery&&<button onClick={()=>onSessionSearch('')}>清除会话搜索</button>}</div>}
       {rows.map(s=><div className="session-row" key={s.id}><button className={'session-select '+(cid===s.id?'selected':'')} aria-current={cid===s.id?'true':undefined} onClick={()=>props.onSelectSession(s)}><OverflowTitle text={s.title}/>{s.deletion_state?<small className={'status-text status-'+(s.deletion_state==='failed'?'danger':'info')}>{s.deletion_state==='failed'?'清理未完成':'正在清理'}</small>:s.status==='archived'?<small>已归档</small>:null}</button><button className="session-manage" aria-label={'管理会话：'+s.title} aria-haspopup="dialog" disabled={busy||p.status==='archived'||Boolean(p.deletion_state)} onClick={()=>props.onManageSession(s)}>⋯</button></div>)}
      </div>}
     </div>;

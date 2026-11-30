@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {ReadState} from './ReadState';
 import {ComposerSelect} from './ComposerSelect';
 import {statusTone} from './status';
 import type {BrowserCatalog,Endpoint,PreviewQuery,QueryPreview,QuerySummary,SnapshotResult} from './generated';
@@ -15,6 +16,7 @@ const display=(v:unknown)=>v==null||v===''?'未提供':typeof v==='boolean'?(v?'
 const message=(e:unknown)=>e instanceof Error?e.message:'操作未完成';
 
 export function DataBrowser({pid,conversationId,projectTitle,canSave,canDiscuss,onDiscuss}:Props){
+ const [catalogRefresh,setCatalogRefresh]=useState(0),[catalogLoading,setCatalogLoading]=useState(true),[catalogError,setCatalogError]=useState('');
  const [catalog,setCatalog]=useState<BrowserCatalog|null>(null),[recent,setRecent]=useState<QuerySummary[]>([]),[snapshots,setSnapshots]=useState<QuerySummary[]>([]);
  const [path,setPath]=useState('/diseases/slides'),[keyword,setKeyword]=useState(''),[diseases,setDiseases]=useState<Row[]>([]),[disease,setDisease]=useState<Row|null>(null);
  const [patient,setPatient]=useState(''),[biomarker,setBiomarker]=useState(''),[diagnosis,setDiagnosis]=useState('确诊'),[stain,setStain]=useState(''),[current,setCurrent]=useState('true'),[size,setSize]=useState('20');
@@ -27,10 +29,10 @@ export function DataBrowser({pid,conversationId,projectTitle,canSave,canDiscuss,
  const spec=catalog?.endpoints.find(e=>e.path===path),shownSpec=catalog?.endpoints.find(e=>e.path===result?.query.endpoint),labels=catalog?.labels||{};
  const label=(field:string)=>labels[field]||field;
  useEffect(()=>{
-  const controller=new AbortController();
-  Promise.all([request<BrowserCatalog>('/catalog',undefined,controller.signal),request<QuerySummary[]>('/recent',undefined,controller.signal)]).then(([c,h])=>{setCatalog(c);setRecent(h);}).catch(e=>{if(!controller.signal.aborted)setError(message(e));});
+  const controller=new AbortController();setCatalogLoading(true);setCatalogError('');
+  Promise.all([request<BrowserCatalog>('/catalog',undefined,controller.signal),request<QuerySummary[]>('/recent',undefined,controller.signal)]).then(([c,h])=>{if(!controller.signal.aborted){setCatalog(c);setRecent(h);}}).catch(e=>{if(!controller.signal.aborted)setCatalogError(message(e));}).finally(()=>{if(!controller.signal.aborted)setCatalogLoading(false);});
   return()=>{controller.abort();queryController.current?.abort();searchController.current?.abort();generation.current++;};
- },[]);
+ },[catalogRefresh]);
  useEffect(()=>{generation.current++;queryController.current?.abort();setBusy(false);setResult(null);setSaved(null);setNotice('');setSnapshots([]);if(!pid)return;const c=new AbortController();request<QuerySummary[]>('/snapshots?project_id='+encodeURIComponent(pid),undefined,c.signal).then(setSnapshots).catch(e=>{if(!c.signal.aborted)setError(message(e));});return()=>c.abort();},[pid]);
  useEffect(()=>{if(detail)dialog.current?.showModal();return()=>dialog.current?.close();},[detail]);
  function install(next:QueryPreview){setResult(next);setSaved(null);setDetail(null);setColumns(catalog?.endpoints.find(e=>e.path===next.query.endpoint)?.columns||next.fields.slice(0,6));setTab('preview');}
@@ -68,7 +70,7 @@ export function DataBrowser({pid,conversationId,projectTitle,canSave,canDiscuss,
   <header className="data-heading"><div><h1>数据查询</h1><p>{projectTitle?`当前项目 · ${projectTitle}`:'选择项目后可保存查询快照'}</p></div><div className="data-history"><ComposerSelect label="最近查询" variant="form" value={result?.query_id||''} options={[{value:'',label:'最近查询（保留 30 分钟）'},...recent.map(q=>({value:q.query_id,label:`${q.title} · ${q.row_count} 条 · ${new Date(q.queried_at).toLocaleTimeString()}`}))]} onChange={id=>{if(id)void loadRecent(id);}} disabled={busy||saving}/>{pid&&<ComposerSelect label="项目查询快照" variant="form" value="" options={[{value:'',label:'项目快照（最近 50 条）'},...snapshots.map(q=>({value:q.query_id,label:`${q.title} · ${q.row_count} 条 · ${new Date(q.queried_at).toLocaleString()}`}))]} onChange={id=>{if(id)void loadRecent(id,true);}} disabled={busy||saving||!snapshots.length}/>}</div></header>
   {error&&<p role="alert" className={'data-message status-text status-'+statusTone('failed')}>{error}</p>}
   {notice&&<p role="status" className="data-message">{notice}</p>}
-  {!catalog?<p role="status">正在读取接口信息…</p>:<>
+  {!catalog?<ReadState state={catalogError?'error':'loading'} label={catalogError?'接口信息读取未完成':'正在读取接口信息…'} detail={catalogError||undefined} onRetry={catalogError?()=>setCatalogRefresh(v=>v+1):undefined} busy={catalogLoading}/>:<>
   {(!catalog.available||!catalog.credential_configured)&&<p className={'status-text status-'+statusTone('pending')}>{!catalog.available?'数据接口查询在 bxn-server 开放。':'服务器尚未配置数据接口凭据。'}</p>}
   <form className="data-query-card" onSubmit={e=>{e.preventDefault();submit();}}>
    <div className="data-form-grid"><div className="data-field"><span>数据分类</span><ComposerSelect variant="form" label="数据分类" value={spec?.group||''} options={groups.map(g=>({value:g,label:g}))} onChange={g=>setPath(catalog.endpoints.find(e=>e.group===g)!.path)}/></div><div className="data-field"><span>查询内容</span><ComposerSelect variant="form" label="查询内容" value={path} options={catalog.endpoints.filter(e=>e.group===spec?.group).map(e=>({value:e.path,label:e.title}))} onChange={setPath}/></div>

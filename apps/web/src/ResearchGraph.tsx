@@ -1,4 +1,5 @@
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {ReadState} from './ReadState';
 import {ComposerSelect} from './ComposerSelect';
 import {statusTone} from './status';
 import {subscribeResearchGraph,refreshResearchGraph} from './researchGraphFeed';
@@ -28,7 +29,7 @@ function NodeFacts({node}:{node:GraphNode}){const f=node.facts as {metric?:{mean
 export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:string;loopId?:string;onConversation:(cid:string)=>void;onArtifact:(id:string)=>void}){
  const viewport=useRef<HTMLDivElement>(null),detailFocus=useRef<HTMLElement>(null),selectionFocus=useRef<HTMLElement|null>(null),titleId=useId();
  const [snapshot,setSnapshot]=useState<GraphSnapshot|null>(null),[error,setError]=useState(''),[selected,setSelected]=useState(''),[detail,setDetail]=useState<{node:GraphNode;versions:GraphNode[];has_more?:boolean;next_before?:number|null}|null>(null),[detailError,setDetailError]=useState('');
- const [refreshing,setRefreshing]=useState(false),[historyOpen,setHistoryOpen]=useState(false);
+ const [refreshing,setRefreshing]=useState(false),[historyOpen,setHistoryOpen]=useState(false),[historyRefresh,setHistoryRefresh]=useState(0);
  const [query,setQuery]=useState(''),[type,setType]=useState(''),[state,setState]=useState(''),[assessment,setAssessment]=useState(''),[semantic,setSemantic]=useState(false),[list,setList]=useState(()=>matchMedia('(max-width:700px)').matches),[follow,setFollow]=useState(false),[zoom,setZoom]=useState(1),[collapsed,setCollapsed]=useState<Set<string>>(new Set()),[limit,setLimit]=useState(100),[acknowledged,setAcknowledged]=useState<Set<string>>(new Set());
  const pan=useRef<{x:number;y:number;left:number;top:number}|null>(null);
  const positions=useRef(new Map<string,Position>()),layoutLoop=useRef(''),first=useRef(true);
@@ -56,16 +57,16 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
  useEffect(()=>{if(!selected||!historyOpen)return;let live=true;const controller=new AbortController();setDetail(null);setDetailError('');
   fetch('/api/v2/conversations/'+encodeURIComponent(cid)+'/innovation-loop/graph/nodes/'+encodeURIComponent(selected)+(loopId?'?loop_id='+encodeURIComponent(loopId):''),{signal:controller.signal,cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('节点详情读取失败，请重新选择节点。');return r.json();}).then(value=>{if(live&&value.node.id===selected)setDetail(value);}).catch(e=>{if(live&&e.name!=='AbortError')setDetailError(e.message);});
   return()=>{live=false;controller.abort();};
- },[cid,loopId,selected,chosen?.revision,historyOpen]);
+ },[cid,loopId,selected,chosen?.revision,historyOpen,historyRefresh]);
  function toggle(id:string){setCollapsed(old=>{const next=new Set(old);next.has(id)?next.delete(id):next.add(id);return next;});}
  function fit(){if(viewport.current){setZoom(Math.max(.25,Math.min(1,viewport.current.clientWidth/width)));viewport.current.scrollTo({left:0,top:0});}}
  function choose(id:string){selectionFocus.current=document.activeElement as HTMLElement;setSelected(id);}
  const visibleIds=new Set(visible.map(n=>n.id));
  return <section className="research-graph" aria-labelledby={titleId} onKeyDown={e=>{if(e.key==='Escape'&&selected){e.preventDefault();setSelected('');selectionFocus.current?.focus();}}}>
   <header className="research-graph-heading"><div><span className="map-eyebrow">02 · 自主研究</span><h2 id={titleId}>研究图谱</h2></div><button type="button" onClick={()=>onConversation(cid)}>返回研究对话 ↗</button></header>
-  {error&&<p role="alert" className="status-text status-danger">{error}<button type="button" onClick={()=>void refreshResearchGraph(cid,loopId)}>重试</button></p>}
-  {!snapshot&&<p role="status">正在读取研究图谱…</p>}
-  {snapshot&&refreshing&&<p role="status">已显示上次读取的图谱，正在核对最新状态…</p>}
+  {error&&<ReadState state="error" label="暂时无法读取研究图谱" detail={error} busy={refreshing} onRetry={()=>refreshResearchGraph(cid,loopId)} retryLabel="重试" compact/>}
+  {!snapshot&&!error&&<ReadState label="正在读取研究图谱…"/>}
+  {snapshot&&refreshing&&!error&&<ReadState state="refreshing" label="正在核对最新状态…" compact/>}
   {snapshot&&<>
    {snapshot.loop_state==='finishing'&&snapshot.loop_reason==='time_exhausted'&&<p role="status">预算已到，当前实验继续完成；不再启动新运行或模型复盘。</p>}
    {snapshot.loop_state==='time_exhausted'&&<p>研究预算已耗尽，已有实验和未完成复盘保留。</p>}
@@ -110,7 +111,7 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
      <ul>{shown.source_refs.map((r,i)=><li key={i}>{r.kind}：{r.kind==='node'?<button type="button" onClick={()=>locate(r.id)}>{nodeMap.get(r.id)?.title||r.id}</button>:r.kind==='artifact'?<button type="button" onClick={()=>onArtifact(r.id)}>查看产物 ↗</button>:<span>{r.id}</span>}{r.revision!=null?` · v${r.revision}`:''}{r.sha256&&<span className="research-source-sha"> SHA256 {r.sha256}</span>}</li>)}</ul>
      {semantic&&<><h4>证据关联</h4><ul>{snapshot.edges.filter(e=>(e.relation!=='derives'||historicalGraphEdge(e,nodeMap))&&(e.source_id===shown.id||e.target_id===shown.id)).map(e=><li key={e.id}>{historicalGraphEdge(e,nodeMap)?'历史':''}{relations[e.relation]||e.relation}：{e.public_summary}（v{e.source_revision} → v{e.target_revision}）</li>)}</ul></>}
      {shown.type==='experiment'&&<details><summary>实验计划、运行与尝试</summary><pre>{JSON.stringify(shown.facts,null,2)}</pre></details>}
-     <details key={selected} onToggle={e=>{if(e.currentTarget.open)setHistoryOpen(true);}}><summary>修订历史{detail?`（${detail.versions.length}）`:""}</summary>{historyOpen&&!detail&&!detailError&&<p role="status">正在读取修订历史…</p>}{detailError&&<p role="alert">{detailError}</p>}{detail&&<>{detail.versions.map(v=><div key={v.revision}><strong>v{v.revision}</strong><p>{v.public_summary}</p><p>{v.limitations.join('；')}</p></div>)}{detail.has_more&&<button type="button" onClick={()=>{const id=selected;fetch('/api/v2/conversations/'+encodeURIComponent(cid)+'/innovation-loop/graph/nodes/'+encodeURIComponent(id)+'?before='+detail.next_before+(loopId?'&loop_id='+encodeURIComponent(loopId):''),{cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('旧版本读取失败');return r.json();}).then(value=>setDetail(old=>old?.node.id===id?{...old,versions:[...old.versions,...value.versions],has_more:value.has_more,next_before:value.next_before}:old)).catch(e=>setDetailError(e.message));}}>查看更早版本</button>}</>}</details>
+     <details key={selected} onToggle={e=>{if(e.currentTarget.open)setHistoryOpen(true);}}><summary>修订历史{detail?`（${detail.versions.length}）`:""}</summary>{historyOpen&&!detail&&!detailError&&<ReadState label="正在读取修订历史…" compact/>}{detailError&&<ReadState state="error" label="修订历史读取未完成" detail={detailError} onRetry={()=>setHistoryRefresh(v=>v+1)} compact/>}{detail&&<>{detail.versions.map(v=><div key={v.revision}><strong>v{v.revision}</strong><p>{v.public_summary}</p><p>{v.limitations.join('；')}</p></div>)}{detail.has_more&&<button type="button" onClick={()=>{const id=selected;fetch('/api/v2/conversations/'+encodeURIComponent(cid)+'/innovation-loop/graph/nodes/'+encodeURIComponent(id)+'?before='+detail.next_before+(loopId?'&loop_id='+encodeURIComponent(loopId):''),{cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('旧版本读取失败');return r.json();}).then(value=>setDetail(old=>old?.node.id===id?{...old,versions:[...old.versions,...value.versions],has_more:value.has_more,next_before:value.next_before}:old)).catch(e=>setDetailError(e.message));}}>查看更早版本</button>}</>}</details>
     </aside>}
    </div>
    <footer>{nodes.length} 个节点 · 图谱修订 {snapshot.graph_revision}</footer>
