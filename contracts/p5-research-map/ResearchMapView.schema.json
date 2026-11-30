@@ -1,0 +1,48 @@
+{
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "pathoreason.research-map/1",
+      "title": "Schema Version",
+      "default": "pathoreason.research-map/1"
+    },
+    "project_id": {
+      "type": "string",
+      "title": "Project Id"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/components/schemas/MapStage"
+      },
+      "type": "array",
+      "title": "Stages"
+    },
+    "loops": {
+      "items": {
+        "$ref": "#/components/schemas/MapLoop"
+      },
+      "type": "array",
+      "title": "Loops"
+    },
+    "notices": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array",
+      "title": "Notices"
+    },
+    "execution_authority": {
+      "type": "boolean",
+      "const": false,
+      "title": "Execution Authority",
+      "default": false
+    }
+  },
+  "type": "object",
+  "required": [
+    "project_id",
+    "stages",
+    "loops"
+  ],
+  "title": "ResearchMapView"
+}

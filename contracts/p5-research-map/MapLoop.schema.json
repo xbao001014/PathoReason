@@ -1,0 +1,65 @@
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "conversation_id": {
+      "type": "string",
+      "title": "Conversation Id"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "state": {
+      "type": "string",
+      "title": "State"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Reason"
+    },
+    "created_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Created At"
+    },
+    "used_seconds": {
+      "type": "number",
+      "title": "Used Seconds"
+    },
+    "remaining_seconds": {
+      "type": "number",
+      "title": "Remaining Seconds"
+    },
+    "baseline_mean": {
+      "type": "number",
+      "title": "Baseline Mean"
+    }
+  },
+  "type": "object",
+  "required": [
+    "id",
+    "conversation_id",
+    "title",
+    "state",
+    "used_seconds",
+    "remaining_seconds",
+    "baseline_mean"
+  ],
+  "title": "MapLoop"
+}

@@ -1,0 +1,47 @@
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "state": {
+      "type": "string",
+      "title": "State",
+      "default": "unknown"
+    },
+    "current": {
+      "type": "boolean",
+      "title": "Current",
+      "default": false
+    },
+    "summary": {
+      "type": "string",
+      "title": "Summary",
+      "default": ""
+    },
+    "conversations": {
+      "items": {
+        "$ref": "#/components/schemas/MapConversation"
+      },
+      "type": "array",
+      "title": "Conversations"
+    },
+    "materials": {
+      "items": {
+        "$ref": "#/components/schemas/MapMaterial"
+      },
+      "type": "array",
+      "title": "Materials"
+    }
+  },
+  "type": "object",
+  "required": [
+    "id",
+    "title"
+  ],
+  "title": "MapStage"
+}

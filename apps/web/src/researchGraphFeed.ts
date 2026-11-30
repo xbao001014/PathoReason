@@ -25,8 +25,10 @@ export function applyGraphChanges(snapshot:GraphSnapshot,batch:GraphChanges):Gra
  return {...snapshot,...batch.meta,loop_id:snapshot.loop_id,project_id:snapshot.project_id,graph_revision:revision,nodes:[...nodes.values()],edges:[...edges.values()]} as GraphSnapshot;
 }
 
-function createFeed(cid:string){
- const cacheKey='research-graph:'+cid;let cacheEpoch=readSnapshots.epoch;const cached=readSnapshots.get<CachedGraph>(cacheKey);
+function createFeed(cid:string,loopId?:string){
+ const key=cid+(loopId?':'+loopId:'');
+ const url=(path='',params='')=>base(cid)+path+(loopId||params?'?'+(loopId?'loop_id='+encodeURIComponent(loopId)+(params?'&':''):'')+params:'');
+ const cacheKey='research-graph:'+key;let cacheEpoch=readSnapshots.epoch;const cached=readSnapshots.get<CachedGraph>(cacheKey);
  const listeners=new Set<Listener>();let state:GraphReadState={snapshot:cached?.snapshot||null,error:'',refreshing:true,updatedAt:cached?.updatedAt||0},source:EventSource|undefined,timer:ReturnType<typeof setTimeout>|undefined,pending:Promise<void>|undefined,disposed=false;
  const controller=new AbortController();let lastRunningSignal=0;
  function publish(){for(const callback of listeners)callback(state);}
@@ -36,12 +38,12 @@ function createFeed(cid:string){
   const epoch=cacheEpoch;let invalidated=false;state={...state,refreshing:true};publish();
   pending=(async()=>{try{
    let snapshot=state.snapshot;
-   if(!snapshot)snapshot=await read<GraphSnapshot>(base(cid),controller.signal);
+   if(!snapshot)snapshot=await read<GraphSnapshot>(url(),controller.signal);
    else{
     for(let page=0;page<20;page++){
-     const batch=await read<GraphChanges>(base(cid)+'/changes?after='+snapshot.graph_revision,controller.signal);
+     const batch=await read<GraphChanges>(url('/changes','after='+snapshot.graph_revision),controller.signal);
      const next=applyGraphChanges(snapshot,batch);
-     if(!next){snapshot=await read<GraphSnapshot>(base(cid),controller.signal);break;}
+     if(!next){snapshot=await read<GraphSnapshot>(url(),controller.signal);break;}
      snapshot=next;if(!batch.has_more)break;
     }
    }
@@ -67,8 +69,8 @@ function createFeed(cid:string){
  }catch{}schedule(300);};source.onopen=()=>{void refresh();};source.onerror=()=>schedule(1000);
  const visible=()=>{if(document.visibilityState==='visible')void refresh();};document.addEventListener('visibilitychange',visible);
  void refresh();schedule();
- return {subscribe(callback:Listener){listeners.add(callback);callback(state);return()=>{listeners.delete(callback);if(!listeners.size){disposed=true;controller.abort();source?.close();clearTimeout(timer);document.removeEventListener('visibilitychange',visible);feeds.delete(cid);}};},refresh};
+ return {subscribe(callback:Listener){listeners.add(callback);callback(state);return()=>{listeners.delete(callback);if(!listeners.size){disposed=true;controller.abort();source?.close();clearTimeout(timer);document.removeEventListener('visibilitychange',visible);feeds.delete(key);}};},refresh};
 }
 
-export function subscribeResearchGraph(cid:string,callback:Listener){let feed=feeds.get(cid);if(!feed){feed=createFeed(cid);feeds.set(cid,feed);}return feed.subscribe(callback);}
-export function refreshResearchGraph(cid:string){return feeds.get(cid)?.refresh();}
+export function subscribeResearchGraph(cid:string,callback:Listener,loopId?:string){const key=cid+(loopId?':'+loopId:'');let feed=feeds.get(key);if(!feed){feed=createFeed(cid,loopId);feeds.set(key,feed);}return feed.subscribe(callback);}
+export function refreshResearchGraph(cid:string,loopId?:string){return feeds.get(cid+(loopId?':'+loopId:''))?.refresh();}

@@ -7,7 +7,7 @@ import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
 const root=resolve('.'),out=process.argv[2]||'/tmp/pathoreason-research-graph-browser';mkdirSync(out,{recursive:true});
 const entry=join(root,'apps/web/.__research-graph-preview.tsx');
-writeFileSync(entry,`import {useState} from 'react';import {createRoot} from 'react-dom/client';import {ResearchGraphDialog} from './src/ResearchGraph';import './src/tokens.css';import './src/status.css';import './src/style.css';function Preview(){const [open,setOpen]=useState(false);return <><button id="graph-open" onClick={()=>setOpen(true)}>研究图谱</button>{open&&<ResearchGraphDialog cid="synthetic-loop" onClose={()=>setOpen(false)}/>}</>}createRoot(document.getElementById('root')!).render(<Preview/>);`);
+writeFileSync(entry,`import {useState} from 'react';import {createRoot} from 'react-dom/client';import {ResearchGraphPanel} from './src/ResearchGraph';import './src/tokens.css';import './src/status.css';import './src/style.css';function Preview(){const [open,setOpen]=useState(false);return <div onKeyDown={e=>{if(e.key==='Escape'&&!e.defaultPrevented){setOpen(false);setTimeout(()=>document.getElementById('graph-open')?.focus(),0);}}}><button id="graph-open" onClick={()=>setOpen(true)}>研究图谱</button>{open&&<><button aria-label="关闭研究图谱" onClick={()=>{setOpen(false);setTimeout(()=>document.getElementById('graph-open')?.focus(),0);}}>关闭</button><ResearchGraphPanel cid="synthetic-loop" onConversation={()=>{}} onArtifact={()=>{}}/></>}</div>}createRoot(document.getElementById('root')!).render(<Preview/>);`);
 execFileSync(join(root,'apps/web/node_modules/.bin/esbuild'),[entry,'--bundle','--jsx=automatic','--outfile='+join(out,'preview.js')],{stdio:'pipe'});
 const errors=[],requests=[],streams=new Set();let graph,changes=[],offline=false,mode='normal';
 function node(id,type,parent_id=null,extra={}){return {id,loop_id:'loop_fixture',project_id:'prj_fixture',type,revision:1,title:{base:'用户选定 MAX 基线',hyp:'原发灶相关线索是否稀疏',plan:'固定患者划分的判别方案',exp:'完成但未提升的实验',review:'读数失效，机制不可判定'}[id]||id,public_summary:'合成界面夹具，来源与科研结论分别展示。',parent_id,parent_known:true,source_refs:[],execution_state:'completed',evidence_state:'verified',assessment:'not_assessed',assessment_by:null,limitations:[],disposition:'open',content:{},facts:{},created_by:{kind:'host_projection'},created_at:'2026-11-29T00:00:00Z',updated_at:'2026-11-29T00:00:00Z',origin:'host_projection',...extra};}
@@ -42,7 +42,7 @@ try{
  for(const width of [1440,390,320]){
  reset();await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?w=${width}`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").focus();document.getElementById("graph-open").click()');await until('document.body.textContent.includes("5 个节点")');
  assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
- assert.ok(await evaluate('document.querySelector("dialog").scrollWidth<=document.querySelector("dialog").clientWidth+1'));
+ assert.ok(await evaluate('document.querySelector(".research-graph").scrollWidth<=document.querySelector(".research-graph").clientWidth+1'));
  const selector=width>700?'.research-graph-node[data-node-id="review"] .research-node-select':'.research-graph-list [data-node-id="review"] .research-node-select';
  const beforeDetails=requests.filter(r=>r.url.includes('/nodes/')).length;
  await evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);await until('document.querySelector(".research-graph-detail")?.textContent.includes("不可判定")');
@@ -64,20 +64,20 @@ try{
  offline=false;await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='重试').click()`);await until('!document.querySelector("[role=alert]")');assert.equal(await evaluate('document.querySelectorAll("[data-node-id]").length'),6);
  await evaluate(`document.querySelector('[data-node-id="hyp"] button[aria-expanded]').click()`);await until('document.querySelectorAll("[data-node-id]").length===2');await evaluate(`document.querySelector('[data-node-id="hyp"] button[aria-expanded]').click()`);await until('document.querySelectorAll("[data-node-id]").length===6');
  await evaluate(`document.querySelector('[aria-label="节点类型"]').focus()`);await call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowDown',code:'ArrowDown'});await until('!!document.querySelector("[role=listbox]")');
- await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await until('!document.querySelector("[role=listbox]")');assert.ok(await evaluate('!!document.querySelector("dialog")'));
- await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape'});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape'});await until('!document.querySelector("dialog")');assert.equal(await evaluate('document.activeElement.id'),'graph-open');
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await until('!document.querySelector("[role=listbox]")');assert.ok(await evaluate('!!document.querySelector(".research-graph")'));
+ await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27,nativeVirtualKeyCode:27});await until('!document.querySelector(".research-graph")');await until('document.activeElement.id==="graph-open"');
  results.push({width,detail:true,negative_not_failed:true,uncertainty_preserved:true,incremental_update:true,viewport_stable:true,search:true,escape_focus:true,disconnect_recovery:true,collapse:true,keyboard_menu:true,overflow:false});
  }
  for(const width of [1440,390]){
   reset();mode='slow';await call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?slow=${width}`});await until('!!document.getElementById("graph-open")');
   const coldStart=Date.now();await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("5 个节点")');const coldMs=Date.now()-coldStart;
-  await evaluate(`document.querySelector('[aria-label="关闭研究图谱"]').click()`);await until('!document.querySelector("dialog")');
+  await evaluate(`document.querySelector('[aria-label="关闭研究图谱"]').click()`);await until('!document.querySelector(".research-graph")');
   const fullBefore=requests.filter(r=>r.url.endsWith('/graph')).length;
   const warmStart=Date.now();await evaluate('document.getElementById("graph-open").click()');await until('document.body.textContent.includes("5 个节点")');const warmMs=Date.now()-warmStart;
   assert.ok(warmMs<500,`warm graph took ${warmMs}ms`);assert.ok(await evaluate('document.body.textContent.includes("正在核对最新状态")'));
   assert.equal(requests.filter(r=>r.url.endsWith('/graph')).length,fullBefore);
   await until('!document.body.textContent.includes("正在核对最新状态")');
-  await evaluate(`document.querySelector('[aria-label="关闭研究图谱"]').click()`);await until('!document.querySelector("dialog")');
+  await evaluate(`document.querySelector('[aria-label="关闭研究图谱"]').click()`);await until('!document.querySelector(".research-graph")');
   results.push({width,slow_read_ms:1200,coldMs,warmMs,reopen_from_memory:true,delta_revalidation:true});mode='normal';
  }
  reset(true);await call('Emulation.setDeviceMetricsOverride',{width:390,height:950,deviceScaleFactor:1,mobile:false});await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?large=1`});await until('!!document.getElementById("graph-open")');await evaluate('document.getElementById("graph-open").focus();document.getElementById("graph-open").click()');await until('document.body.textContent.includes("1005 个节点")');assert.ok(await evaluate('document.querySelectorAll("[data-node-id]").length<=100'));await evaluate(`Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('加载更多')).click()`);await until('document.querySelectorAll("[data-node-id]").length===200');

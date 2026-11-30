@@ -16,9 +16,12 @@ class ResearchGraph:
         self._view_lock=threading.Lock()
         self._view_syncs=OrderedDict()
 
-    def loop(self,db,cid):
-        self.s.store.check_conversation(db,cid)
-        loop=self.loops.ledger.latest(db,cid)
+    def loop(self,db,cid,loop_id=None):
+        conv=self.s.store.check_conversation(db,cid)
+        if loop_id:
+            row=db.execute('SELECT document FROM innovation_loops WHERE id=? AND project_id=? AND (conversation_id=? OR EXISTS (SELECT 1 FROM innovation_loop_aliases a WHERE a.loop_id=innovation_loops.id AND a.conversation_id=?))',(loop_id,conv['project_id'],cid,cid)).fetchone()
+            loop=json.loads(row[0]) if row else None
+        else:loop=self.loops.ledger.latest(db,cid)
         if not loop:raise Missing('innovation_loop_not_found')
         return loop
 
@@ -54,37 +57,37 @@ class ResearchGraph:
         return GraphSnapshot(**self._metadata(db,loop),graph_revision=self.store.revision(db,loop['id']),
             nodes=self.store.objects(db,loop['id']),edges=self.store.objects(db,loop['id'],'edge'))
 
-    def _prepare_view(self,cid):
+    def _prepare_view(self,cid,loop_id=None):
         """Coalesce viewer-only projection work; Agent reads and writes remain strict."""
         with self._view_lock:
             with self.s.store.connect() as db:
-                loop=self.loop(db,cid)
+                loop=self.loop(db,cid,loop_id)
                 token=(loop['revision'],self.store.revision(db,loop['id']))
             prior=self._view_syncs.get(loop['id'])
             if prior and prior[0]==token and time.monotonic()-prior[1]<2.:
                 self._view_syncs.move_to_end(loop['id'])
                 return
             with self.s.store.connect(True) as db:
-                loop=self.loop(db,cid);self.sync(db,loop)
+                loop=self.loop(db,cid,loop_id);self.sync(db,loop)
                 token=(loop['revision'],self.store.revision(db,loop['id']))
             self._view_syncs[loop['id']]=(token,time.monotonic())
             self._view_syncs.move_to_end(loop['id'])
             while len(self._view_syncs)>24:self._view_syncs.popitem(last=False)
 
-    def snapshot(self,cid,*,viewer=False):
-        if viewer:self._prepare_view(cid)
+    def snapshot(self,cid,*,viewer=False,loop_id=None):
+        if viewer:self._prepare_view(cid,loop_id)
         with self.s.store.connect(not viewer) as db:
             if viewer:db.execute('BEGIN')
-            loop=self.loop(db,cid)
+            loop=self.loop(db,cid,loop_id)
             if not viewer:self.sync(db,loop)
             return self._snapshot(db,loop)
 
-    def changes(self,cid,after,limit=200,*,viewer=False):
+    def changes(self,cid,after,limit=200,*,viewer=False,loop_id=None):
         if after<0 or not 1<=limit<=500:raise ValueError('graph_invalid_cursor')
-        if viewer:self._prepare_view(cid)
+        if viewer:self._prepare_view(cid,loop_id)
         with self.s.store.connect(not viewer) as db:
             if viewer:db.execute('BEGIN')
-            loop=self.loop(db,cid)
+            loop=self.loop(db,cid,loop_id)
             if not viewer:self.sync(db,loop)
             revision=self.store.revision(db,loop['id'])
             rows=db.execute('SELECT document FROM research_graph_changes WHERE loop_id=? AND revision>? ORDER BY revision LIMIT ?',
@@ -95,11 +98,11 @@ class ResearchGraph:
                                 reset_required=reset,has_more=len(rows)>limit,
                                 meta=self._metadata(db,loop))
 
-    def detail(self,cid,nid,before=None,*,viewer=False):
+    def detail(self,cid,nid,before=None,*,viewer=False,loop_id=None):
         if before is not None and before<1:raise ValueError('graph_invalid_version_cursor')
         with self.s.store.connect(not viewer) as db:
             if viewer:db.execute('BEGIN')
-            loop=self.loop(db,cid)
+            loop=self.loop(db,cid,loop_id)
             if not viewer:self.sync(db,loop)
             node=self.store.node(db,loop['id'],nid)
             versions=[json.loads(r[0]) for r in db.execute('SELECT document FROM research_graph_versions WHERE loop_id=? AND kind=? AND id=? AND revision<? ORDER BY revision DESC LIMIT 51',

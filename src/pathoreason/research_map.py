@@ -1,0 +1,120 @@
+"""Project navigation from persisted workflow and material associations, never approval.
+
+No workflow initialization, training reconciliation or model calls happen here.
+"""
+import json
+from typing import Literal
+from pydantic import BaseModel, Field
+from .stages import STAGES
+from .research_workbench import project_snapshot
+from .innovation_loop_budget import used_seconds, remaining_seconds
+
+
+class MapConversation(BaseModel):
+    id: str
+    title: str
+    archived: bool = False
+    turn_id: str | None = None
+
+
+class MapMaterial(BaseModel):
+    id: str
+    title: str
+    basis: str
+
+
+class MapStage(BaseModel):
+    id: str
+    title: str
+    state: str = 'unknown'
+    current: bool = False
+    summary: str = ''
+    conversations: list[MapConversation] = Field(default_factory=list)
+    materials: list[MapMaterial] = Field(default_factory=list)
+
+
+class MapLoop(BaseModel):
+    id: str
+    conversation_id: str
+    title: str
+    state: str
+    reason: str | None = None
+    created_at: str | None = None
+    used_seconds: float
+    remaining_seconds: float
+    baseline_mean: float
+
+
+class ResearchMapView(BaseModel):
+    schema_version: Literal['pathoreason.research-map/1'] = 'pathoreason.research-map/1'
+    project_id: str
+    stages: list[MapStage]
+    loops: list[MapLoop]
+    notices: list[str] = Field(default_factory=list)
+    execution_authority: Literal[False] = False
+
+
+GROUP = {'data':'data', 'plan':'baseline', 'readiness':'baseline', 'baseline':'baseline',
+         'innovation':'innovation', 'innovation_runs':'innovation', 'analysis':'analysis', 'delivery':'manuscript'}
+
+
+def project_map(service, pid):
+    # Reuse the existing evidence-qualified association projection. A file in a
+    # stage is a navigation link; it cannot mark that stage complete.
+    snapshot = project_snapshot(service, pid)
+    with service.store.connect() as db:
+        db.execute('BEGIN')
+        service.store.check_project(db, pid)
+        conversations = {r[0]: json.loads(r[1]) for r in db.execute('''SELECT c.id,c.document
+            FROM conversations c WHERE c.project_id=? AND NOT EXISTS
+            (SELECT 1 FROM conversation_deletions d WHERE d.conversation_id=c.id)''', (pid,))}
+        row = db.execute('SELECT document FROM research_workflows WHERE project_id=?', (pid,)).fetchone()
+        workflow = json.loads(row[0]) if row else None
+        loops = [json.loads(r[0]) for r in db.execute(
+            'SELECT document FROM innovation_loops WHERE project_id=? ORDER BY rowid DESC', (pid,))]
+    return build_map(pid, snapshot, conversations, workflow, loops)
+
+
+def build_map(pid, snapshot, conversations, workflow, loops):
+    stages = {sid: MapStage(id=sid, title=title) for sid, title in STAGES}
+    def conversation(stage, cid, turn_id=None):
+        c = conversations.get(cid)
+        if not c or c.get('project_id') != pid: return
+        if any(x.id == cid for x in stage.conversations): return
+        stage.conversations.append(MapConversation(id=cid, title=c['title'], archived=c.get('status')=='archived', turn_id=turn_id))
+    if workflow and workflow.get('project_id') == pid:
+        for event in workflow.get('history', []):
+            stage = stages.get(event.get('stage_id'))
+            if not stage: continue
+            conversation(stage, event.get('conversation_id'))
+            if event.get('kind') == 'stage_switched' and event.get('handoff'):
+                stage.state = 'completed'
+                stage.summary = event['handoff'].get('agent_report', {}).get('summary', '')
+        current = stages.get(workflow.get('stage_id'))
+        if current:
+            current.current = True
+            current.state = workflow.get('status', 'unknown')
+            conversation(current, workflow.get('conversation_id'))
+            current.summary = (workflow.get('handoff') or {}).get('agent_report', {}).get('summary', '')
+    for family in snapshot.get('families', []):
+        stage = stages.get(GROUP.get(family.get('stage_id')))
+        if not stage: continue
+        # Keep all versions reachable, without silently picking a filename as
+        # the effective scientific or author-approved version.
+        known = {x.id for x in stage.materials}
+        for version in family.get('versions', []):
+            turn = version.get('turn') or {}
+            conversation(stage, turn.get('conversation_id'), turn.get('id'))
+            for a in version.get('artifacts', []):
+                if a['id'] in known: continue
+                stage.materials.append(MapMaterial(id=a['id'], title=a['title'], basis=family.get('stage_basis') or family.get('basis', '材料关联')))
+                known.add(a['id'])
+    entries = []
+    for loop in loops:
+        cid = loop['conversation_id']
+        if loop.get('project_id') != pid or cid not in conversations: continue
+        entries.append(MapLoop(id=loop['id'], conversation_id=cid, title=conversations[cid]['title'],
+            state=loop['state'], reason=loop.get('reason'), created_at=loop.get('created_at'),
+            used_seconds=used_seconds(loop), remaining_seconds=remaining_seconds(loop), baseline_mean=loop['baseline']['metric']['mean']))
+        conversation(stages['innovation'], cid)
+    return ResearchMapView(project_id=pid, stages=list(stages.values()), loops=entries, notices=snapshot.get('notices', []))

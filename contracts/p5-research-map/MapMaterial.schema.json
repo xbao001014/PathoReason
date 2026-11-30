@@ -1,0 +1,23 @@
+{
+  "properties": {
+    "id": {
+      "type": "string",
+      "title": "Id"
+    },
+    "title": {
+      "type": "string",
+      "title": "Title"
+    },
+    "basis": {
+      "type": "string",
+      "title": "Basis"
+    }
+  },
+  "type": "object",
+  "required": [
+    "id",
+    "title",
+    "basis"
+  ],
+  "title": "MapMaterial"
+}
