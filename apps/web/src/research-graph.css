@@ -121,3 +121,46 @@
 .research-detail-heading>h3{flex:1 0 180px;max-width:100%}
 .research-detail-heading>button{margin-left:auto}
 .research-graph .research-graph-detail:focus-visible{outline:2px solid var(--status-info);outline-offset:2px}
+
+/* The rounded frame owns clipping; the inset scroll surface owns native input. */
+.research-graph-host,.research-graph-mount{min-width:0;width:100%}
+.research-graph-body{--graph-view-height:clamp(420px,66dvh,850px)}
+.research-canvas-frame,.research-detail-frame,.research-list-frame{box-sizing:border-box;min-width:0;min-height:0;padding:8px;border:1px solid var(--color-control-border);border-radius:var(--radius-cards);overflow:hidden;background:var(--color-surface-alt)}
+.research-canvas-frame,.research-detail-frame{height:var(--graph-view-height)}
+.research-detail-frame{border-color:var(--color-hairline)}
+.research-graph-viewport{box-sizing:border-box;height:100%;min-height:0;border:0;border-radius:calc(var(--radius-cards) - 8px)}
+.research-graph-scroll{overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:var(--color-control-border) transparent}
+.research-graph-scroll::-webkit-scrollbar{width:8px;height:8px}
+.research-graph-scroll::-webkit-scrollbar-track,.research-graph-scroll::-webkit-scrollbar-corner{background:transparent}
+.research-graph-scroll::-webkit-scrollbar-thumb{background:var(--color-control-border);border:2px solid transparent;background-clip:padding-box;border-radius:var(--radius-buttons)}
+.research-graph-scroll::-webkit-scrollbar-thumb:hover{background-color:var(--color-text-muted)}
+.research-graph-scroll::-webkit-scrollbar-button{display:none}
+@supports selector(::-webkit-scrollbar){.research-graph-scroll{scrollbar-width:auto;scrollbar-color:auto}}
+@media(forced-colors:active){.research-graph-scroll{scrollbar-color:auto}}
+.research-detail-frame>.research-graph-detail{box-sizing:border-box;height:100%;max-height:none;padding:12px;border:0;border-radius:calc(var(--radius-cards) - 8px)}
+.research-graph .research-detail-frame>.research-graph-detail:focus-visible{outline:2px solid var(--status-info);outline-offset:-2px}
+.research-list-frame>.research-graph-list{box-sizing:border-box;max-height:65dvh;padding:12px;border-radius:calc(var(--radius-cards) - 8px)}
+.research-graph-viewport .research-graph-node{cursor:default}
+.research-graph-viewport.is-panning,.research-graph-viewport.is-panning *{cursor:grabbing;user-select:none}
+.research-fullscreen-toggle{display:inline-flex;align-items:center;gap:8px}
+.research-fullscreen-toggle>span{font-size:18px;line-height:1}
+.research-graph-fullscreen{position:fixed;inset:0;box-sizing:border-box;width:100%;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:var(--color-canvas);color:var(--color-ink);overflow:hidden}
+.research-graph-fullscreen::backdrop{background:var(--color-canvas)}
+.research-graph-fullscreen[open],.research-graph-fullscreen>.research-graph-mount{height:100%;min-height:0}
+.research-graph.is-fullscreen{height:100%;display:flex;flex-direction:column;overflow:auto;border-radius:0;padding:24px;gap:0}
+.research-graph.is-fullscreen>.research-graph-heading{margin-bottom:12px}
+.research-graph.is-fullscreen .map-eyebrow{display:none}
+.research-graph.is-fullscreen .research-graph-tools{display:none}
+.research-graph.is-fullscreen.show-fullscreen-filters .research-graph-tools{display:grid;margin:0 0 12px;padding-top:0;border-top:0}
+.research-graph.is-fullscreen .research-graph-actions{margin-bottom:12px}
+.research-graph.is-fullscreen .research-graph-body{flex:1;min-height:180px;overflow:hidden;grid-template-rows:minmax(0,1fr)}
+.research-graph.is-fullscreen .research-canvas-frame,.research-graph.is-fullscreen .research-detail-frame{height:100%;min-height:0}
+.research-graph.is-fullscreen .research-list-frame{height:100%;min-height:0}
+.research-graph.is-fullscreen .research-graph-list{height:100%;max-height:none}
+.research-graph.is-fullscreen>footer{padding-top:8px;flex-shrink:0}
+.research-graph.is-fullscreen .research-flow-guide{padding-bottom:12px}
+@media(max-width:900px){.research-detail-frame{height:55dvh}.research-graph.is-fullscreen .research-graph-body.has-detail{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(180px,1fr) minmax(140px,.8fr);min-height:350px}}
+@media(max-width:600px){.research-graph-body{--graph-view-height:50dvh}.research-list-frame>.research-graph-list{max-height:50dvh}.research-graph.is-fullscreen{padding:16px}.research-graph.is-fullscreen .research-graph-heading{flex-wrap:wrap}.research-graph.is-fullscreen .research-graph-heading>button{margin-left:auto}}
+.research-graph-fullscreen{border-radius:0}
+.research-graph .research-canvas-frame>.research-graph-viewport:focus-visible{outline:2px solid var(--status-info);outline-offset:-2px}
+.research-graph .research-graph-viewport:focus:not(:focus-visible){outline:none}
