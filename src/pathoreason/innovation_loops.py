@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .contracts import canonical_digest
 from .persistence import ACTIVE, Conflict, Missing, encoded, uid, now
-from .innovation_loop_budget import TERMINAL, remaining_seconds, used_seconds, require_experiment
+from .innovation_loop_budget import TERMINAL, remaining_seconds, used_seconds, require_experiment, finalization_reserve_seconds
 from .innovation_loop_contracts import LoopView,LoopMetric,LoopBaseline
 from .innovation_loop_store import LoopStore
 from .innovation_loop_inputs import derived_inputs, science_digest
@@ -278,7 +278,9 @@ class InnovationLoops:
             return ''
         view=self.view(doc['conversation_id']).model_dump(mode='json')
         view.update(round_count=len(view['rounds']),rounds=view['rounds'][-3:],events=view['events'][:3],
-                    resources={'gpu_uuid':doc['boundary']['gpu_uuid'],'memory_gib':doc['boundary']['memory_gib']})
+                    resources={'gpu_uuid':doc['boundary']['gpu_uuid'],'memory_gib':doc['boundary']['memory_gib'],
+                               'finalization_reserve_seconds':finalization_reserve_seconds(doc),
+                               'new_run_admission_seconds':max(0.,view['remaining_seconds']-finalization_reserve_seconds(doc))})
         return '\nHOST AUTONOMOUS INNOVATION DELEGATION (not ordinary report completion): '+encoded(view)+'''
 Use pathoreason_dialogue_innovation to inspect, propose, execute and review experiments. The user has authorized
 new experiments inside this delegation; do not ask for each candidate, pilot or formal run. Keep every concrete
@@ -303,9 +305,19 @@ do not reclassify another optimization direction as requiring a new delegation o
 minimum_rounds is only a minimum evidence requirement for target completion, never a stopping quota.
 If completion is rejected, save a continue checkpoint with the next discriminating experiment. A genuine
 platform/input/permission/resource blocker stays blocked, not completed; lack of an idea is not such a blocker.
-Reserve time for confirmation and reporting. If a valid new run no longer fits the finalization reserve,
-save the current findings and record that concrete remaining-time resource blocker; do not poll or claim
-completion. At the deadline the host closes admissions and stops model continuation; an already admitted
+Use resources.finalization_reserve_seconds and resources.new_run_admission_seconds for the actual host
+admission window. The estimated cost of your preferred full experiment is NOT the finalization reserve.
+If that candidate does not fit, defer it and choose a smaller scientifically useful experiment, an explicitly
+limited screening subset, matched control, or bounded analysis/preparation using existing receipts within
+this same delegation. Record the reduced evidence scope and missing replications; incomplete screening
+cannot establish a confirmed target. Keep estimates honest; do not lower them merely to pass admission,
+change the frozen metric/split, increase allowances, or spend GPU time without a discriminating question.
+An unaffordable preferred candidate alone is not a delegation-wide resource blocker and does not justify
+asking for more time while useful affordable work remains. Reuse reviews and knowledge instead of
+retraining completed units. If the host returns innovation_loop_finalize_with_remaining_time, new training
+admission is closed for the actual reserve; finish only bounded, useful analysis and preserve its limitations.
+A genuine independent platform/input/permission/resource blocker still stops autonomous work; never poll,
+fabricate progress, or override a user stop. At the deadline the host closes admissions and stops model continuation; an already admitted
 run may finish its complete frozen matrix within its own experiment/unit budgets. No new formal run after
 a pilot, repair/retry, candidate or model analysis is admitted after the deadline. Actual overrun remains charged.
 Deliver best comparable model and negative results;
@@ -519,7 +531,7 @@ causal scientific validity. Current loop state and remaining time override earli
             wall,gpu = training.account.usage(db, current['id'])
             if current['budget'] is None:
                 proposed = current['plan'].get('proposed_budget') or {}
-                reserve=min(300.,max(1.,doc['max_seconds']*0.05))
+                reserve=finalization_reserve_seconds(doc)
                 if left<=reserve:
                     raise Conflict('innovation_loop_finalize_with_remaining_time')
                 # The deadline closes admissions; this finite frozen allowance bounds drain.

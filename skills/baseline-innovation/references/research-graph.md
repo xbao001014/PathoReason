@@ -14,7 +14,7 @@
 - `content.kind=plan`：baseline_relevance、differences、method_kind、parent_model（experiment 引用及 unit_ids，单一父模型）、changed、fixed、controls、readouts、expected_seconds、stop_conditions。method_kind 取 routine_optimization / known_mechanism_adaptation / mechanism_hypothesis。parent 通常为对应假设；source_refs 引用推动方案产生的真实证据。
 - `content.kind=decision`：selected（计划节点及版本）、action、baseline_relevance、expected_information、expected_seconds、deferred（节点引用与暂缓原因）。action 为 deepen / add_control / repair_measurement / confirm / backtrack / explore。
 
-选择依据依次核对证据有效性、主线关联、尚未解决的不确定性、信息价值／提升潜力和成本。研究较弱参照模型时明确它对用户主基线的价值。预算包含实现、预实验、训练和分析，估计基于实际单元耗时；不以调低估计来绕过范围或训练额度。
+选择依据依次核对证据有效性、主线关联、尚未解决的不确定性、信息价值／提升潜力和成本。研究较弱参照模型时明确它对用户主基线的价值。预算包含实现、预实验、训练和分析，估计基于实际单元耗时；不以调低估计来绕过范围或训练额度。首选完整候选超过剩余窗口时保存暂缓原因，改选仍有判别价值、成本可负担的方案或证据范围明确的筛选子集；缺少的种子／对照继续保留为限制，不能据此宣布确认达标。宿主收尾窗口取可信 resources 字段，不以某个大方案的成本代替。
 
 ## 绑定与执行
 

@@ -26,6 +26,11 @@ def remaining_seconds(doc, **clock):
     return max(0., doc['max_seconds'] - used_seconds(doc, **clock))
 
 
+def finalization_reserve_seconds(doc):
+    """Host admission reserve, not the estimate of any particular candidate."""
+    return min(300., max(1., doc['max_seconds'] * 0.05))
+
+
 def experiment_limit(db, experiment_id):
     """Legacy experiments have no parent limit. Membership cannot be forged by tasks."""
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='innovation_loop_experiments'").fetchone():
