@@ -17,7 +17,17 @@
 .stage-reminder>span{display:none;}
 .stage-reminder button,.stage-setup>button{min-height:38px;padding:8px 16px;border-radius:var(--radius-buttons);font-size:14px;white-space:nowrap;}
 /* The current action is separate from supporting flows and history. */
-.stage-content{position:absolute;right:0;top:calc(100% + 8px);z-index:12;box-sizing:border-box;width:520px;max-width:100%;max-height:min(68dvh,680px);padding:var(--card-padding);display:flex;flex-direction:column;gap:var(--card-gap);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;border:1px solid var(--line);border-radius:var(--radius-cards);background:var(--color-paper);box-shadow:var(--shadow-card);font-size:var(--text-body);line-height:1.65;overflow-wrap:anywhere;}
+.stage-content{position:absolute;right:0;top:calc(100% + 8px);z-index:12;box-sizing:border-box;width:520px;max-width:100%;max-height:min(68dvh,680px);padding:var(--spacing-8);display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius-cards);background:var(--color-paper);box-shadow:var(--shadow-card);font-size:var(--text-body);line-height:1.65;overflow-wrap:anywhere;}
+/* Keep the scrollbar inside the rounded frame and retain the card's total padding. */
+.stage-content-scroll{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;gap:var(--card-gap);padding:calc(var(--card-padding) - var(--spacing-8));overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;border-radius:calc(var(--radius-cards) - var(--spacing-8));scrollbar-width:thin;scrollbar-color:var(--color-control-border) transparent;}
+.stage-content-scroll:focus-visible{outline:2px solid var(--color-control-border);outline-offset:-2px;}
+.stage-content-scroll::-webkit-scrollbar{width:8px;height:8px;}
+.stage-content-scroll::-webkit-scrollbar-track,.stage-content-scroll::-webkit-scrollbar-corner{background:transparent;}
+.stage-content-scroll::-webkit-scrollbar-thumb{background:var(--color-control-border);border:2px solid transparent;background-clip:padding-box;border-radius:var(--radius-buttons);}
+.stage-content-scroll::-webkit-scrollbar-thumb:hover{background-color:var(--color-text-muted);}
+.stage-content-scroll::-webkit-scrollbar-button{display:none;}
+@supports selector(::-webkit-scrollbar){.stage-content-scroll{scrollbar-width:auto;scrollbar-color:auto;}}
+@media(forced-colors:active){.stage-content-scroll{scrollbar-color:auto;}}
 .stage-content p{margin:0;}.stage-content h3,.stage-content h4{margin:0;line-height:1.5;}.stage-content h3{font-size:var(--text-body-lg);font-weight:var(--weight-primary);}.stage-content h4{font-size:var(--text-body);font-weight:var(--weight-primary);}
 .stage-entry{display:flex;flex-direction:column;align-items:flex-start;gap:var(--spacing-12);padding-bottom:var(--card-gap);border-bottom:1px solid var(--line);}.stage-entry button{min-height:40px;padding:10px 16px;}.stage-entry p,.stage-status-note,.stage-footnote{font-size:var(--text-caption);color:var(--color-text-secondary);line-height:1.65;}.stage-empty{display:grid;gap:var(--spacing-20);}.stage-support{display:grid;gap:var(--spacing-16);padding-top:var(--card-gap);border-top:1px solid var(--line);}
 .stage-disclosure{min-width:0;border:1px solid var(--line);border-radius:var(--radius-cards);background:var(--color-paper);}

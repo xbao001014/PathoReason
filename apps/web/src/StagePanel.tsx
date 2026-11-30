@@ -29,6 +29,7 @@ export function StagePanel({cid,readOnly,running,onNavigate,onChange,onError}:{c
   <button type="button" className={'stage-toggle status-'+statusTone(!value?'unknown':ready||reviewPending||legacyDraft?'pending':done?'completed':'running')} ref={trigger} aria-controls={contentId} aria-expanded={expanded} onClick={()=>setExpanded(x=>!x)}><span title={value?.stage_label}>{value?`${stages.findIndex(s=>s[0]===value.stage_id)+1}/5 · ${value.stage_label}`:'关联研究阶段'}</span><span className={'stage-state'+(!ready&&!reviewPending&&!legacyDraft&&!done&&owner?' stage-state-current':'')+' status-text status-'+statusTone(ready||reviewPending||legacyDraft?'pending':done?'completed':'running')}>{value?(ready?'待切换会话':reviewPending?'待作者审核':legacyDraft?'待进入作者审核':done?'阶段交付完成':owner?'当前阶段':'其他会话正在推进'):''}</span><svg className="stage-chevron" data-expanded={expanded} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
   {ready&&<div className="stage-reminder" role="status"><span>本阶段已交付 · 下一阶段：{value!.next_stage_label}</span>{!readOnly&&<button type="button" className="primary-button" disabled={busy||running} onClick={()=>act('switch')}>{busy?'正在交接…':'切换并继续'}</button>}</div>}
   {expanded&&<div className="stage-content" id={contentId}>
+   <div className="stage-content-scroll" role="region" aria-label="阶段交接内容" tabIndex={0}>
    {ready&&<p className="stage-next">本阶段已交付 · 下一阶段：{value!.next_stage_label}</p>}
    {!value?<div className="stage-empty"><p>选择当前所处环节。历史环节不会被自动标为完成。</p>{!readOnly&&<div className="stage-setup"><ComposerSelect label="当前研究阶段" variant="form" value={stage||'data'} options={stages.map(([value,label])=>({value,label}))} onChange={v=>setStage(v as StageAssign['stage_id'])}/><button className="primary-button" disabled={busy||running} onClick={()=>act('assign')}>关联当前会话</button></div>}</div>:<>
     {owner&&!readOnly&&value.can_open_conversation&&<div className="stage-entry"><button className="primary-button" disabled={busy||running} onClick={()=>act('new-conversation')}>{busy?'正在交接…':value.stage_id==='manuscript'?'新建稿件对话并交接':'新建本阶段对话并交接'}</button><p>带入已有成果与摘要，保留原会话和额度。新建时不启动 Agent。</p></div>}
@@ -47,6 +48,7 @@ export function StagePanel({cid,readOnly,running,onNavigate,onChange,onError}:{c
      {(value.history||[]).length>0&&<StageDisclosure title="阶段交接记录" meta={`${(value.history||[]).length} 条`}><ul className="stage-history-list">{(value.history||[]).map((h,i)=><li key={i}><button className="text-link" onClick={()=>onNavigate(String(h.conversation_id))}>{stages.find(s=>s[0]===h.stage_id)?.[1]||String(h.stage_id)} · {h.kind==='revision_requested'?'补充修订':'历史会话'}</button></li>)}</ul></StageDisclosure>}
     </div>
    </>}
+   </div>
   </div>}
  </section>;
 }

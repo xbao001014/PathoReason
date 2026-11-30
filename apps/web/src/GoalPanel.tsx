@@ -15,6 +15,7 @@ import {formalApi} from './FormalStudy';
 import {statusTone} from './status';
 import './goals.css';
 import {TrainingPanel,type TrainingSection} from './TrainingPanel';
+import {trainingWaitPresentation,type TrainingSummary} from './goalTrainingStatus';
 type PanelModule='review'|'goal'|'loop'|TrainingSection;
 const moduleLabels:Record<PanelModule,[string,string]>={loop:['自主研究','研究'],review:['稿件审核','审核'],goal:['任务进度','任务'],plan:['训练方案','方案'],budget:['训练预算','预算'],history:['执行记录','记录']};
 
@@ -29,14 +30,15 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  const review=manuscript?stage.manuscript_review as unknown as ManuscriptView|undefined:undefined;
  const reviewTab=useRef<HTMLButtonElement>(null),heading=useRef<HTMLButtonElement>(null),reviewPanel=useRef<HTMLDivElement>(null);
  const controlInFlight=useRef(false);
- const [trainingStatus,setTrainingStatus]=useState('');
+ const [training,setTraining]=useState<TrainingSummary>({status:'',runId:null});
+ const trainingStatus=training.status;
  const [loopSummary,setLoopSummary]=useState<LoopSummary|null>(null);
  const [context,setContext]=useState<ContextView|null>(null);
  const bodyId=useId(),[expanded,setExpanded]=useState(false);
  const [module,setModule]=useState<PanelModule>('goal'),moduleChosen=useRef(false);
  const [goal,setGoal]=useState<GoalView|null>(null),[busy,setBusy]=useState(false),[editing,setEditing]=useState(false),[objective,setObjective]=useState('');
  useEffect(()=>{let live=true;setGoal(null);setEditing(false);async function refresh(){try{const v=await formalApi<GoalView|null>('/conversations/'+cid+'/goal');if(live)setGoal(v);}catch{/* Conversation removal is handled by the parent. */}}refresh();const timer=setInterval(refresh,2000);return()=>{live=false;clearInterval(timer);};},[cid,budgetRefresh]);
- useEffect(()=>{setExpanded(false);setModule('goal');moduleChosen.current=false;},[cid]);
+ useEffect(()=>{setExpanded(false);setModule('goal');setTraining({status:'',runId:null});moduleChosen.current=false;},[cid]);
  useEffect(()=>{setEditing(false);},[cid,goal?.id]);
  const [budgetState,setBudgetState]=useState<BudgetSettingsView|null>(null);
  useEffect(()=>{let live=true;setBudgetState(null);if(!goal||!['paused','blocked','budget_exhausted'].includes(goal.state))return;async function refresh(){try{const v=await formalApi<BudgetSettingsView>('/conversations/'+cid+'/budget-settings');if(live)setBudgetState(v);}catch{}}void refresh();const timer=setInterval(refresh,5000);return()=>{live=false;clearInterval(timer);};},[cid,goal?.state,budgetRefresh]);
@@ -47,7 +49,7 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  const guidance=replyReady&&latestTurn.guidance?.source_turn_id===goal?.last_turn_id&&latestTurn.guidance.status==='available'&&latestTurn.guidance.options.length?latestTurn.guidance:null;
  const needsAttention=awaitingReply||needsContext||goal?.state==='blocked'||goal?.state==='budget_exhausted';
  useEffect(()=>{if(needsAttention){setExpanded(true);setModule('goal');}else if(review?.pending){setExpanded(true);setModule('review');}},[needsAttention,review?.pending?.id]);
- useEffect(()=>{if(manuscript){setTrainingStatus('');setModule(needsAttention?'goal':'review');moduleChosen.current=false;}},[manuscript]);
+ useEffect(()=>{if(manuscript){setTraining({status:'',runId:null});setModule(needsAttention?'goal':'review');moduleChosen.current=false;}},[manuscript]);
  useEffect(()=>{const open=(event:Event)=>{if((event as CustomEvent).detail!==cid||!review)return;setExpanded(true);setModule('review');requestAnimationFrame(()=>{reviewTab.current?.focus({preventScroll:true});if(reviewPanel.current)reviewPanel.current.scrollTop=0;});};window.addEventListener('pathoreason:open-manuscript-review',open);return()=>window.removeEventListener('pathoreason:open-manuscript-review',open);},[cid,Boolean(review)]);
  useEffect(()=>{let live=true;setContext(null);if(!needsContext)return;async function refresh(){try{const res=await fetch('/api/v1/conversations/'+cid+'/context');if(res.ok&&live)setContext(await res.json());}catch{}}refresh();const timer=setInterval(refresh,2500);return()=>{live=false;clearInterval(timer);};},[cid,needsContext,budgetRefresh]);
  async function recover(action:'compact'|'reconcile'|'new_conversation'){
@@ -77,12 +79,14 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  const projectExhausted=context?.project_turns_remaining===0||context?.project_agent_seconds_remaining===0;
  const pendingContext=goal?.reason==='context_recovery_running'||context?.operations?.some(o=>o.status==='running');
  const reconcile=context?.operations?.some(o=>o.status==='recovery_required')||context?.source==='post_compaction_bytes_estimate'||goal?.reason==='context_usage_unverified'||goal?.reason==='context_operation_unresolved';
- const statusLabel=goal?.reason==='innovation_loop_user_finish'?'用户已结束':guidance?(guidance.kind==='clarification'?'需要选择':'待你确认'):goal?.reason==='goal_permissions_updated'?'权限待复核':goal?.continued_in?'已换窗接续':needsContext?(pendingContext?'正在恢复上下文':'上下文待恢复'):goal?.state==='completed'&&goal.completion_scope==='answer_only'?'已回答':labels[goal?.state||''];
+ const trainingWait=trainingWaitPresentation(goal,training);
+ const mergeTrainingWait=showTraining&&trainingWait.mergeWithTraining&&!needsContext&&!goal?.scope_recovery&&!goal?.continued_in;
+ const statusLabel=goal?.reason==='innovation_loop_user_finish'?'用户已结束':guidance?(guidance.kind==='clarification'?'需要选择':'待你确认'):goal?.reason==='goal_permissions_updated'?'权限待复核':goal?.continued_in?'已换窗接续':needsContext?(pendingContext?'正在恢复上下文':'上下文待恢复'):goal?.state==='completed'&&goal.completion_scope==='answer_only'?'已回答':trainingWait.label||labels[goal?.state||''];
  const compactStatus=goal?.reason==='innovation_loop_user_finish'?'用户已结束':goal?.state==='completed'&&goal?.completion_scope!=='answer_only'?'报告完成':goal?.state==='cancelled'?'已取消':goal?.state==='budget_exhausted'?'额度用完':statusLabel;
  const loopOwnsGoal=Boolean(loopSummary&&!['completed','target_met','time_exhausted','cancelled'].includes(loopSummary.state));
  const modules:PanelModule[]=[...(review?['review' as const]:[]),...(goal?['goal' as const]:[]),...(showTraining&&trainingStatus?['loop' as const,'plan' as const,'budget' as const,'history' as const]:[])];
  const selectedModule=modules.includes(module)?module:modules[0]||'goal';
- const summary=goal?.scope_recovery?'此前选项将本轮限制为仅对话，文件操作未开放；工具自动批准设置仍然有效。':goal?(reasons[goal.reason||'']||goal.summary||goal.objective):'';
+ const summary=goal?.scope_recovery?'此前选项将本轮限制为仅对话，文件操作未开放；工具自动批准设置仍然有效。':goal?((needsContext?reasons[goal.reason||'']:trainingWait.description)||reasons[goal.reason||'']||goal.summary||goal.objective):'';
  const panelLabel=manuscript?'稿件审核与任务进度':'任务进度与训练';
  const reviewStatus=review?.status==='awaiting_review'?'待你审阅':review?.index===5?'交付已确认':running||goal?.state==='active'?'正在准备':'待准备';
  const windowUsed=goal?(goal.turns_used??0)-(goal.turn_window?.start_turns??0):0;
@@ -115,7 +119,7 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
    </div>
    {showTraining&&<div className="goal-module-panel" role="tabpanel" id={bodyId+'-loop'} aria-labelledby={bodyId+'-tab-loop'} hidden={selectedModule!=='loop'}><InnovationLoopPanel cid={cid} visible={expanded&&selectedModule==='loop'} running={running} readOnly={readOnly} selection={selection} onNavigate={onNavigate} onChange={onChange} onStatus={setLoopSummary}/></div>}
    {showTraining&&<div className="goal-module-panel" role="tabpanel" id={bodyId+'-training'} aria-labelledby={bodyId+'-tab-'+(selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'?'plan':selectedModule)} hidden={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'}>
-    <TrainingPanel key={cid} cid={cid} readOnly={readOnly} onStatus={setTrainingStatus} section={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'?'plan':selectedModule} onSectionChange={chooseModule}/>
+    <TrainingPanel key={cid} cid={cid} readOnly={readOnly} onStatus={setTraining} section={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'?'plan':selectedModule} onSectionChange={chooseModule}/>
    </div>}
   </div>
   <div className="goal-heading">
@@ -123,7 +127,7 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
     {review&&<><span className={'goal-state goal-review-state status-text status-'+statusTone(review.status==='awaiting_review'?'pending':review.index===5?'completed':reviewStatus==='正在准备'?'running':'unknown')} title={'稿件审核 · '+review.label+' · '+reviewStatus}><span className="goal-state-dot" aria-hidden="true"/><span>稿件审核 · {reviewStatus}</span></span><span className="goal-review-node" title={review.label}>{review.label}</span></>}
     {loopSummary&&<span className={'goal-state status-text status-'+statusTone(loopSummary.state)}><span className="goal-state-dot" aria-hidden="true"/><span>自主研究 · 第 {Math.max(1,loopSummary.rounds)} 轮 · 剩余 {Math.max(0,Math.ceil(loopSummary.remaining/60))} 分钟</span></span>}
     {showTraining&&trainingStatus&&!loopSummary&&<span className={'goal-state status-text status-'+statusTone(trainingStatus)}><span className="goal-state-dot" aria-hidden="true"/><span>{{draft:'待确认训练方案',ready:'训练待启动',queued:'训练排队中',running:'训练中',waiting_resource:'等待训练资源',stopping:'训练正在停止',stopped:'训练已停止',failed:'训练需要修复',budget_exhausted:'训练预算耗尽',needs_reconciliation:'训练结果待核对',completed:'训练矩阵已完成',cancelled:'训练已取消'}[trainingStatus]||trainingStatus}</span></span>}
-    {goal&&<>{(!manuscript||['paused','blocked','budget_exhausted','cancelled'].includes(goal.state)||needsContext)&&<span className={'goal-state status-text status-'+statusTone(goal.state)} title={statusLabel}><span className="goal-state-dot" aria-hidden="true"/><span>{compactStatus}</span></span>}<span className="goal-usage" title={'本目标累计 '+goal.turns_used+' 回合；项目总额度与已用时间保留'}>{goal.turn_limit_mode==='project'?'共用项目额度':`${goal.turn_window?'本节点 ':''}${windowUsed} / ${goal.max_turns} 回合`}</span></>}
+    {goal&&<>{!mergeTrainingWait&&(!manuscript||['paused','blocked','budget_exhausted','cancelled'].includes(goal.state)||needsContext)&&<span className={'goal-state status-text status-'+statusTone(goal.state)} title={statusLabel}><span className="goal-state-dot" aria-hidden="true"/><span>{showTraining&&trainingStatus&&!trainingWait.label?'Agent · ':''}{compactStatus}</span></span>}<span className="goal-usage" title={'本目标累计 '+goal.turns_used+' 回合；项目总额度与已用时间保留'}>{goal.turn_limit_mode==='project'?'共用项目额度':`${goal.turn_window?'本节点 ':''}${windowUsed} / ${goal.max_turns} 回合`}</span></>}
     <svg className="goal-heading-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
    </button>
   </div>
