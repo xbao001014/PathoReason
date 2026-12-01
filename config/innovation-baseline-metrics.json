@@ -1,0 +1,7 @@
+{
+  "schema": "pathoreason.baseline-metric-profiles/1",
+  "metrics": [
+    {"name": "macro_auc", "file": "metrics.json", "path": ["best_val_macro_auc"], "direction": "maximize"},
+    {"name": "macro_auc", "file": "best-epoch.json", "path": ["validation_macro_auc"], "direction": "maximize"}
+  ]
+}

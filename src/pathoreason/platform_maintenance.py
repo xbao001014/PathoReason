@@ -81,7 +81,7 @@ class PlatformMaintenance:
         paths=set()
         for directory in ['src/pathoreason','tests']:
             paths.update(p.relative_to(self.root).as_posix() for p in (self.root/directory).rglob('*.py'))
-        for name in ['scripts/service.py','scripts/platform_maintenance_worker.py','config/platform-maintenance.json']:
+        for name in ['scripts/service.py','scripts/platform_maintenance_worker.py','config/platform-maintenance.json','config/innovation-baseline-metrics.json']:
             if (self.root/name).exists():paths.add(name)
         result={};total=0
         for name in sorted(paths):

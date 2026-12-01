@@ -13,6 +13,7 @@ from .innovation_loop_budget import TERMINAL, remaining_seconds, used_seconds, r
 from .innovation_loop_contracts import LoopView,LoopMetric,LoopBaseline
 from .innovation_loop_store import LoopStore
 from .innovation_loop_inputs import derived_inputs, science_digest
+from .innovation_baselines import metric_profiles,group_key,discover_metric
 from .training_contracts import TrainingBudget
 from .training_files import canonical, relative, file_digest
 
@@ -155,19 +156,22 @@ class InnovationLoops:
         return anchor, boundary
 
     def baselines(self, cid):
-        pid=self.s.formal.mode(cid)['project_id'];result=[];metric=LoopMetric()
+        pid=self.s.formal.mode(cid)['project_id'];result=[];profiles=metric_profiles()
         for v in self.s.training.list(pid):
             if v.plan.purpose!='formal':continue
             raw=self.s.training.account.view(v.id,pid);groups={}
             for unit in raw['plan']['units']:
-                if unit['phase']!='fit':continue
-                parameters={k:x for k,x in unit['parameters'].items() if k not in ('seed','fold','run')}
-                groups.setdefault(canonical_digest(parameters),[]).append(unit)
-            for key,units in groups.items():
-                try:score=read_metrics(self.s.training,raw,[u['id'] for u in units],metric.model_dump())
+                if unit['phase']=='fit':groups.setdefault(group_key(unit),[]).append(unit)
+            for group,units in groups.items():
+                try:found=discover_metric(self.s.training,raw,units,profiles,read_metrics)
                 except (ValueError,Conflict,OSError,KeyError):continue
+                if found is None:continue
+                metric,score=found
+                key=canonical_digest(dict(group=group,metric=metric.model_dump()))
+                label=units[0]['label']+(f" 等 {len(units)} 次拟合" if len(units)>1 else '')
                 result.append(LoopBaseline(key=v.id+'_'+key[:12],experiment_id=v.id,unit_ids=[u['id'] for u in units],
-                    title=v.plan.title,model=str(units[0]['parameters'].get('model_name',units[0]['parameters'].get('model',units[0]['label']))),
+                    title=v.plan.title+' · '+label,
+                    model=str(units[0]['parameters'].get('model_name',units[0]['parameters'].get('model',units[0]['label']))),
                     mean=score['mean'],metric=metric))
         return result
 
