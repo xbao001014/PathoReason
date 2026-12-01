@@ -154,6 +154,7 @@ async def lifespan(app):
 
 app=FastAPI(title='PathoReason',version='0.6.15',lifespan=lifespan)
 from .read_transport import ReadTransportMiddleware
+from .platform_maintenance import MaintenanceTool, MaintenanceRecovery
 app.add_middleware(ReadTransportMiddleware)
 def service():return app.state.service
 
@@ -447,7 +448,30 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.87-p5-goal-host-progress'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.88-p5-platform-maintenance'}
+
+@app.get('/api/v2/platform-maintenance/runtime')
+async def maintenance_runtime():return service().maintenance.runtime()
+
+@app.post('/internal/platform-maintenance',include_in_schema=False)
+async def maintenance_tool(body:MaintenanceTool,request:Request):
+    expected='Bearer '+service().guidance.token()
+    if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'maintenance_bridge_auth_required')
+    async with service().lock:return await asyncio.to_thread(service().maintenance.call,body)
+
+@app.post('/api/v2/conversations/{cid}/platform-maintenance')
+async def maintenance_recovery(cid:str,body:MaintenanceRecovery):
+    async with service().lock:
+        result=await asyncio.to_thread(service().maintenance.recover_goal,cid,body)
+        service().goals.start()
+        return result
+
+@app.get('/api/v2/conversations/{cid}/platform-maintenance/{rid}')
+async def maintenance_status(cid:str,rid:str):
+    conversation=service().store.conversation(cid)
+    job=service().maintenance.get(rid,conversation['project_id'])
+    if job['conversation_id']!=cid:raise Missing('platform_maintenance_not_found')
+    return service().maintenance.view(job)
 @app.get('/api/v1/research-projects',response_model=list[ManagedProject])
 async def projects(include_archived:bool=False):return service().projects.list(include_archived)
 @app.get('/api/v1/research-projects/{pid}/lifecycle',response_model=ProjectLifecycleView)

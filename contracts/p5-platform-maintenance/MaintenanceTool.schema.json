@@ -1,0 +1,72 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "turn_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Turn Id",
+      "type": "string"
+    },
+    "grant": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Grant",
+      "type": "string"
+    },
+    "operation": {
+      "pattern": "^(request|inspect)$",
+      "title": "Operation",
+      "type": "string"
+    },
+    "request_key": {
+      "anyOf": [
+        {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Request Key"
+    },
+    "components": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Components",
+      "type": "array"
+    },
+    "reason": {
+      "default": "",
+      "maxLength": 600,
+      "title": "Reason",
+      "type": "string"
+    },
+    "maintenance_id": {
+      "anyOf": [
+        {
+          "pattern": "^maint_[0-9a-f]{32}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Maintenance Id"
+    }
+  },
+  "required": [
+    "turn_id",
+    "grant",
+    "operation"
+  ],
+  "title": "MaintenanceTool",
+  "type": "object"
+}

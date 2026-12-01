@@ -1,0 +1,15 @@
+{
+  "schema": "pathoreason.platform-maintenance/1",
+  "deadline_seconds": 600,
+  "test_timeout_seconds": 240,
+  "components": {
+    "training_gpu_pilot": {
+      "paths": ["src/pathoreason/training_gpu_pilot.py", "src/pathoreason/gpu_pilot_data.py", "src/pathoreason/mil_gpu_pilot.py", "tests/test_gpu_pilot*.py"],
+      "tests": ["tests/test_gpu_pilot.py", "tests/test_gpu_pilot_mixed.py"]
+    },
+    "goal_control": {
+      "paths": ["src/pathoreason/goals.py", "src/pathoreason/goal_progress.py", "tests/test_goal*.py"],
+      "tests": ["tests/test_goals.py", "tests/test_goal_scope.py", "tests/test_goal_host_progress.py"]
+    }
+  }
+}

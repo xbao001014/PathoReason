@@ -61,6 +61,8 @@ class Service:
         self.budgets=BudgetSettings(self)
         from .innovation_loops import InnovationLoops
         self.loops=InnovationLoops(self)
+        from .platform_maintenance import PlatformMaintenance
+        self.maintenance=PlatformMaintenance(self)
     def seed(self):
         if self.store.projects(include_removed=True) or self.config.get("seed_legacy") is False:return
         sample=json.loads((ROOT/'contracts/examples/cesc-reading.json').read_text())
@@ -251,6 +253,7 @@ class Service:
         self.goals.recover_interrupted_context()
         for row in self.store.active():self.schedule(row['id'])
         self.goals.start()
+        self.maintenance.recover()
     async def close(self):
         self.stopping=True
         await self.goals.close()
@@ -270,7 +273,7 @@ class Service:
             evidence.append(item)
         return evidence
     def prompt(self,row):
-        return self._prompt(row)+self.titles.prompt(row)+self.loops.prompt(row['id'])+self.goals.continuation_prompt(row['id'])+(
+        return self._prompt(row)+self.titles.prompt(row)+self.loops.prompt(row['id'])+self.maintenance.prompt()+self.goals.continuation_prompt(row['id'])+(
             '\nPublic reply policy: Keep reasoning and deliberation out of public text. '
             'Use tools directly without narrating plans, self-talk or step-by-step analysis. '
             'In your final reply, concisely state verified results, limitations, artifact links and the next action or a necessary question, in Chinese. '

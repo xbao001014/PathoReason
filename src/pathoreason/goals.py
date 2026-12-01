@@ -39,14 +39,14 @@ class GoalEvidence(BaseModel):
 
 class GoalWait(BaseModel):
     model_config = ConfigDict(extra='forbid')
-    kind: Literal['synthetic_run','training_run']
+    kind: Literal['synthetic_run','training_run','platform_maintenance']
     run_id: Identifier
 
 
 class GoalBlocker(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     kind: Literal['platform', 'permission', 'input', 'resource']
-    capability: Literal['training_execution'] | None = None
+    capability: Literal['training_execution','platform_maintenance'] | None = None
     required_action: str = Field(min_length=1, max_length=600)
 
     @model_validator(mode='after')
@@ -469,8 +469,11 @@ class Goals:
         if body.outcome=='completed' and not verified and not body.answer_only:
             raise ValueError('goal_completion_evidence_required')
         if body.wait_for:
-            view = self.s.training.run_view(row['project_id'],body.wait_for.run_id) if body.wait_for.kind=='training_run' else self.s.business.inspect(row['project_id'])
-            if view.run_id != body.wait_for.run_id:raise Conflict('goal_wait_run_not_registered')
+            if body.wait_for.kind=='platform_maintenance':
+                self.s.maintenance.validate_wait(row,body.wait_for.run_id)
+            else:
+                view = self.s.training.run_view(row['project_id'],body.wait_for.run_id) if body.wait_for.kind=='training_run' else self.s.business.inspect(row['project_id'])
+                if view.run_id != body.wait_for.run_id:raise Conflict('goal_wait_run_not_registered')
         payload['verified_evidence'] = verified
         with self.s.store.connect(True) as db:
             link = self._check_checkpoint(db, row, body)
@@ -541,7 +544,7 @@ class Goals:
             'For blocked outcomes include blocker={kind:platform|permission|input|resource,required_action:one concrete remedy}; for the unavailable training backend also set capability=training_execution. '
             'Distinguish a platform capability gap from missing user permission. Set capability=training_execution only when the CURRENT authorized goal requires training launch. For preparation-only goals, explain the later launch gap separately and use permission blockers for denied preparation tools; do not require a training backend to resume preparation. Complete a preparation-only goal only when its actual deliverables are verified. Do not ask for launch approval while the platform cannot launch. '
             'A goal_outside_turn_scope error means the frozen turn cannot access that evidence, not that the goal is detached. Do not report missing user tool permission when the turn execution scope is dialogue. Correct the checkpoint within this turn: blocked with blocker kind=input and no out-of-scope file/task/run evidence, explain the scope mismatch. Never silently widen scope. Repeated absent/unchanged evidence triggers a bounded stop. No budget is reset. '
-            'waiting needs wait_for={kind:synthetic_run or training_run,run_id:...} from a real registered platform run; '
+            'waiting needs wait_for={kind:synthetic_run, training_run or platform_maintenance,run_id:...} from a real registered host run; '
             'Check current training-execution readiness; never invent a run or poll training with the model. '
             'After a checkpoint finish briefly with progress; automatic continuation is handled by the controller.\n')
 
@@ -922,6 +925,11 @@ class Goals:
                 except (Missing,Conflict,Gone):
                     self._set_state(goal,'paused','conversation_unavailable');continue
                 if goal['state']=='waiting':
+                    if goal['wait_for']['kind']=='platform_maintenance':
+                        try:self.s.maintenance.settle(goal)
+                        except (Missing,Conflict,ValueError,OSError):
+                            self._set_state(goal,'blocked','goal_platform_maintenance_invalid')
+                        continue
                     if goal['wait_for']['kind']=='training_run':
                         try:view=await asyncio.to_thread(self.s.training.run_view,goal['project_id'],goal['wait_for']['run_id'])
                         except (Missing,ValueError):

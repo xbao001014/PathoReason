@@ -80,10 +80,15 @@ def prepare_pilot(training,pid,cid,body,actor):
     spec=GpuPilotSpec(parent_experiment_id=parent['id'],parent_plan_digest=parent['plan_digest'],
                       profiles=[GpuExecutionProfile(**p) for p in profiles])
     raw=json.loads(json.dumps(plan));raw.update(title='GPU性能预实验 · '+plan['title'][:135],purpose='gpu_pilot',
-        gpu_pilot=spec.model_dump(),execution_profiles=None,protocol='只读取所登记的训练子样本，独立模型/优化器试跑；不执行正式epoch，不读取验证/测试特征。比较吞吐、显存和数值差异后冻结执行配置。')
+        evaluation='development_only',gpu_pilot=spec.model_dump(),execution_profiles=None,
+        protocol='只读取所登记的训练子样本，独立模型/优化器试跑；不执行正式epoch，不读取验证/测试特征。比较吞吐、显存和数值差异后冻结执行配置。')
     files={f['id']:f for f in raw['inputs']};needed=set()
+    # A formal plan can contain fit and sealed-test evaluate units. The pilot
+    # only measures fit units and leaves the parent's full matrix untouched.
+    fit_units=[u for u in raw['units'] if u.get('phase')=='fit']
+    if not fit_units:raise ValueError('gpu_pilot_fit_required')
+    raw['units']=fit_units
     for unit in raw['units']:
-        if unit['phase']!='fit':raise ValueError('gpu_pilot_fit_only')
         samples=choose_samples(raw['inputs'],unit['split_input_id'],spec.sample_bags)
         unit.update(entrypoint='gpu_pilot_runner.py',output_files=['gpu-pilot.json'],
                     pilot_samples=samples,input_ids=[unit['split_input_id'],*samples],depends_on=[],args=['{device}'])
@@ -119,7 +124,7 @@ def freeze_pilot(training,pid,cid,body,actor):
         require_conversation(training,db,pilot,pid,cid)
         for key in ['task_id','snapshot_id','environment_id','gpu_uuid','memory_gib']:
             if pilot['plan'][key]!=parent['plan'][key]:raise Conflict('gpu_pilot_execution_context_changed')
-        parents={u['id']:u for u in parent['plan']['units']}
+        parents={u['id']:u for u in parent['plan']['units'] if u.get('phase')=='fit'}
         if {u['id'] for u in pilot['plan']['units']}!=set(parents):raise Conflict('gpu_pilot_matrix_changed')
         for unit in pilot['plan']['units']:
             original=parents[unit['id']]

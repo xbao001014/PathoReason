@@ -1,0 +1,27 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": [
+        "synthetic_run",
+        "training_run",
+        "platform_maintenance"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "run_id": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Run Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "run_id"
+  ],
+  "title": "GoalWait",
+  "type": "object"
+}

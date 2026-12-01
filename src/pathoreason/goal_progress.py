@@ -60,6 +60,7 @@ def progress(service, db, tid):
     from .innovation_loop_progress import progress as loop_progress
 
     evidence, waiting = loop_progress(service, db, tid)
+    waiting = service.maintenance.for_turn(tid) or waiting
     # Graph delegations retain their stricter experiment/graph progress policy.
     loop = service.loops.for_turn(db, tid)
     if loop and loop['state'] == 'active' and loop.get('research_strategy', 'legacy') == 'graph':
