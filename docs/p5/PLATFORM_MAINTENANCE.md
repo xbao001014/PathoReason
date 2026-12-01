@@ -29,3 +29,17 @@
 ## 验证记录
 
 本机 20 项维护工程回归通过，包括真实隔离子 API 的进程重载、数据库备份、固定测试子进程及 HTTP 加载摘要核验；暂停/取消/目标更换、重复请求、伪造或变更回执、源码漂移、超时和未知重载结果均覆盖。它不等于目标基模已自主选用维护工具或完成科学实验。服务器回归、实际部署及原目标接续结果待目标环境验证，原始证据目录 `/data/bxn/PathoReason-dev/acceptance/platform-maintenance-20261201/`。
+
+### 服务器部署与真实目标接续验收
+
+公共源码提交 `94dc350`，开发 API 8526 已发布 `0.6.88-p5-platform-maintenance`；私有开关仅在开发部署启用。195 项服务器工程回归通过、1 项显式 Torch 集成因未指定独立运行时跳过；维护模块最终复验 20 项通过，真实维护 worker 又独立执行 28 项 GPU pilot 固定 CPU 回归并通过。38 个原生目录刷新后 dialogue MCP connected，开发桥接实际导出 maintenance，正式会话权限允许该工具。
+
+部署前后 76 张业务表及 16,767 个研究文件保护记录一致；三个无关未提交文件保持，原生 PID 870750 / identity 192440526 与稳定交付应用/原生进程均未改变。只重载开发应用，PID 2777081 / identity 297111662；实际加载摘要 `fd7ccaefc3b26562eec4a56cb8ff65eb1440119feb834e12cfef2cae65667c7f` 与候选一致。无数据库迁移、覆盖恢复或预算重置。
+
+开发助手通过公开恢复入口，将旧平台阻塞纳入维护任务 `maint_597c8e157a1e83e0572b3cbd41d6fa2b`。补丁在首次功能部署中已加载，worker 独立测试并核验当前加载版本后完成，没有重复重载。控制器从精确来源回合自动派发 `turn_4912c085471443d49cd9727b1936bcf0`，来源为 goal，原目标累计从 6 轮变为 7 轮，40 轮/7,200 秒项目预算保持，累计 Agent 计费时间 1,450.965064 秒。没有伪造用户消息或代改研究输出。
+
+真实 Agent 初次请求维护返回 `maintenance_no_unloaded_changes`，原始错误已保留；随后它自主核对现有版本和回归，成功对原正式计划创建 GPU pilot 草案 `exp_3ec2b7c007014b6b8ed8c5d83e251fe5`。正式父计划仍为完整 25 fit + 25 evaluate 与 independent_holdout，预实验仅 25 fit / development_only，参数与训练输入边界保持。目标停在 waiting_input 的首次预实验预算审批；两个实验均未授权、无 run_id、无训练尝试。此时需要用户批准独立计算预算是既有训练门禁，并非例行重启或继续的人工中转。
+
+这是已有平台阻塞经新 worker 核验后自动接续的真实行为验收；原 Agent 已修复补丁，开发助手部署并登记恢复，不能称为全程零人工干预。未来源补丁从原生 maintenance 请求触发独立重载的生命周期由工程/隔离进程测试覆盖，本次真实接续中没有需要重载的新候选，不能把它写成真实 Agent 完成了一次新源码部署。尚未开展预实验训练或科学结果验收。
+
+证据：`targeted.log`、`regressions.log`、`maintenance-final.log`、`before-deploy.json`、`after-deploy.json`、`bootstrap.json`、`native-tools.json`、`recovery-request.json`、`real-goal-resumption.json`、`maintenance-model-tool-feedback.json`、`research-boundaries-after-resumption.json`；签名 worker 回执及固定回归日志在开发数据 `runtime/platform-maintenance/`。保留已加载请求失败、原有失败回合及全部累计消耗。
