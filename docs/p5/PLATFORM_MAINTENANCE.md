@@ -28,7 +28,7 @@
 
 ## 验证记录
 
-本机 20 项维护工程回归通过，包括真实隔离子 API 的进程重载、数据库备份、固定测试子进程及 HTTP 加载摘要核验；暂停/取消/目标更换、重复请求、伪造或变更回执、源码漂移、超时和未知重载结果均覆盖。它不等于目标基模已自主选用维护工具或完成科学实验。服务器回归、实际部署及原目标接续结果待目标环境验证，原始证据目录 `/data/bxn/PathoReason-dev/acceptance/platform-maintenance-20261201/`。
+本机 20 项维护工程回归通过，包括真实隔离子 API 的进程重载、数据库备份、固定测试子进程及 HTTP 加载摘要核验；暂停/取消/目标更换、重复请求、伪造或变更回执、源码漂移、超时和未知重载结果均覆盖。它不等于目标基模已自主选用维护工具或完成科学实验。服务器回归、实际部署及原目标接续结果见下节，原始证据目录 `/data/bxn/PathoReason-dev/acceptance/platform-maintenance-20261201/`。
 
 ### 服务器部署与真实目标接续验收
 
@@ -43,3 +43,5 @@
 这是已有平台阻塞经新 worker 核验后自动接续的真实行为验收；原 Agent 已修复补丁，开发助手部署并登记恢复，不能称为全程零人工干预。未来源补丁从原生 maintenance 请求触发独立重载的生命周期由工程/隔离进程测试覆盖，本次真实接续中没有需要重载的新候选，不能把它写成真实 Agent 完成了一次新源码部署。尚未开展预实验训练或科学结果验收。
 
 证据：`targeted.log`、`regressions.log`、`maintenance-final.log`、`before-deploy.json`、`after-deploy.json`、`bootstrap.json`、`native-tools.json`、`recovery-request.json`、`real-goal-resumption.json`、`maintenance-model-tool-feedback.json`、`research-boundaries-after-resumption.json`；签名 worker 回执及固定回归日志在开发数据 `runtime/platform-maintenance/`。保留已加载请求失败、原有失败回合及全部累计消耗。
+
+本机早期回归曾因临时目录缺少文档/私有配置及本机 Python 冻结边界失败，未放宽冻结边界；原生工具白名单漏项在回归中发现并修复。原始本机工程日志另存 `local-engineering-logs.tar.gz`。上述 195 通过/1 跳过以服务器完整环境结果计数，重复复验不重复计入。
