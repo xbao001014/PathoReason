@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .contracts import canonical_digest
 from .persistence import now
 from .workbench_outcomes import project_outcomes, navigation_stage
+from .baseline_results import project_baseline_results
 
 STAGES = [('data','数据与任务'),('plan','研究方案'),('readiness','执行准备'),
           ('baseline','基线实验'),('innovation','创新方案'),('innovation_runs','创新实验'),
@@ -80,6 +81,7 @@ class ResearchWorkbenchView(BaseModel):
     notices: list[str]
     artifact_count: int
     outcomes: dict | None = None
+    baseline_results: list[dict] = Field(default_factory=list)
     execution_authority: Literal[False] = False
 
 
@@ -110,7 +112,7 @@ def stage_for(a,doc):
     if name in {'benchmark-plan','method-inventory','holdout-arithmetic','training-scope','regression-options'}:return 'plan','schema'
     if name=='innovation-proposal':return 'innovation','schema'
     if name in {'adapter-status','alignment-check','mil-preflight'}:return 'readiness','schema'
-    if name.startswith('smoke') or name=='block-results':return 'baseline','schema'
+    if name.startswith('smoke') or name in {'block-results','baseline-results'}:return 'baseline','schema'
     if name=='task-switch-audit':return 'analysis','schema'
     if a.get('kind')=='figure' and a.get('evidence_role')=='manuscript_review':return 'delivery','metadata'
     hint=navigation_stage(a)
@@ -198,6 +200,15 @@ def project_snapshot(service,pid):
         for table,key in [('research_workflows','research'),('manuscript_workflows','manuscript')]:
             row=db.execute('SELECT document FROM '+table+' WHERE project_id=?',(pid,)).fetchone() if table in tables else None
             platform[key]=json.loads(row[0]) if row else None
+        report_experiments={}
+        if 'training_experiments' in tables and 'training_attempts' in tables:
+            for eid,status,scope,cid,purpose in db.execute("SELECT id,json_extract(document,'$.status'),json_extract(document,'$.scope_digest'),json_extract(document,'$.conversation_id'),json_extract(document,'$.plan.purpose') FROM training_experiments WHERE project_id=?",(pid,)):
+                report_experiments[eid]={'experiment':{'id':eid,'project_id':pid,'status':status,'scope_digest':scope,'conversation_id':cid,'plan':{'purpose':purpose or 'formal','units':[]}},'attempts':[]}
+            for eid,uid,phase in db.execute("SELECT e.id,json_extract(u.value,'$.id'),json_extract(u.value,'$.phase') FROM training_experiments e,json_each(e.document,'$.plan.units') u WHERE e.project_id=?",(pid,)):
+                report_experiments[eid]['experiment']['plan']['units'].append({'id':uid,'phase':phase})
+            for eid,uid,status,scope,rid in db.execute("SELECT a.experiment_id,a.unit_id,json_extract(a.document,'$.status'),json_extract(a.document,'$.scope_digest'),json_extract(a.document,'$.run_id') FROM training_attempts a JOIN training_experiments e ON e.id=a.experiment_id WHERE e.project_id=?",(pid,)):
+                report_experiments[eid]['attempts'].append({'unit_id':uid,'status':status,'scope_digest':scope,'run_id':rid})
+        platform['training_records']=report_experiments
         platform['visible_conversations']={r[0] for r in db.execute('SELECT id FROM conversations WHERE project_id=? AND NOT EXISTS(SELECT 1 FROM conversation_deletions d WHERE d.conversation_id=conversations.id)',(pid,))}
     docs={};errors=[];used=0
     for a in artifacts:
@@ -219,7 +230,7 @@ def project_snapshot(service,pid):
     return build_projection(pid,artifacts,docs,turns,code_tasks,snapshots,errors,**platform)
 
 
-def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=(),*,research=None,manuscript=None,visible_conversations=None):
+def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=(),*,research=None,manuscript=None,visible_conversations=None,training_records=None):
     outcomes,platform_stages,platform_notices=project_outcomes(pid,artifacts,research,manuscript,visible_conversations)
     legacy=False
     if outcomes is None:
@@ -402,7 +413,9 @@ def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=
             'reported_results':[p for t in task_list for p in t['reported_results']],
             'exposures':[p for t in task_list for p in t['exposures']],'execution_state':'unknown'}
         task_list.insert(0,aggregate);default_task='project_outcomes'
-    payload={'outcomes':outcomes,'project_id':pid,'default_task_id':default_task,'tasks':task_list,
+    baseline_results,baseline_notices=project_baseline_results(pid,artifacts,docs,training_records,outcomes,visible_conversations)
+    warnings.extend(baseline_notices)
+    payload={'baseline_results':baseline_results,'outcomes':outcomes,'project_id':pid,'default_task_id':default_task,'tasks':task_list,
         'families':sorted(families.values(),key=lambda f:f['latest_order'],reverse=True),
         'changes':sorted(changes,key=lambda x:x['order'],reverse=True), 'activity':activity,
         'notices':warnings,'artifact_count':len(artifacts)}
