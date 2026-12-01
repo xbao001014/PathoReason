@@ -27,8 +27,9 @@ class ResearchGraph:
 
     def progress_hashes(self,db,tid,evidence):
         loop=self.loops.for_turn(db,tid)
-        if not loop or loop.get('research_strategy','legacy')!='graph':return {e['sha256'] for e in evidence}
-        hashes={e['sha256'] for e in evidence if e['kind'] in ('training_attempt','innovation_review','task_source_check')}
+        graph=loop and loop.get('research_strategy','legacy')=='graph'
+        hashes={e['sha256'] for e in evidence if e['kind']!='task_check'
+                and (not graph or e['kind'] in ('training_attempt','innovation_review','task_source_check'))}
         for item in evidence:
             if item['kind']!='task_check':continue
             row=db.execute('SELECT document FROM task_code_checks WHERE id=?',(item['id'],)).fetchone()

@@ -270,7 +270,7 @@ class Service:
             evidence.append(item)
         return evidence
     def prompt(self,row):
-        return self._prompt(row)+self.titles.prompt(row)+self.loops.prompt(row['id'])+(
+        return self._prompt(row)+self.titles.prompt(row)+self.loops.prompt(row['id'])+self.goals.continuation_prompt(row['id'])+(
             '\nPublic reply policy: Keep reasoning and deliberation out of public text. '
             'Use tools directly without narrating plans, self-talk or step-by-step analysis. '
             'In your final reply, concisely state verified results, limitations, artifact links and the next action or a necessary question, in Chinese. '

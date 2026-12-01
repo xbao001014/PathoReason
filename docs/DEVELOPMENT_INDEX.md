@@ -10,7 +10,7 @@
 | 前端布局、样式、交互 | [统一设计规范](../design.md) | [导航与滚动](p1/NAVIGATION_LAYOUT.md)、[视觉层级](p2/VISUAL_HIERARCHY.md)、[前端性能](p5/FRONTEND_PERFORMANCE.md)、[读取与缓存](p5/FRONTEND_READ_CACHE.md) |
 | 项目空间、会话管理、命名 | [创建与查找体验](p5/PROJECT_SPACE_EXPERIENCE.md)、[北京时间证据](p5/TIME_EVIDENCE.md)、[项目生命周期](p5/PROJECT_LIFECYCLE.md)、[会话生命周期](p5/CONVERSATIONS.md) | [归档标签](p5/CONVERSATION_ARCHIVE_TABS.md)、[会话命名](p5/CONVERSATION_TITLES.md)、[项目研究目标](p5/PROJECT_CONTEXT.md) |
 | 对话引导、等待输入、公开回复 | [任务节点引导](p5/TASK_GUIDANCE.md)、[等待回复入口](p5/WAITING_INPUT_ACTIONS.md) | [短句交互验证](p5/CONVERSATIONAL_INTERACTION.md)、[公开回复展示](p5/PUBLIC_REPLY_PRESENTATION.md)、[执行过程摘要](p5/PROCESS_SUMMARY.md) |
-| 持续目标、额度、上下文恢复 | [目标控制](p5/GOAL_CONTROL.md)、[额度体验](p5/BUDGET_EXPERIENCE.md) | [上下文恢复](p5/CONTEXT_RECOVERY.md)、[任务范围恢复](p5/GOAL_SCOPE_RECOVERY.md)、[执行计时](p5/PROCESS_BUDGET.md) |
+| 持续目标、额度、上下文恢复 | [目标控制](p5/GOAL_CONTROL.md)、[宿主进度与中断接续](p5/GOAL_PROGRESS_RECOVERY.md)、[额度体验](p5/BUDGET_EXPERIENCE.md) | [上下文恢复](p5/CONTEXT_RECOVERY.md)、[任务范围恢复](p5/GOAL_SCOPE_RECOVERY.md)、[执行计时](p5/PROCESS_BUDGET.md) |
 | 模型连接、输出、工具权限 | [模型选择同步](p5/MODEL_SELECTION_SYNC.md)、[输出设置](p5/OUTPUT_SETTINGS.md) | [提供商配置](p5/PROVIDER_PROFILES.md)、[权限模式](p5/PERMISSION_MODES.md)、[审批故障恢复](p5/PERMISSION_RESILIENCE.md)、[权限底层协议](p5/PERMISSIONS.md) |
 | 训练准备、输入、预算和恢复 | [训练执行器](p5/TRAINING_EXECUTOR.md)、[训练输入绑定](p5/TRAINING_INPUT_BINDINGS.md) | [输入访问](p5/TRAINING_INPUT_ACCESS.md)、[审核重试窗口](p5/TRAINING_ATTEMPT_WINDOWS.md)、[预算与恢复](p5/TRAINING_BUDGET_RESUME.md)、[持续修复](p5/CONTINUOUS_TRAINING_REPAIR.md) |
 | 训练性能、硬件、实时展示 | [训练性能与执行设置](p5/TRAINING_PERFORMANCE.md) | [硬件](p5/HARDWARE.md)、[训练进度界面](p5/TRAINING_PROGRESS_UI.md)、[工作台训练进度](p5/TRAINING_PROGRESS.md) |
