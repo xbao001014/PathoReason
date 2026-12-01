@@ -21,7 +21,7 @@ const server=createServer((req,res)=>{let raw='';req.on('data',c=>raw+=c);req.on
  const json=(value,status=200)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(value));};
  if(!path.startsWith('/api/')){if(path==='/preview.js'||path==='/preview.css'){res.setHeader('Content-Type',path.endsWith('js')?'text/javascript':'text/css');res.end(readFileSync(join(out,path.slice(1))));}else{res.setHeader('Content-Type','text/html');res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/preview.css"><div id="root"></div><script src="/preview.js"></script>');}return;}
  const body=raw?JSON.parse(raw):null;if(req.method!=='GET')writes.push({method:req.method,path,body});
- if(req.method==='POST'&&path==='/api/v1/research-projects'){const p=project('newp',body.title,'2026-12-31T16:00:00Z');projects.push(p);json(p,201);return;}
+ if(req.method==='POST'&&path==='/api/v2/formal-studies'){const p=project('newp',body.title,'2026-12-31T16:00:00Z');projects.push(p);sessions.push(session('newc',p.id,'正式研究对话','2026-12-31T16:00:05Z'));json({project_id:p.id,budget:body.budget,revision:'synthetic'},201);return;}
  const list=/^\/api\/v1\/research-projects\/([^/]+)\/conversations$/.exec(path);
  if(list){if(req.method==='GET'){json(sessions.filter(s=>s.project_id===list[1]));return;}const c=session('newc',list[1],body.title,'2026-12-31T16:00:05Z');sessions.push(c);json(c,201);return;}
  const c=/^\/api\/v1\/conversations\/([^/]+)$/.exec(path);if(c){json({conversation:sessions.find(s=>s.id===c[1]),turns:c[1]==='c0'?turns:[],context:null});return;}
@@ -72,7 +72,7 @@ try{
   await click('.session-manage');await until('document.querySelector(".conversation-dialog time")');assert.equal(await evaluate('document.querySelector(".conversation-dialog time").textContent'),'2026-11-28 08:01:02');await click('.conversation-dialog [aria-label="关闭"]');
   await openNewProject();await submit();await until('!document.querySelector(".creation-dialog")&&document.querySelector(".project-row.selected").textContent.includes("新建的合成研究")');await until('document.activeElement===document.querySelector(".composer textarea")');
   await openDrawer();await click('.current-project .project-manage');await until('document.querySelector(".project-dialog time")');assert.equal(await evaluate('document.querySelector(".project-dialog time").textContent'),'2027-01-01 00:00:00');await click('.project-dialog [aria-label="关闭"]');await click('.session-manage');await until('document.querySelector(".conversation-dialog time")');assert.equal(await evaluate('document.querySelector(".conversation-dialog time").textContent'),'2027-01-01 00:00:05');await click('.conversation-dialog [aria-label="关闭"]');
-  assert.ok(writes.every(w=>w.method==='POST'&&(w.path==='/api/v1/research-projects'||w.path==='/api/v1/research-projects/newp/conversations')));
+  assert.ok(writes.every(w=>w.method==='POST'&&w.path==='/api/v2/formal-studies'));
   results.push({width,height,viewer_timezone:timezone,beijing_instants:true,raw_instants_preserved:true,project_creation:true,conversation_creation:true,new_records:true,automatic_turn:true,missing_evidence_unknown:true,history:true,overflow:false});
  }
  assert.deepEqual(errors,[]);writeFileSync(join(out,'results.json'),JSON.stringify({scope:'synthetic App time evidence; no research API/model/training calls',results,errors},null,2));console.log(JSON.stringify({out,results}));

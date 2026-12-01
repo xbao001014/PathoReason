@@ -98,7 +98,7 @@ export function App(){
  const [budgetOpen,setBudgetOpen]=useState(false),[budgetRefresh,setBudgetRefresh]=useState(0);
  useEffect(()=>setBudgetOpen(false),[cid]);
  const [goalMode,setGoalMode]=useState<'single'|'continuous'>('continuous');
- const [study,setStudy]=useState<StudyView|null>(null),[formalNew,setFormalNew]=useState(false);
+ const [study,setStudy]=useState<StudyView|null>(null);
  const workbenchJump=useRef<string|null>(null),history=useRef<HistoryHandle>(null);
  const conversationGeneration=useRef(0),input=useRef<HTMLTextAreaElement>(null),cidRef=useRef(cid),pidRef=useRef(pid),pending=useRef<{cid:string;signature:string;key:string}|null>(null);cidRef.current=cid;pidRef.current=pid;
  function businessPrompt(text:string){setExecutionMode('synthetic');remember('execution-mode:'+cid,'synthetic');setView('chat');editDraft(text);setTimeout(()=>input.current?.focus(),0);}
@@ -136,7 +136,7 @@ export function App(){
  },[guideFocus,view,cid]);
  function openGuideAction(action:GuideAction){
   const reason=guideActionReason(action,guideContext,skills);if(reason){setNotice(reason);return;}
-  if(action.kind==='new'){setFormalNew(action.formal!==false);setPanel('new-project');return;}
+  if(action.kind==='new'){setPanel('new-project');return;}
   if(action.kind==='settings'||action.kind==='context'){setPanel(action.kind);return;}
   if(action.kind==='project'){setManagingProject(project!);return;}
   if(action.kind==='conversation'){setManaging(selectedConversation!);return;}
@@ -309,7 +309,7 @@ let message;try{message=resolveSkillMessage(draft,selectedSkill,commandSkills);}
  <div className={'project-space-shell'+(projectsVisible?' is-open':' is-collapsed')} aria-hidden={!projectsVisible} ref={node=>{if(node)node.inert=!projectsVisible;}}>
  <aside id="project-space" aria-label="项目空间" className="sidebar project-sidebar">
   <header className="project-space-header"><div><strong className="project-wordmark">Patho<span className="project-wordmark-reason">Reason</span></strong><small>项目空间</small></div><button ref={projectCollapse} className="icon-button" aria-label="向左折叠项目空间" title="向左折叠项目空间" aria-controls="project-space" aria-expanded="true" onClick={collapseProjects}><Icon name="collapse"/></button></header>
-  <ProjectSpace projects={projects} sessions={sessions} pid={pid} cid={cid} tab={sessionTab} projectsLoading={projectsLoading} sessionsLoading={sessionsLoading} projectsError={projectsError} sessionsError={sessionsError} busy={busy} search={search} onSearch={setSearch} sessionSearch={sessionSearch} onSessionSearch={setSessionSearch} collapsed={conversationListCollapsed} visible={projectsVisible} onToggle={()=>setConversationListCollapsed(value=>!value)} onTab={setSessionTab} onSelectProject={selectProject} onSelectSession={session=>{setCid(session.id);setView('chat');setMobile(false);}} onManageProject={setManagingProject} onManageSession={setManaging} onNewProject={()=>{setFormalNew(false);setPanel('new-project');}} onNewSession={setNewSessionProject} onRetryProjects={()=>refreshProjects().catch(()=>{})} onRetrySessions={()=>refreshSessions(pid).catch(()=>{})}/>
+  <ProjectSpace projects={projects} sessions={sessions} pid={pid} cid={cid} tab={sessionTab} projectsLoading={projectsLoading} sessionsLoading={sessionsLoading} projectsError={projectsError} sessionsError={sessionsError} busy={busy} search={search} onSearch={setSearch} sessionSearch={sessionSearch} onSessionSearch={setSessionSearch} collapsed={conversationListCollapsed} visible={projectsVisible} onToggle={()=>setConversationListCollapsed(value=>!value)} onTab={setSessionTab} onSelectProject={selectProject} onSelectSession={session=>{setCid(session.id);setView('chat');setMobile(false);}} onManageProject={setManagingProject} onManageSession={setManaging} onNewProject={()=>{setPanel('new-project');}} onNewSession={setNewSessionProject} onRetryProjects={()=>refreshProjects().catch(()=>{})} onRetrySessions={()=>refreshSessions(pid).catch(()=>{})}/>
   <div className="project-space-footer"><span className={'connection-dot status-'+connectionTone}/><span>{runtime?.environment||'bxn-server'}</span></div>
  </aside>
  </div>
@@ -321,7 +321,7 @@ let message;try{message=resolveSkillMessage(draft,selectedSkill,commandSkills);}
  {notice&&<div className="toast" role="status">{notice}<button aria-label="关闭提示" onClick={()=>setNotice('')}>×</button></div>}
  {managingProject&&<ProjectActions key={managingProject.id} project={managingProject} onChange={projectChanged} close={()=>setManagingProject(null)}/>}
  {managing&&<ConversationActions key={managing.id} conversation={managing} onChange={lifecycleChanged} close={()=>setManaging(null)}/>}
- {panel==='new-project'&&<ProjectCreationDialog formal={formalNew} server={runtime?.environment==='bxn-server'} close={()=>setPanel(null)} onCreated={projectCreated} onInspect={async()=>{await refreshProjects();setSearch('');setSessionSearch('');setSessionTab('open');setProjectCollapsed(false);if(compact)setMobile(true);}}/>}
+ {panel==='new-project'&&<ProjectCreationDialog server={runtime?.environment==='bxn-server'} close={()=>setPanel(null)} onCreated={projectCreated}/>}
  {newSessionProject&&<ConversationCreationDialog project={newSessionProject} close={()=>setNewSessionProject(null)} onCreated={conversationCreated} onInspect={async()=>{await refreshSessions(newSessionProject.id);setSearch('');setSessionSearch('');setSessionTab('open');setConversationListCollapsed(false);}}/>}
  {panel==='context'&&<Dialog title="上下文与交接" close={()=>setPanel(null)}><ContextPanel cid={cid} model={model} models={models} running={Boolean(running)} onImport={async projectId=>{setProjects(await api<ManagedProject[]>('/research-projects?include_archived=true'));setPid(projectId);setPanel(null);setView('chat');}}/></Dialog>}
  {panel==='settings'&&<Settings selection={selection} onProviderModel={setModel} runtime={runtime} close={()=>setPanel(null)} onReload={async()=>{await refreshRuntime(true);}} flash={flash}/>}

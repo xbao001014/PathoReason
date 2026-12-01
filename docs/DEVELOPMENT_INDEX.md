@@ -48,3 +48,5 @@
 研究图谱 P4 真实行为验证：见 [场景、预算与验收](p5/INNOVATION_RESEARCH_GRAPH_P4.md)。
 
 研究循环报错分类、影响及公共修复：见 [错误排查](p5/RESEARCH_ERROR_HARDENING.md)。
+
+研究项目新建入口与论文起点模式：见 [创建体验](p5/PROJECT_SPACE_EXPERIENCE.md#2026-11-30统一新建研究项目) 和 [论文驱动研究设计（待审）](p5/PAPER_GUIDED_RESEARCH.md)。
