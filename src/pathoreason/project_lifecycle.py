@@ -9,6 +9,7 @@ from .persistence import Conflict,encoded,now
 from .training_account import boot_id,identity
 
 class ManagedProject(c.ResearchProject):
+    research_mode:Literal['standard','paper_guided']='standard'
     deletion_state:Literal['deleting','failed']|None=None
     open_conversations:int=0
     archived_conversations:int=0
@@ -41,6 +42,7 @@ class ProjectLifecycle:
     def list(self,include_archived=False):
         with self.s.store.connect() as db:
             rows=db.execute('SELECT p.document,d.state FROM projects p LEFT JOIN project_deletions d ON d.project_id=p.id ORDER BY p.rowid').fetchall()
+            paper_ids={r[0] for r in db.execute('SELECT DISTINCT project_id FROM paper_origins')}
             counts={}
             for row in db.execute("SELECT c.project_id,c.document,d.state FROM conversations c LEFT JOIN conversation_deletions d ON d.conversation_id=c.id WHERE d.state IS NULL OR d.state<>'deleted'"):
                 key='open' if row['state'] else json.loads(row['document'])['status']
@@ -50,7 +52,7 @@ class ProjectLifecycle:
             p=json.loads(row['document'])
             if row['state']=='deleted' or (p['status']=='archived' and not include_archived and not row['state']):continue
             n=counts.get(p['id'],{'open':0,'archived':0})
-            result.append(ManagedProject(**p,deletion_state=row['state'],open_conversations=n['open'],archived_conversations=n['archived']))
+            result.append(ManagedProject(**p,deletion_state=row['state'],open_conversations=n['open'],archived_conversations=n['archived'],research_mode='paper_guided' if p['id'] in paper_ids else 'standard'))
         return result
 
     def view(self,pid):
@@ -145,6 +147,8 @@ class ProjectLifecycle:
 
     def _purge_records(self,db,pid):
         self.s.loops.purge_project(db,pid)
+        for table in ('paper_actions','paper_packages','paper_documents','paper_origins'):
+            db.execute('DELETE FROM '+table+' WHERE project_id=?',(pid,))
         # Preserve accounting identities and amounts, not research plans, inputs,
         # source code, logs or patient-level input/exposure registries.
         for row in db.execute('SELECT id,document FROM training_experiments WHERE project_id=?',(pid,)).fetchall():

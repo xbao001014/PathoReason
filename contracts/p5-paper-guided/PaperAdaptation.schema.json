@@ -1,0 +1,156 @@
+{
+  "$defs": {
+    "AdaptationItem": {
+      "additionalProperties": false,
+      "properties": {
+        "fact_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Fact Id",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "retain",
+            "adjust",
+            "not_applicable",
+            "pending"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "new_design": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "New Design",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact_id",
+        "decision",
+        "new_design",
+        "reason"
+      ],
+      "title": "AdaptationItem",
+      "type": "object"
+    },
+    "PaperGap": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 1600,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "blocking": {
+          "title": "Blocking",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "description",
+        "blocking"
+      ],
+      "title": "PaperGap",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "pathoreason.paper-adaptation/1",
+      "default": "pathoreason.paper-adaptation/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "goal": {
+      "default": "transfer",
+      "enum": [
+        "transfer",
+        "reproduction"
+      ],
+      "title": "Goal",
+      "type": "string"
+    },
+    "objective": {
+      "maxLength": 2400,
+      "minLength": 1,
+      "title": "Objective",
+      "type": "string"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/AdaptationItem"
+      },
+      "maxItems": 100,
+      "minItems": 13,
+      "title": "Items",
+      "type": "array"
+    },
+    "data_gaps": {
+      "items": {
+        "$ref": "#/$defs/PaperGap"
+      },
+      "maxItems": 30,
+      "title": "Data Gaps",
+      "type": "array"
+    },
+    "minimum_validation": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Minimum Validation",
+      "type": "array"
+    },
+    "costs": {
+      "maxLength": 2400,
+      "minLength": 1,
+      "title": "Costs",
+      "type": "string"
+    },
+    "supported_conclusions": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Supported Conclusions",
+      "type": "array"
+    },
+    "unsupported_steps": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Unsupported Steps",
+      "type": "array"
+    },
+    "comparability_limits": {
+      "maxLength": 2400,
+      "minLength": 1,
+      "title": "Comparability Limits",
+      "type": "string"
+    }
+  },
+  "required": [
+    "objective",
+    "items",
+    "minimum_validation",
+    "costs",
+    "supported_conclusions",
+    "comparability_limits"
+  ],
+  "title": "PaperAdaptation",
+  "type": "object"
+}

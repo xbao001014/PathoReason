@@ -31,6 +31,8 @@ class Service:
         self.domain=Domain(self)
         from .formal import Formal
         self.formal=Formal(self)
+        from .paper_guidance import PaperGuidance
+        self.paper=PaperGuidance(self)
         from .conversation_lifecycle import ConversationLifecycle
         self.conversations=ConversationLifecycle(self)
         from .project_lifecycle import ProjectLifecycle

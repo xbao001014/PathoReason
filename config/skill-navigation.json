@@ -82,5 +82,20 @@
         "cross_stage": true
       }
     ]
+  },
+  {
+    "id": "paper_guided",
+    "title": "论文驱动研究",
+    "description": "以参考论文和新对象为起点，准备有来源的研究路线与适配方案。",
+    "stages": [
+      {
+        "id": "paper_preparation",
+        "title": "论文读取与对象适配",
+        "description": "区分原文事实、未知项与新设计，确认准确版本的方案。",
+        "skill_ids": [
+          "paper-guided-research"
+        ]
+      }
+    ]
   }
 ]

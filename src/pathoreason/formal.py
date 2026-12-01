@@ -11,6 +11,7 @@ from .persistence import Conflict,Missing,now,uid,encoded
 from .schema_v2 import RuntimeConfiguration,InvocationPolicy
 from .permission_settings import PermissionSettings,ConversationPermissions,formal_rules,TOOLS
 from .gpu_settings import GpuBinding
+from .paper_contracts import PaperOrigin
 
 class StudyBudget(BaseModel):
     model_config=ConfigDict(extra='forbid')
@@ -23,6 +24,7 @@ class StudyCreate(BaseModel):
     title:str=Field(min_length=1,max_length=120)
     objective:str=Field(min_length=1,max_length=4000)
     budget:StudyBudget
+    origin:PaperOrigin|None=None
 class FormalPolicy(InvocationPolicy):
     execution_mode:Literal['research']='research'
 class FormalConfiguration(RuntimeConfiguration):
@@ -53,6 +55,7 @@ class StudyView(BaseModel):
     scientific_approval:Literal[False]=False
     revision:str
     budget_revision:int=0
+    research_mode:Literal['standard','paper_guided']='standard'
 class NativePermission(BaseModel):
     id:str
     permission:str
@@ -101,6 +104,7 @@ def project_skills(server):
         ('innovation-checkpoint','创新复盘与接续','恢复创新目标和真实证据，检查方法、失败与预算，衔接下一有效节点。','当前目标、候选版本、实验回执与预算'),
         ('baseline-comparison-writing','基线对比写作','从已有实验写清比较对象、可比条件、定量结果与领域定位，区分消融和文献对照并记录版本核查。','当前稿件、基线结果、评价协议与文献证据'),
         ('pathology-manuscript-figure-planning','病理论文配图规划','根据研究主张、终点和已有证据规划主图与补图，记录面板证据和缺口。','论文主张、研究设计与可用证据'),
+        ('paper-guided-research','论文驱动研究','读取参考论文、定位原文事实与未知项，形成面向新对象的版本化研究路线与适配方案。','参考论文、目标对象及项目来源版本'),
     ]
     result=[]
     versions={'benchmark-design':'0.5.0','pathology-manuscript-figure-planning':'0.4.1'}
@@ -147,10 +151,12 @@ class Formal:
         from .timing import totals
         with self.s.store.connect() as db:rows=self.s.store.budget_rows(db,pid)
         used=totals(rows)
-        return StudyView(project_id=pid,workspace=record['workspace'],budget=record['budget'],used_turns=len(rows),used_wall_seconds=used['wall_seconds'],used_budget_seconds=used['budget_seconds'],excluded_tool_seconds=used['tool_seconds'],legacy_wall_seconds=used['legacy_seconds'],revision=record['revision'],budget_revision=record.get('budget_revision',0))
+        with self.s.store.connect() as db:paper=self.s.paper.origin(db,pid)
+        return StudyView(project_id=pid,workspace=record['workspace'],budget=record['budget'],used_turns=len(rows),used_wall_seconds=used['wall_seconds'],used_budget_seconds=used['budget_seconds'],excluded_tool_seconds=used['tool_seconds'],legacy_wall_seconds=used['legacy_seconds'],revision=record['revision'],budget_revision=record.get('budget_revision',0),research_mode='paper_guided' if paper else 'standard')
     def create(self,body):
         if not self.enabled():raise Conflict('formal_server_only')
         payload=body.model_dump(mode='json')
+        if body.origin is None:payload.pop('origin',None)  # Preserve existing idempotency digests.
         if 'max_turn_wall_seconds' not in body.budget.model_fields_set:payload['budget'].pop('max_turn_wall_seconds',None)
         digest=c.canonical_digest(payload)
         with self.s.store.connect() as db:old=db.execute('SELECT project_id,input_digest FROM formal_studies WHERE request_key=?',(body.request_key,)).fetchone()
@@ -180,7 +186,8 @@ class Formal:
                 db.execute('INSERT INTO projects VALUES(?,?)',(pid,encoded(p)))
                 db.execute('INSERT INTO conversations VALUES(?,?,?,?,?)',(conv.id,pid,encoded(conv),None,str(workspace)))
                 db.execute('INSERT INTO formal_studies VALUES(?,?,?,?)',(pid,body.request_key,digest,encoded(record)))
-                s.stages.initialize(db,pid,conv.id)
+                if body.origin:s.paper.initialize(db,pid,body.origin)
+                else:s.stages.initialize(db,pid,conv.id)
         except BaseException:
             shutil.rmtree(workspace,ignore_errors=True);shutil.rmtree(artifact_dir,ignore_errors=True);shutil.rmtree(s.data/'studies'/pid,ignore_errors=True);raise
         return self.view(pid)
@@ -242,7 +249,7 @@ For pathology API data acquisition, load the native pathology-data-api skill and
         effective={tool:next(r['action'] for r in reversed(rules) if r['permission']==tool and r['pattern']=='*') for tool in TOOLS}
         if frozen.get('invocation_policy'):
             record={**record,'budget':{**record['budget'],**{k:frozen['invocation_policy'][k] for k in ['max_turns','max_wall_seconds']},'max_turn_wall_seconds':frozen.get('max_turn_wall_seconds',86400)}}
-        instructions=self.instructions(row['project_id'],record,project)+'\nThe budget above is frozen for this turn. Workspace study.json and AGENTS.md retain the initial creation snapshot; later budget settings apply only to subsequent turns.'
+        instructions=self.instructions(row['project_id'],record,project)+self.s.paper.prompt(row['project_id'])+'\nThe budget above is frozen for this turn. Workspace study.json and AGENTS.md retain the initial creation snapshot; later budget settings apply only to subsequent turns.'
         binding=frozen.get('gpu_binding')
         if binding:
             import shlex

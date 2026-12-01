@@ -31,6 +31,9 @@ def fixture(tmp_path,monkeypatch):
     ref=LegacyResourceRef(adapter='auto_research.evidence_file',resource_id='synthetic/result.json',revision=sha,revision_kind='file_sha256')
     store=Store(tmp_path/'state/test.sqlite3');project=store.create_project('Synthetic','Keep evidence boundaries',[ref])
     runtime=FakeRuntime();svc=Service(store,runtime,{'data_root':str(tmp_path),'opencode_port':8522,'p1_test_limits':{'max_wall_seconds':30}})
+    # Helpers may construct a default Service internally. Keep those calls in
+    # this fixture as well, rather than initializing the real deployment DB.
+    monkeypatch.setattr('pathoreason.service.settings',lambda:svc.config)
     conv=svc.new_conversation(project['id'],'Synthetic conversation')
     artifact=ArtifactIndex(id='art_test',project_id=project['id'],title='Synthetic source',kind='report',media_type='application/json',storage_root='pathoreason_artifacts',relative_path='result.json',sha256=sha,size_bytes=len(blob),source_ref=ref,run_ref=None,stage_ref=None,verification_scope='bytes_verified',evidence_role='synthetic')
     store.add_artifact(artifact)

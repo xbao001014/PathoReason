@@ -1,6 +1,7 @@
 /** design.md: status meaning is shared; unknown states remain neutral. */
 export type StatusTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 const tones: Record<string, StatusTone> = {
+  extracted:'success',extraction_insufficient:'warning',extraction_failed:'danger',encrypted:'warning',source_changed:'danger',source_needed:'warning',awaiting_adoption:'warning',adopted:'success',revision_requested:'warning',received:'success',
   gpu_idle:'success',gpu_busy:'danger',
   approved:'success',preparing:'info',awaiting_switch:'warning',
   admitted:'success',awaiting_review:'warning',needs_repair:'danger',needs_reconciliation:'warning',budget_exhausted:'danger',

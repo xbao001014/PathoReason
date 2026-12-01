@@ -20,6 +20,8 @@ from . import contracts as c
 from .context import ContextView,HandoffBundle
 from .formal_contracts import FormalArtifact
 from .formal import StudyCreate,StudyView,EntryStatus,NativePermission,PermissionReply
+from .paper_contracts import PaperView, PaperOriginChange, PaperDecision, PaperTool, PaperPackage
+from .paper_extract import MAX_PDF
 from .permission_settings import PermissionSettingsView,PermissionSettingsUpdate
 from .hardware import HardwareSnapshot
 from .data_browser import DataBrowser, DataBrowserError, BrowserCatalog, PreviewQuery, QueryPreview, QuerySummary, SnapshotInput, SnapshotResult
@@ -324,6 +326,62 @@ async def manuscript_preflight(body:ManuscriptPreflightInput,request:Request):
     if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'manuscript_preflight_bridge_auth_required')
     return await asyncio.to_thread(service().manuscript_preflight.call,body)
 
+@app.get('/api/v2/formal-studies/{pid}/paper-guidance',response_model=PaperView|None)
+async def paper_guidance(pid:str,response:Response):
+    response.headers['Cache-Control']='no-store'
+    return await asyncio.to_thread(service().paper.view,pid)
+
+@app.put('/api/v2/formal-studies/{pid}/paper-guidance',response_model=PaperView)
+async def paper_origin_change(pid:str,body:PaperOriginChange):
+    async with service().lock:
+        return await asyncio.to_thread(service().paper.change_origin,pid,body)
+
+@app.put('/api/v2/formal-studies/{pid}/paper-guidance/pdf',response_model=PaperView)
+async def paper_pdf_upload(pid:str,request:Request,expected_revision:int,request_key:c.Identifier,
+                           role:Literal['main','supplement']='main'):
+    if request.headers.get('content-type','').split(';')[0].strip()!='application/pdf':
+        raise HTTPException(415,'paper_pdf_content_type_required')
+    size=0;chunks=[]
+    async for chunk in request.stream():
+        size+=len(chunk)
+        if size>MAX_PDF:raise HTTPException(413,'paper_pdf_too_large')
+        chunks.append(chunk)
+    async with service().lock:
+        return await asyncio.to_thread(service().paper.attach,pid,expected_revision,request_key,b''.join(chunks),
+            role=role,format='pdf',coverage='full_text',user=True)
+
+@app.post('/api/v2/formal-studies/{pid}/paper-guidance/decision',response_model=PaperView)
+async def paper_decision(pid:str,body:PaperDecision):
+    async with service().lock:
+        return await asyncio.to_thread(service().paper.decide,pid,body)
+
+@app.get('/api/v2/formal-studies/{pid}/paper-guidance/documents/{did}/content')
+async def paper_source_content(pid:str,did:str):
+    with service().store.connect() as db:
+        origin=service().paper._required(db,pid)
+        documents=service().paper._documents(db,pid)
+    if did not in origin['document_ids']:raise Missing('paper_document_not_current')
+    document=documents[did]
+    raw=await asyncio.to_thread(service().paper._source_bytes,pid,document)
+    return Response(raw,media_type='application/pdf' if document['format']=='pdf' else 'text/plain',
+        headers={'Cache-Control':'no-store','Content-Security-Policy':"sandbox; default-src 'none'"})
+
+@app.get('/api/v2/formal-studies/{pid}/paper-guidance/packages/{package_id}',response_model=PaperPackage)
+async def paper_package_content(pid:str,package_id:str,response:Response):
+    response.headers['Cache-Control']='no-store'
+    view=await asyncio.to_thread(service().paper.view,pid)
+    package=next((p for p in view.packages if p['id']==package_id),None) if view else None
+    if not package:raise Missing('paper_package_not_found')
+    for aid in package['artifacts'].values():service().artifact_bytes(service().store.artifact(aid,pid))
+    return PaperPackage(pattern=package['pattern'],adaptation=package['adaptation'])
+
+@app.post('/internal/paper-guidance',include_in_schema=False)
+async def paper_guidance_tool(body:PaperTool,request:Request):
+    expected='Bearer '+service().guidance.token()
+    if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'paper_bridge_auth_required')
+    async with service().lock:
+        return await asyncio.to_thread(service().paper.call,body)
+
 
 @app.post('/internal/manuscript-revision-route',include_in_schema=False)
 async def manuscript_revision_route(body:RevisionRoute,request:Request):
@@ -389,7 +447,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.85-p5-research-evidence'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.86-p5-paper-guided-preparation'}
 @app.get('/api/v1/research-projects',response_model=list[ManagedProject])
 async def projects(include_archived:bool=False):return service().projects.list(include_archived)
 @app.get('/api/v1/research-projects/{pid}/lifecycle',response_model=ProjectLifecycleView)

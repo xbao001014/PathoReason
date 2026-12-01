@@ -72,7 +72,18 @@ def project_map(service, pid):
         workflow = json.loads(row[0]) if row else None
         loops = [json.loads(r[0]) for r in db.execute(
             'SELECT document FROM innovation_loops WHERE project_id=? ORDER BY rowid DESC', (pid,))]
-    return build_map(pid, snapshot, conversations, workflow, loops)
+    result=build_map(pid, snapshot, conversations, workflow, loops)
+    paper=service.paper.view(pid)
+    if paper and not workflow:
+        current=next((p for p in paper.packages if p['current']),None)
+        result.stages=[MapStage(id='paper_source',title='参考论文与原设计',
+            state='source_changed' if any(d['integrity']=='changed' for d in paper.documents) else 'received' if paper.documents else 'source_needed',current=not bool(current),
+            summary='外部来源，尚不是本项目的执行结果。',
+            conversations=[MapConversation(id=c['id'],title=c['title'],archived=c.get('status')=='archived') for c in conversations.values()]),
+            MapStage(id='paper_adaptation',title='对象适配与方案采纳',state=paper.phase,current=bool(current),
+                summary=paper.next_action,materials=[MapMaterial(id=a,title='论文拆解' if k=='pattern' else '对象适配方案',basis='版本化准备材料')
+                    for k,a in (current['artifacts'].items() if current else [])])]
+    return result
 
 
 def build_map(pid, snapshot, conversations, workflow, loops):

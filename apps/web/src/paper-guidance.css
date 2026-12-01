@@ -1,0 +1,44 @@
+.creation-modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--spacing-16)}
+.creation-modes button{display:grid;gap:var(--spacing-8);text-align:left;padding:var(--spacing-20);border:1px solid var(--color-control-border);border-radius:var(--radius-cards);background:var(--color-paper);color:var(--color-ink)}
+.creation-modes button[aria-pressed=true]{border:2px solid var(--color-ink)}
+.creation-modes strong{font-size:var(--text-body-lg)}
+.creation-modes span{font-size:var(--text-body);color:var(--color-text-secondary);line-height:1.6}
+.creation-source{margin:0;padding:var(--spacing-20);border:1px solid var(--color-hairline);border-radius:var(--radius-cards);min-width:0}
+.creation-source legend{padding-inline:var(--spacing-8);font-size:var(--text-body)}
+.creation-source input:not([type=radio]){width:100%;box-sizing:border-box}
+.paper-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--spacing-20);padding:var(--card-padding,28px);margin-block:var(--spacing-24);border:1px solid var(--color-hairline);border-radius:var(--radius-cards);background:var(--color-paper);color:var(--color-ink);font-size:var(--text-body);line-height:1.65;min-width:0;overflow-wrap:anywhere}
+.paper-panel>*{min-width:0}
+.paper-panel header{display:flex;align-items:center;gap:var(--spacing-12);flex-wrap:wrap}
+.paper-panel h2{font-size:var(--text-subheading,18px);margin:0;flex:1}
+.paper-panel h3{font-size:var(--text-body-lg);margin:0 0 var(--spacing-12)}
+.paper-panel p{margin:0 0 var(--spacing-8)}
+.paper-panel .paper-target{font-weight:var(--weight-support,500);font-size:var(--text-body-lg)}
+.paper-panel button{border:1px solid var(--color-control-border);border-radius:var(--radius-buttons);padding:var(--spacing-8) var(--spacing-16);font-size:var(--text-body)}
+.paper-panel .primary-button{background:var(--color-ink);color:var(--color-paper)}
+.paper-panel summary{cursor:pointer;font-size:var(--text-body)}
+.paper-panel details[open]>summary{margin-bottom:var(--spacing-16)}
+.paper-panel details{min-width:0}
+.paper-panel details>section,.paper-panel details>.paper-sources{margin-bottom:var(--spacing-24)}
+.paper-panel input:not([type=checkbox]),.paper-panel textarea{box-sizing:border-box;width:100%;padding:var(--spacing-12);border:1px solid var(--color-control-border);border-radius:var(--radius-inputs);background:var(--color-paper);color:var(--color-ink);font-size:var(--text-body)}
+.paper-panel textarea{min-height:80px;resize:vertical}
+.paper-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:var(--spacing-16);margin-block:var(--spacing-12)}
+.creation-source .paper-buttons label,.paper-checkbox{display:flex;align-items:center;gap:var(--spacing-8)}
+.paper-edit{display:grid;gap:var(--spacing-16);margin-block:var(--spacing-16);max-width:740px}
+.paper-edit label{display:grid;gap:var(--spacing-8)}
+.paper-edit .paper-checkbox{display:flex}
+.paper-decision{display:flex;align-items:center;gap:var(--spacing-12);flex-wrap:wrap}
+.paper-decision label{flex:1;min-width:180px}
+.paper-panel article{padding:var(--spacing-20);border:1px solid var(--color-hairline);border-radius:var(--radius-cards);margin-top:var(--spacing-16)}
+.paper-sources article>span{margin-left:var(--spacing-12)}
+.paper-panel code{font-size:var(--text-caption,12px);word-break:break-all}
+.paper-panel pre{white-space:pre-wrap;overflow:auto;max-height:320px;font-size:var(--text-caption,12px)}
+.paper-table{overflow:auto;max-height:580px;margin-block:var(--spacing-16);scrollbar-gutter:stable}
+.paper-table table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:720px}
+.paper-table :is(th,td):nth-child(2){width:96px}
+.paper-table th,.paper-table td{padding:var(--spacing-16);vertical-align:top;text-align:left;border-bottom:1px solid var(--color-hairline)}
+.paper-table th{position:sticky;top:0;background:var(--color-paper)}
+.paper-table td:first-child{width:35%}
+.paper-table blockquote{margin:var(--spacing-12) 0;padding-left:var(--spacing-12);border-left:2px solid var(--color-hairline)}
+.paper-compact{margin:0 var(--spacing-20) var(--spacing-12);padding:var(--spacing-20);max-height:45dvh;overflow:auto}
+.paper-panel :is(button,input,textarea,summary):focus-visible{outline:2px solid var(--color-ink);outline-offset:2px}
+@media(max-width:700px){.creation-modes{grid-template-columns:1fr}.paper-panel{padding:var(--spacing-24);margin-block:var(--spacing-16)}.paper-panel article{padding:var(--spacing-16)}.paper-compact{padding:var(--spacing-20);margin:0 var(--spacing-12) var(--spacing-12)}.paper-decision{align-items:stretch;flex-direction:column}.paper-decision label{min-width:0;width:100%}}

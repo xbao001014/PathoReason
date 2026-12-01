@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {ReadState} from './ReadState';
+import {PaperGuidancePanel} from './PaperGuidance';
 import {ComposerSelect} from './ComposerSelect';
 import {ResearchGraphPanel} from './ResearchGraph';
 import {statusTone} from './status';
@@ -10,10 +11,10 @@ type ResearchMapView=Required<Omit<RawMapView,'stages'>>&{stages:MapStage[]};
 import './research-map.css';
 
 const loopLabels:Record<string,string>={active:'研究中',paused:'已暂停',pausing:'正在暂停',finishing:'正在完成当前实验',completed:'已结束',target_met:'目标已达到',time_exhausted:'预算已用完',cancelled:'已取消',blocked:'遇到阻塞',waiting_input:'待回复'};
-const stageLabels:Record<string,string>={active:'进行中',ready:'待交接',completed:'阶段已交付',unknown:'尚无阶段回执'};
+const stageLabels:Record<string,string>={active:'进行中',ready:'待交接',completed:'阶段已交付',unknown:'尚无阶段回执',source_changed:'来源已变化',source_needed:'待补充来源',preparing:'准备中',awaiting_adoption:'待采用方案',adopted:'已采用方案',revision_requested:'待修订',received:'已接收来源'};
 const stageQuestions:Record<string,string>={data:'研究什么，证据来自哪里？',baseline:'以什么模型和协议作为起点？',innovation:'哪些假设值得验证与深入？',analysis:'证据支持什么，还有哪些限制？',manuscript:'如何组织结论与研究交付？'};
-type Props={structuredWorkbench?:boolean;pid:string;projectTitle:string;onConversation:(cid:string,turnId?:string)=>void;onArtifact:(id:string)=>void};
-export function ResearchMap({pid,projectTitle,onConversation,onArtifact,structuredWorkbench=false}:Props){
+type Props={paperGuided?:boolean;structuredWorkbench?:boolean;pid:string;projectTitle:string;onConversation:(cid:string,turnId?:string)=>void;onArtifact:(id:string)=>void};
+export function ResearchMap({pid,projectTitle,onConversation,onArtifact,structuredWorkbench=false,paperGuided=false}:Props){
  const key='research-map:'+pid;
  const [snapshot,setSnapshot]=useState<ResearchMapView|null>(()=>readSnapshots.get<ResearchMapView>(key)||null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[refresh,setRefresh]=useState(0);
  const [section,setSection]=useState<'flow'|'graph'>('flow'),[selectedStage,setSelectedStage]=useState(''),[selectedLoop,setSelectedLoop]=useState(''),[materialLimit,setMaterialLimit]=useState(20);
@@ -39,7 +40,7 @@ export function ResearchMap({pid,projectTitle,onConversation,onArtifact,structur
   {error&&<ReadState className="map-error" state="error" label="暂时无法读取研究脉络" detail={error} busy={loading} onRetry={()=>setRefresh(v=>v+1)}/>}
   {!data&&!error&&<ReadState label="正在读取项目流程与研究记录…"/>}
   {data&&section==='flow'&&<section className="map-flow-panel" role="tabpanel" id="research-map-section-flow" aria-labelledby="research-map-tab-flow" tabIndex={0}>
-   <div className="map-section-heading"><div><span className="map-eyebrow">01 · 项目全程</span><h2>整体研究流程</h2></div><span className="map-legend"><i aria-hidden="true"/>当前阶段</span></div>
+   {paperGuided&&<PaperGuidancePanel pid={pid}/>}<div className="map-section-heading"><div><span className="map-eyebrow">01 · 项目全程</span><h2>整体研究流程</h2></div><span className="map-legend"><i aria-hidden="true"/>当前阶段</span></div>
    <ol className="map-stage-flow" aria-label="项目研究流程">{stages.map((s,i)=><li key={s.id} className={(s.current?' is-current':'')+(s.id===selectedStage?' is-selected':'')}>
     <button onClick={()=>chooseStage(s)} aria-label={'查看'+s.title+'的对话与产物'} aria-pressed={s.id===selectedStage}><div className="map-stage-top"><span className="map-stage-number">{String(i+1).padStart(2,'0')}</span><span className={'status-text status-'+statusTone(s.state)}>{stageLabels[s.state]||'状态待核对'}</span></div><h3>{s.title}</h3><p>{stageQuestions[s.id]}</p><div className="map-stage-links"><span>{s.conversations.length} 对话</span><span>{s.materials.length} 产物</span><span aria-hidden="true">↗</span></div></button>
    </li>)}</ol>
