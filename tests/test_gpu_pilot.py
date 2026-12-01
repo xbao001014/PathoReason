@@ -254,3 +254,113 @@ def test_legacy_reduced_precision_measurement_does_not_qualify_new_formal_launch
     plan['execution_profiles']['fit_one']['precision']='fp32'
     document['gpu_pilot_requirement']['profiles_digest']=digest(plan['execution_profiles'])
     require_pilot(document)
+
+
+def approved_measurement_document():
+    """A historical approval and frozen measurement, followed by a code repair."""
+    approved={'task_id':'task_synthetic','snapshot_id':'a'*64,'environment_id':'b'*64,
+        'gpu_uuid':GPU,'memory_gib':16,'inputs':[],'units':[],
+        'execution_profiles':{'fit_synthetic':{'precision':'fp32','cpu_prefetch':2,'gpu_prefetch':0}}}
+    plan=copy.deepcopy(approved);plan['snapshot_id']='c'*64
+    return {'plan':plan,'approved_plan':approved,'scope_digest':'d'*64,'approved_scope':'d'*64,
+        'authorized':False,'status':'draft','gpu_pilot_requirement':{'status':'frozen',
+            'context':context(approved),'profiles_digest':digest(approved['execution_profiles'])}}
+
+
+@pytest.mark.parametrize('status',['draft','stopped','budget_exhausted','cancelled'])
+def test_measurement_survives_execution_authorization_changes_without_mutation(status):
+    from pathoreason.training_gpu_pilot import required_state
+    doc=approved_measurement_document();doc['status']=status;before=copy.deepcopy(doc)
+    require_pilot(doc)
+    state=required_state(doc)
+    assert state['status']=='frozen' and state['measurement_reused_after_technical_repair']
+    assert doc==before and not doc['authorized']
+
+
+@pytest.mark.parametrize('fault',['no_approval','scope','environment','gpu','profiles','unapproved_profiles','proof','pending','precision'])
+def test_measurement_reuse_still_requires_matching_approval_and_resource_evidence(fault):
+    doc=approved_measurement_document();plan=doc['plan'];policy=doc['gpu_pilot_requirement']
+    if fault=='no_approval':doc.pop('approved_scope');doc.pop('scope_digest')
+    if fault=='scope':doc['scope_digest']='e'*64
+    if fault=='environment':plan['environment_id']='f'*64
+    if fault=='gpu':plan['gpu_uuid']='GPU-00000000-0000-0000-0000-000000000002'
+    if fault in ('profiles','unapproved_profiles'):
+        plan['execution_profiles']['fit_synthetic']['cpu_prefetch']=4
+        if fault=='unapproved_profiles':policy['profiles_digest']=digest(plan['execution_profiles'])
+    if fault=='proof':policy['profiles_digest']='0'*64
+    if fault=='pending':policy['status']='pending'
+    if fault=='precision':
+        plan['execution_profiles']['fit_synthetic']['precision']='bf16'
+        doc['approved_plan']['execution_profiles']=copy.deepcopy(plan['execution_profiles'])
+        policy['profiles_digest']=digest(plan['execution_profiles'])
+    before=copy.deepcopy(doc)
+    with pytest.raises(Conflict,match='training_gpu_pilot_required'):require_pilot(doc)
+    assert doc==before
+
+
+def test_holdout_review_keeps_pilot_valid_and_requires_a_new_user_decision(fixture,environment,monkeypatch):
+    from test_gpu_pilot_mixed import mixed_parent
+    from pathoreason.training_gpu_pilot import required_state
+    s,p,cid,parent,body=mixed_parent(fixture,environment)
+    real_launch=s.training.launch;no_dispatch(s,monkeypatch)
+    actor={'kind':'engineering_fixture'}
+    child=prepare_pilot(s.training,p.project_id,cid,body.model_copy(update={'experiment_id':parent.id,'expected_revision':parent.revision}),actor)
+    b=TrainingBudget(max_wall_seconds=60.,max_gpu_seconds=60.,max_unit_seconds=30.,max_attempts_per_unit=2)
+    approve(s,cid,child,b,key='pilot-review')
+    with s.training.account.db() as db:
+        raw=s.training.account.get(db,child.id);raw.update(status='running',run_id='synthetic-resource');s.training.account.save(db,raw)
+    unit=child.plan.units[0].model_dump();out=s.data/'resource-proof';out.mkdir()
+    (out/'gpu-pilot.json').write_text(json.dumps(report_for(child.plan.gpu_pilot.model_dump(),unit,child.plan.snapshot_id)))
+    a=s.training.account.begin(child.id,'synthetic-resource',unit,str(out))
+    s.training.account.finish(child.id,a['id'],1.,'completed',files={'gpu-pilot.json':file_digest(out/'gpu-pilot.json')})
+    s.training.account.state(child.id,'synthetic-resource','completed')
+    parent=s.training.view(parent.id)
+    frozen=freeze_pilot(s.training,p.project_id,cid,body.model_copy(update={'experiment_id':parent.id,'expected_revision':parent.revision}),actor)
+    formal=approve(s,cid,frozen,b,key='formal-review')
+    with s.training.account.db() as db:
+        raw=s.training.account.get(db,formal.id);raw.update(status='running',run_id='synthetic-formal');s.training.account.save(db,raw)
+    fit,evaluate=[u.model_dump() for u in formal.plan.units]
+    fit_attempt=s.training.account.begin(formal.id,'synthetic-formal',fit,str(s.data/'synthetic-fit'))
+    s.training.account.finish(formal.id,fit_attempt['id'],1.,'completed')
+    failed_out=s.data/'failed-before-read';failed_out.mkdir()
+    (failed_out/'worker.log').write_text('Synthetic import error before any input read\n')
+    (failed_out/'isolation.json').write_text('{"synthetic":true}')
+    attempt=s.training.account.begin(formal.id,'synthetic-formal',evaluate,str(failed_out))
+    launch={'entrypoint_sha256':'1'*64,'input_manifest':{'sha256':'2'*64}}
+    s.training.account.record_launch(formal.id,attempt['id'],launch)
+    s.training.account.finish(formal.id,attempt['id'],1.,'failed')
+    s.training.account.state(formal.id,'synthetic-formal','failed','synthetic_import_error')
+    task=s.task_code.workspaces.get(p.project_id,formal.plan.task_id);code=Path(task['code_path'])
+    (code/'runner.py').write_text((code/'runner.py').read_text()+'\n# isolated technical import repair\n');commit(code)
+    def taskop(operation,key,**fields):
+        return s.task_code.workspaces.act(p.project_id,{'operation':operation,'idempotency_key':key,
+            'task_id':task['id'],**fields},actor)
+    rev=taskop('revise','repair-revision',expected_revision=task['revision'],reason='Synthetic technical repair')
+    check=taskop('check','repair-check',expected_revision=rev['revision'])
+    snapshot=taskop('freeze','repair-freeze',expected_revision=rev['revision'],check_id=check['id'])
+    old=s.training.view(formal.id)
+    repaired=s.training.repair(p.project_id,cid,body.model_copy(update={'experiment_id':old.id,
+        'expected_revision':old.revision,'snapshot_id':snapshot['id'],'reason':'Synthetic import repair','plan':None}),actor)
+    evidence={'attestation':'failed_before_sealed_input_read','failed_launch_digest':digest(launch),
+        'failed_snapshot_id':formal.plan.snapshot_id,'failed_entrypoint_sha256':'1'*64,
+        'failed_manifest_sha256':'2'*64,'failed_log_sha256':file_digest(failed_out/'worker.log'),
+        'failed_isolation_sha256':file_digest(failed_out/'isolation.json'),'recovery_snapshot_id':snapshot['id']}
+    review=s.training.account.record_holdout_retry(formal.id,repaired.revision,attempt['id'],evidence,
+        'synthetic-reviewer','The isolated failure happens before any sealed feature read.')
+    raw=s.training.account.view(formal.id);before=copy.deepcopy(raw)
+    assert raw['plan']['snapshot_id']!=formal.plan.snapshot_id
+    assert required_state(raw)['measurement_reused_after_technical_repair']
+    waiting=s.training.view(formal.id)
+    assert waiting.approval_ready and waiting.gpu_pilot_status['ready']
+    assert waiting.status=='draft' and not waiting.authorized
+    monkeypatch.setattr(s.training,'readiness',lambda:{'available':True})
+    with pytest.raises(Conflict,match='training_user_budget_and_launch_decision_required'):
+        real_launch(waiting.id,p.project_id,actor,waiting.revision)
+    assert s.training.account.view(formal.id)==before
+    renewed=approve(s,cid,waiting,b,key='explicit-user-retry-review')
+    assert renewed.authorized and renewed.budget==b and renewed.attempts==waiting.attempts
+    raw=s.training.account.view(formal.id)
+    assert raw['plan_digest']==before['plan_digest'] and raw['plan']==before['plan']
+    assert raw['holdout_retry_reviews'][evaluate['id']]==review
+    assert len(raw['attempts'])==2 and raw['attempts'][0]['status']=='completed'
+    assert raw['used_wall_seconds']==waiting.used_wall_seconds

@@ -22,7 +22,10 @@ def required_state(doc):
         profiles=doc['plan'].get('execution_profiles')
         exact=policy.get('context')==context({**doc['plan'],'execution_profiles':None})
         approved=doc.get('approved_plan') or {}
-        repaired=(doc.get('authorized') and doc.get('approved_scope')==doc.get('scope_digest')
+        # Resource evidence survives a same-scope repair while execution awaits
+        # a fresh decision (for example, a reviewed sealed-test retry). Admission
+        # still checks current authority, budget, stops and holdout review.
+        repaired=(bool(doc.get('approved_scope')) and doc['approved_scope']==doc.get('scope_digest')
                   and approved.get('execution_profiles')==profiles and approved.get('gpu_uuid')==doc['plan']['gpu_uuid']
                   and approved.get('environment_id')==doc['plan']['environment_id'])
         if not profiles or policy.get('profiles_digest')!=digest(profiles) or not (exact or repaired):state['status']='stale'
