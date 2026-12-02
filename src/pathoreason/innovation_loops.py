@@ -258,6 +258,20 @@ class InnovationLoops:
             goal = self.s.goals._latest(db, turn.conversation_id)
             doc['goal_id'] = goal['id']
             self.ledger.save(db, doc, 'goal_bound', goal_id=goal['id'])
+        # Guidance, goal ownership and this state change commit with the same turn.
+        expected=(context or {}).get('goal') or {}
+        if (doc and context and not context['automatic'] and context.get('continuous')
+            and expected.get('id')==doc.get('goal_id') and expected.get('state')=='waiting_input'
+            and doc['conversation_id']==turn.conversation_id and doc['state']=='waiting_input'
+            and doc.get('reason') in ('goal_user_choice','agent_needs_input')):
+            current=self.s.goals._latest(db,turn.conversation_id)
+            if not current or current['id']!=doc['goal_id'] or current['last_turn_id']!=turn.id or current['state']!='active':
+                raise Conflict('innovation_loop_goal_changed')
+            if remaining_seconds(doc)<=0:raise Conflict('innovation_loop_time_exhausted')
+            doc.update(state='active',reason='user_feedback_received')
+            self.ledger.save(db,doc,'user_feedback_received',turn_id=turn.id,
+                             guidance_id=(request.get('guidance_selection') or {}).get('guidance_id'))
+
 
     def for_turn(self, db, tid):
         row = db.execute('''SELECT l.document FROM innovation_loops l JOIN goal_turns t
@@ -270,12 +284,21 @@ class InnovationLoops:
             if doc:
                 self.ledger.require_active(db, doc['id'])
 
-    def guard_submission(self, cid, automatic):
+    def guard_submission(self, cid, automatic, request=None):
         doc = self.current(cid)
         with self.s.store.connect() as db:
             conv=self.s.store.conversation(cid);stage=self.s.stages.get(db,conv['project_id'])
             if stage and stage['conversation_id']==cid and stage['stage_id']=='innovation' and stage.get('innovation_entry_pending') and not doc:
                 raise Conflict('innovation_loop_setup_required')
+            goal=self.s.goals._latest(db,cid)
+            if (not automatic and request and request.get('goal_mode')=='continuous' and doc
+                and doc['conversation_id']==cid and goal and doc.get('goal_id')==goal['id']
+                and goal['state'] not in ('paused','completed','cancelled')):
+                awaiting=(doc['state']=='waiting_input' and doc.get('reason') in ('goal_user_choice','agent_needs_input')
+                          and goal['state']=='waiting_input')
+                if doc['state']!='active' and not awaiting:raise Conflict('innovation_loop_not_active')
+                if remaining_seconds(doc)<=0:raise Conflict('innovation_loop_time_exhausted')
+
         if automatic and doc and doc['goal_id']==automatic['id']:
             with self.s.store.connect() as db:
                 self.ledger.require_active(db, doc['id'])
@@ -761,14 +784,15 @@ causal scientific validity. Current loop state and remaining time override earli
                     continue
                 if doc['state'] in ('active','blocked','waiting_input') and remaining_seconds(doc)<=0:
                     self.close_admissions(db,doc)
-                if doc['state']=='active' and doc.get('goal_id'):
+                if doc['state'] in ('active','waiting_input') and doc.get('goal_id'):
                     row=db.execute('SELECT document FROM research_goals WHERE id=?',(doc['goal_id'],)).fetchone()
                     goal=json.loads(row[0]) if row else None
                     if goal and goal['state']=='paused':
                         self.request_stop(db,doc,'pausing','user_pause')
                     elif goal and goal['state'] in ('blocked','waiting_input','budget_exhausted'):
-                        self.ledger.transition(db,doc,'waiting_input' if goal['state']=='waiting_input' else 'blocked',
-                                               goal.get('reason') or 'goal_blocked')
+                        state='waiting_input' if goal['state']=='waiting_input' else 'blocked'
+                        reason=goal.get('reason') or 'goal_blocked'
+                        if doc['state']!=state or doc.get('reason')!=reason:self.ledger.transition(db,doc,state,reason)
                         if goal.get('reason')=='context_window_requires_compaction_or_handoff':
                             recover.append((doc['conversation_id'],goal['id'],goal['revision']))
                 if doc['state'] in ('pausing','finishing'):

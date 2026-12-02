@@ -142,7 +142,7 @@ class Service:
             existing=self.store.existing(cid,request['request_key'],digest)
             if existing:return self.view(existing)
             conv=self.store.conversation(cid);project=self.store.project(conv['project_id']);pid=project['id']
-            self.loops.guard_submission(cid,_goal_auto)
+            self.loops.guard_submission(cid,_goal_auto,request)
             if request.get('guidance_selection') and not self.formal.record(pid):raise ValueError('formal_study_required')
             guidance_context=self.guidance.prepare(cid,request) if self.formal.record(pid) and not _goal_auto else None
             goal_context=self.goals.prepare(cid,request,_goal_auto)

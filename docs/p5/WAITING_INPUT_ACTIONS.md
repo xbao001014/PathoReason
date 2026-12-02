@@ -28,3 +28,7 @@
 静态发布先校验无活跃回合、训练、上下文操作和原生权限/执行，再做一致性完整备份。运维脚本仅在自身进程的备份空闲判断中允许 `waiting_input`，不修改任何目标状态或常驻备份规则。保留旧 hash assets，先上传新 assets，最后原子替换 index.html，不重启应用或模型引擎。发布前后核对业务库摘要、研究文件、配置及 HTTP 资源 SHA。
 
 证据分别在 `/data/bxn/PathoReason-dev/acceptance/waiting-input-20261113/` 和 `/data/bxn/PathoReason/acceptance/waiting-input-20261113/`。静态回退使用发布前 `before-web.tar.gz` 的入口和资产，源码按相应提交回退；不使用旧数据库覆盖新增研究数据。
+
+## 自主循环的反馈接续（2026-12-02）
+
+0.6.92 将有效用户反馈的循环恢复与 Guidance/Goal 的回合绑定放在同一事务中，避免“选择已记录，但循环仍 waiting_input”导致 runtime_Conflict。只接续原冻结范围和剩余时间，用户暂停、结束及过期仍分别处理。回滚不消费选择；历史派发前失败使用原循环恢复接口，保留失败和原选择，不要求用户重复选择。详见 [自主循环](AUTONOMOUS_INNOVATION_LOOP.md)。
