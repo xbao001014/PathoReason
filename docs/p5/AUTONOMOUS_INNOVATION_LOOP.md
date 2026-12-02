@@ -207,3 +207,7 @@ TypeScript／Vite 与既有自主研究完整浏览器夹具通过。夹具改�
 隔离工程检查已重现修复前的派发前失败；修复后覆盖结构化选择、自由回复、双击幂等、回滚、过期、暂停保留、失败状态同步及历史失败的公共恢复。发布/恢复证据见开发环境 `/data/bxn/PathoReason-dev/acceptance/loop-feedback-20261202/`。不通过修改研究脚本、报告、冻结清单或账本状态绕过恢复。
 
 服务器专项回归 61 项通过，包含新增 7 项反馈/历史恢复检查及循环、暂停恢复、进度、Guidance 和阶段入口回归。本机同批 60 项通过，1 项旧 Guidance 用例因缺少服务器 compute 配置未生成 compute.json；未修改的基线同样失败，未为通过测试放松产品门禁。修复前的原始派发失败、测试输出和恢复请求/回执分别保存，工程通过不代表研究效果验证。
+
+已发布 `b6ea3d3`，开发健康版本 `0.6.92-p5-loop-feedback`，应用 PID 1305713→1618963；原生 OpenCode PID 870750 和稳定交付应用/引擎未变，前端构建未覆盖。发布前后 19,129 个既有研究/训练文件、冻结计划/预算/曝光及无关工作一致。记录差异只有目标循环从等待输入同步为真实 blocked 原因、一条状态事件和该事件的 SQLite 自增计数；其余表和历史行保留。首次保全检查遗漏了自增计数这一预期差异而失败，原 after-initial-audit.json 保留；精确核对 table-diff.json 后，只放行对应计数 +1，再验通过，未回滚或修改任何业务记录。
+
+通过原公共 LoopControl.resume 恢复 `loop_9095…` / `goal_2e23…`，没有新建委托或扩大范围。先核对已消费选项为 continue、失败回合尚未派发、用户指令已保存，随后以版本校验和固定 request key 提交恢复。新自动回合 `turn_8988c959…` 的原生派发已 accepted；原失败 `turn_1bcd5f99…` 与选择指向仍保留。恢复前后 baseline/boundary/metric/max_seconds/charged_seconds/active_since/active_monotonic/clock_boot_id 完全一致，原 28,836 秒总预算与累计计时不重置。此为真实恢复与原生接续验证，尚不代表新方向已完成训练或取得科研提升。
