@@ -44,8 +44,8 @@ def test_five_stages_switch_explicitly_preserving_goal_budget_and_evidence(fixtu
             assert goal.state=='waiting_input' and goal.reason=='stage_handoff_ready'
             await s.goals.tick();assert len(s.store.turns(current))==1  # No automatic stage crossing.
             r.hold=False;before=s.formal.view(v.project_id).used_turns
-            next_view=await s.stages.switch(current,StageSwitch(expected_revision=view.revision))
-            again=await s.stages.switch(current,StageSwitch(expected_revision=view.revision))
+            next_view=await s.stages.switch(current,StageSwitch(expected_revision=view.revision,innovation_mode='guided' if stage=='baseline' else None))
+            again=await s.stages.switch(current,StageSwitch(expected_revision=view.revision,innovation_mode='guided' if stage=='baseline' else None))
             assert again.conversation_id==next_view.conversation_id
             assert s.formal.view(v.project_id).used_turns==before
             assert s.goals.view(current).continued_in==next_view.conversation_id
@@ -54,8 +54,8 @@ def test_five_stages_switch_explicitly_preserving_goal_budget_and_evidence(fixtu
             assert s.goals.view(current).id==gid and s.goals.view(current).turns_used==index+1
             with s.store.connect() as db:
                 moved=s.goals._latest(db,current)
-            assert moved['user_instructions'][-1]['source']=='stage_switch'
-            assert '不批准新训练' in moved['user_instructions'][-1]['text']
+            instruction=next(x for x in reversed(moved['user_instructions']) if x['source']=='stage_switch')
+            assert '不批准新训练' in instruction['text']
             assert s.formal.view(v.project_id).budget.model_dump()==initial_limits
             r.hold=True;await s.goals.tick();tid=s.store.turns(current)[-1]['id'];await accepted(s,tid)
             assert 'FIVE-STAGE WORKFLOW' in r.calls[-1][3] and 'Exploratory and non-blinded' in r.calls[-1][3]

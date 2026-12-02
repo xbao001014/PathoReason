@@ -8,7 +8,8 @@ const Context=createContext<State|null>(null);
 export function ResearchStageProvider({cid,enabled,running,children}:{cid:string;enabled:boolean;running:boolean;children:ReactNode}){
  const [value,setState]=useState<ResearchStageView|null>(null),[loaded,setLoaded]=useState(false),sequence=useRef(0);
  function setValue(next:ResearchStageView|null){setState(old=>{
-  // A poll started before an author decision must not restore an older review.
+  // An older poll must not restore a completed handoff or an earlier review.
+  if(old?.project_id===next?.project_id&&old&&next&&old.revision>next.revision)return old;
   if(old?.conversation_id===next?.conversation_id&&Number(old?.manuscript_review?.revision)>Number(next?.manuscript_review?.revision))return {...next!,manuscript_review:old!.manuscript_review};
   return next;
  });}

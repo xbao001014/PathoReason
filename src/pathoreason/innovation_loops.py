@@ -207,6 +207,7 @@ class InnovationLoops:
                                    (cid,1,encoded(selected.model_copy(update={'revision':1})),now()))
                 doc = self.ledger.create(db, cid, pid, body, baseline, boundary)
                 self.reserve_project(db,doc,body.max_seconds)
+                self.s.stages.autonomous_started(db,source_cid,cid,doc['id'])
                 if cid!=source_cid:
                     self.ledger.remember(db,source_cid,'redirect:'+body.request_key,body.model_dump(mode='json'),{'conversation_id':cid})
         await self.bootstrap(doc)
@@ -271,6 +272,10 @@ class InnovationLoops:
 
     def guard_submission(self, cid, automatic):
         doc = self.current(cid)
+        with self.s.store.connect() as db:
+            conv=self.s.store.conversation(cid);stage=self.s.stages.get(db,conv['project_id'])
+            if stage and stage['conversation_id']==cid and stage['stage_id']=='innovation' and stage.get('innovation_entry_pending') and not doc:
+                raise Conflict('innovation_loop_setup_required')
         if automatic and doc and doc['goal_id']==automatic['id']:
             with self.s.store.connect() as db:
                 self.ledger.require_active(db, doc['id'])

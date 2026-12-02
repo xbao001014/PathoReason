@@ -15,12 +15,14 @@ const messages:Record<string,string>={innovation_loop_revision_conflict:'研究�
 function duration(seconds:number){const minutes=Math.max(0,Math.ceil(seconds/60));return minutes>=60?`${Math.floor(minutes/60)}小时${minutes%60}分`:`${minutes}分钟`;}
 type Round={id:string;hypothesis:string;state:string;conclusion?:string;next_action?:string;result?:{mean:number;confirmed:boolean;comparable:boolean}};
 
-export function InnovationLoopPanel({cid,visible,running,readOnly,selection,onNavigate,onChange,onStatus}:{cid:string;visible:boolean;running:boolean;readOnly:boolean;selection?:ModelSelectionController;onNavigate:(cid:string)=>void;onChange:()=>void;onStatus:(s:LoopSummary|null)=>void}){
+export function InnovationLoopPanel({initialSuggestions,cid,visible,running,readOnly,selection,onNavigate,onChange,onStatus}:{initialSuggestions?:string;cid:string;visible:boolean;running:boolean;readOnly:boolean;selection?:ModelSelectionController;onNavigate:(cid:string)=>void;onChange:()=>void;onStatus:(s:LoopSummary|null)=>void}){
  const [value,setValue]=useState<LoopView|null>(null),[baselines,setBaselines]=useState<LoopBaseline[]>([]),[baseline,setBaseline]=useState('');
  const [hours,setHours]=useState(''),[mode,setMode]=useState<'none'|'absolute'|'improvement'>('none'),[target,setTarget]=useState(''),[suggestions,setSuggestions]=useState(''),[additional,setAdditional]=useState('');
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[loaded,setLoaded]=useState(false);
  const latest=useRef<LoopView|null>(null),pending=useRef(false),generation=useRef(0),callbacks=useRef({onNavigate,onChange,onStatus});callbacks.current={onNavigate,onChange,onStatus};
  const retry=useRef<{payload:string;key:string}>({payload:'',key:''});
+ const suggestionsSeeded=useRef(false);
+ useEffect(()=>{if(initialSuggestions&&!suggestionsSeeded.current){setSuggestions(old=>old||initialSuggestions);suggestionsSeeded.current=true;}},[initialSuggestions]);
  function accept(next:LoopView|null){if(!next&&latest.current)return;if(next&&latest.current&&next.id===latest.current.id&&next.revision<latest.current.revision)return;latest.current=next;setValue(next);callbacks.current.onStatus(next?{state:next.state,remaining:next.remaining_seconds,rounds:next.rounds?.length??0}:null);if(next&&next.conversation_id!==cid)callbacks.current.onNavigate(next.conversation_id);}
  useEffect(()=>{generation.current++;latest.current=null;setValue(null);setLoaded(false);setError('');callbacks.current.onStatus(null);return()=>{generation.current++;};},[cid]);
  useEffect(()=>{let live=true,timer:ReturnType<typeof setTimeout>|undefined;const epoch=generation.current;

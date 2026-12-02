@@ -8,17 +8,21 @@ import {ComposerSelect} from './ComposerSelect';
 import './stages.css';
 import {statusTone} from './status';
 const stages=[['data','数据准备'],['baseline','基线方案确定与基线实验'],['innovation','创新方案确认与创新实验'],['analysis','结果分析与科学审核'],['manuscript','稿件部分']] as const;
-const errors:Record<string,string>={stage_goal_not_finished:'当前目标尚未结束，请先完成任务；上下文阻塞请使用目标栏换窗。',stage_use_next_transition:'本阶段已交付，请使用“切换并继续”进入下一阶段。',manuscript_review_pending:'当前有待处理的作者审核，请先完成审核。',stage_changed:'阶段已更新，请查看最新交接。',stage_goal_changed:'目标已调整，请先完成当前交接。',stage_active_turn:'当前回合尚未结束，请稍后切换。',stage_training_not_terminal:'训练仍在运行或结果待核对，暂不能切换阶段。',stage_evidence_changed:'交接成果已变化，请先在原阶段更新交接。',stage_workflow_already_registered:'项目已关联阶段，请打开当前阶段对话。'};
+const errors:Record<string,string>={innovation_mode_required:'请选择逐个想法尝试或自主研究。',stage_switch_choice_changed:'此交接已按另一选择完成，请打开当前阶段会话。',stage_goal_not_finished:'当前目标尚未结束，请先完成任务；上下文阻塞请使用目标栏换窗。',stage_use_next_transition:'本阶段已交付，请使用“切换并继续”进入下一阶段。',manuscript_review_pending:'当前有待处理的作者审核，请先完成审核。',stage_changed:'阶段已更新，请查看最新交接。',stage_goal_changed:'目标已调整，请先完成当前交接。',stage_active_turn:'当前回合尚未结束，请稍后切换。',stage_training_not_terminal:'训练仍在运行或结果待核对，暂不能切换阶段。',stage_evidence_changed:'交接成果已变化，请先在原阶段更新交接。',stage_workflow_already_registered:'项目已关联阶段，请打开当前阶段对话。'};
 type Package={agent_report?:{summary?:string;decisions?:string[];limitations?:string[];open_questions?:string[];next_action?:string};verified_evidence?:{kind:string;id?:string;path?:string}[];digest?:string};
 export function StagePanel({cid,readOnly,running,onNavigate,onChange,onError}:{cid:string;readOnly:boolean;running:boolean;onNavigate:(id:string)=>void;onChange:()=>void;onError:(e:unknown)=>void}){
  const {value,loaded,setValue}=useResearchStage();
+ const [innovationMode,setInnovationMode]=useState<'guided'|'autonomous'|''>(''),[preferences,setPreferences]=useState('');
+ const choosingInnovation=Boolean(value?.conversation_id===cid&&value.status==='ready'&&value.stage_id==='baseline');
+ useEffect(()=>{setInnovationMode('');setPreferences('');},[cid,value?.handoff?.digest]);
  const [busy,setBusy]=useState(false),[expanded,setExpanded]=useState(false),[stage,setStage]=useState<StageAssign['stage_id']>('data');
  const inFlight=useRef(false),container=useRef<HTMLElement>(null),trigger=useRef<HTMLButtonElement>(null),contentId=useId();
  useEffect(()=>{if(!expanded)return;const outside=(e:PointerEvent)=>{if(!container.current?.contains(e.target as Node)&&!(e.target as Element)?.closest?.('[role="listbox"]'))setExpanded(false);};const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){setExpanded(false);trigger.current?.focus();}};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',key);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key);};},[expanded]);
  useEffect(()=>{if(value?.status==='ready')setExpanded(true);},[value?.revision,value?.status]);
+ useEffect(()=>{const open=(event:Event)=>{if((event as CustomEvent).detail!==cid||!choosingInnovation)return;setExpanded(true);requestAnimationFrame(()=>container.current?.querySelector<HTMLInputElement>('input[type=radio]')?.focus());};window.addEventListener('pathoreason:choose-innovation-mode',open);return()=>window.removeEventListener('pathoreason:choose-innovation-mode',open);},[cid,choosingInnovation]);
  async function act(kind:'assign'|'switch'|'new-conversation'){
-  if(inFlight.current)return;inFlight.current=true;setBusy(true);
-  try{const next=await formalApi<ResearchStageView>('/conversations/'+cid+'/stage'+(kind==='assign'?'':'/'+kind),{method:'POST',body:JSON.stringify(kind==='assign'?{stage_id:stage}:{expected_revision:value!.revision})});setValue(next);onChange();if(next.conversation_id!==cid)onNavigate(next.conversation_id);}
+  if(inFlight.current||kind==='switch'&&choosingInnovation&&!innovationMode)return;inFlight.current=true;setBusy(true);
+  try{const next=await formalApi<ResearchStageView>('/conversations/'+cid+'/stage'+(kind==='assign'?'':'/'+kind),{method:'POST',body:JSON.stringify(kind==='assign'?{stage_id:stage}:{expected_revision:value!.revision,...(kind==='switch'&&choosingInnovation?{innovation_mode:innovationMode,innovation_preferences:preferences}:{})})});setValue(next);onChange();if(next.conversation_id!==cid)onNavigate(next.conversation_id);}
   catch(e){const message=e instanceof Error?e.message:String(e);onError(new Error(errors[message]||message));try{setValue(await formalApi<ResearchStageView|null>('/conversations/'+cid+'/stage'));}catch{}}
   finally{setBusy(false);inFlight.current=false;}
  }
@@ -27,10 +31,18 @@ export function StagePanel({cid,readOnly,running,onNavigate,onChange,onError}:{c
  const pack=(owner?(value?.handoff||value?.incoming_handoff):value?.incoming_handoff) as Package|undefined;
  return <section className={'stage-panel'+(ready?' stage-ready':'')} aria-label="研究阶段与会话交接" ref={container}>
   <button type="button" className={'stage-toggle status-'+statusTone(!value?'unknown':ready||reviewPending||legacyDraft?'pending':done?'completed':'running')} ref={trigger} aria-controls={contentId} aria-expanded={expanded} onClick={()=>setExpanded(x=>!x)}><span title={value?.stage_label}>{value?`${stages.findIndex(s=>s[0]===value.stage_id)+1}/5 · ${value.stage_label}`:'关联研究阶段'}</span><span className={'stage-state'+(!ready&&!reviewPending&&!legacyDraft&&!done&&owner?' stage-state-current':'')+' status-text status-'+statusTone(ready||reviewPending||legacyDraft?'pending':done?'completed':'running')}>{value?(ready?'待切换会话':reviewPending?'待作者审核':legacyDraft?'待进入作者审核':done?'阶段交付完成':owner?'当前阶段':'其他会话正在推进'):''}</span><svg className="stage-chevron" data-expanded={expanded} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
-  {ready&&<div className="stage-reminder" role="status"><span>本阶段已交付 · 下一阶段：{value!.next_stage_label}</span>{!readOnly&&<button type="button" className="primary-button" disabled={busy||running} onClick={()=>act('switch')}>{busy?'正在交接…':'切换并继续'}</button>}</div>}
+  {ready&&<div className="stage-reminder" role="status"><span>本阶段已交付 · 下一阶段：{value!.next_stage_label}</span>{!readOnly&&<button type="button" className={choosingInnovation?'outline-button':'primary-button'} disabled={busy||running} onClick={()=>choosingInnovation?setExpanded(true):act('switch')}>{busy?'正在交接…':choosingInnovation?'选择研究方式':'切换并继续'}</button>}</div>}
   {expanded&&<div className="stage-content" id={contentId}>
    <div className="stage-content-scroll" role="region" aria-label="阶段交接内容" tabIndex={0}>
    {ready&&<p className="stage-next">本阶段已交付 · 下一阶段：{value!.next_stage_label}</p>}
+   {choosingInnovation&&<div className="stage-innovation-entry">
+    <fieldset disabled={busy||running||readOnly}><legend>创新阶段如何推进</legend>
+     {([['guided','逐个想法尝试','先选一个想法，完成实验与分析后，再决定下一步。'],['autonomous','自主研究','设置基线、总时长与目标后，在委托范围内连续探索和比较。']] as const).map(([id,title,description])=><label key={id} className={'stage-mode-option'+(innovationMode===id?' selected':'')}><input type="radio" name={'innovation-mode-'+cid} value={id} checked={innovationMode===id} onChange={()=>setInnovationMode(id)}/><span><strong>{title}</strong><span>{description}</span></span></label>)}
+     <label className="stage-mode-preferences">研究偏好（可选）<textarea maxLength={4000} value={preferences} onChange={e=>setPreferences(e.target.value)} placeholder="例如：优先研究跨切片稳定性，保留现有数据划分"/></label>
+    </fieldset>
+    {!readOnly&&<button type="button" className="primary-button" disabled={busy||running||!innovationMode} onClick={()=>act('switch')}>{busy?'正在交接…':innovationMode==='guided'?'交接并逐个尝试':innovationMode==='autonomous'?'交接并设置自主研究':'选择研究方式后交接'}</button>}
+   </div>}
+
    {!value?<div className="stage-empty"><p>选择当前所处环节。历史环节不会被自动标为完成。</p>{!readOnly&&<div className="stage-setup"><ComposerSelect label="当前研究阶段" variant="form" value={stage||'data'} options={stages.map(([value,label])=>({value,label}))} onChange={v=>setStage(v as StageAssign['stage_id'])}/><button className="primary-button" disabled={busy||running} onClick={()=>act('assign')}>关联当前会话</button></div>}</div>:<>
     {owner&&!readOnly&&value.can_open_conversation&&<div className="stage-entry"><button className="primary-button" disabled={busy||running} onClick={()=>act('new-conversation')}>{busy?'正在交接…':value.stage_id==='manuscript'?'新建稿件对话并交接':'新建本阶段对话并交接'}</button><p>带入已有成果与摘要，保留原会话和额度。新建时不启动 Agent。</p></div>}
     {owner&&value.manuscript_review&&<ManuscriptProgress value={value.manuscript_review as unknown as import('./ManuscriptReview').ManuscriptView} onLocate={()=>{setExpanded(false);window.dispatchEvent(new CustomEvent('pathoreason:open-manuscript-review',{detail:cid}));}}/>}

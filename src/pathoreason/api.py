@@ -448,7 +448,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.90-p5-baseline-results'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.91-p5-innovation-entry'}
 
 @app.get('/api/v2/platform-maintenance/runtime')
 async def maintenance_runtime():return service().maintenance.runtime()

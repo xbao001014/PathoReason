@@ -30,6 +30,8 @@ class StageAssign(BaseModel):
 class StageSwitch(BaseModel):
     model_config=ConfigDict(extra='forbid')
     expected_revision:int=Field(ge=1)
+    innovation_mode:Literal['guided','autonomous']|None=None
+    innovation_preferences:str=Field(default='',max_length=4000)
 
 class ResearchStageView(BaseModel):
     project_id:str
@@ -46,6 +48,9 @@ class ResearchStageView(BaseModel):
     scientific_approval:Literal[False]=False
     manuscript_review:dict|None=None
     can_open_conversation:bool=False
+    innovation_mode:Literal['guided','autonomous']|None=None
+    innovation_entry_pending:bool=False
+    innovation_preferences:str=''
 
 class Stages:
     def __init__(self,s):
@@ -152,10 +157,17 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         async with self.s.lock:
             conv=self.s.store.conversation(cid,writable=True)
             with self.s.store.connect() as db:
-                old=db.execute('SELECT destination FROM research_stage_transfers WHERE source_conversation=? AND revision=?',(cid,body.expected_revision)).fetchone()
-                if old:return self.view(old[0])
+                old=db.execute('SELECT destination,document FROM research_stage_transfers WHERE source_conversation=? AND revision=?',(cid,body.expected_revision)).fetchone()
+                if old:
+                    prior=json.loads(old[1])
+                    if 'innovation_mode' in prior and (prior['innovation_mode']!=body.innovation_mode or prior.get('innovation_preferences','')!=body.innovation_preferences):raise Conflict('stage_switch_choice_changed')
+                    return self.view(old[0])
                 w=self.get(db,conv['project_id']);g=self.s.goals._latest(db,cid)
             if not w or w['conversation_id']!=cid or w['revision']!=body.expected_revision or w['status']!='ready':raise Conflict('stage_changed')
+            entering_innovation=w['stage_id']=='baseline'
+            if entering_innovation and body.innovation_mode is None:raise Conflict('innovation_mode_required')
+            if not entering_innovation and (body.innovation_mode is not None or body.innovation_preferences):raise ValueError('innovation_mode_not_applicable')
+            autonomous=entering_innovation and body.innovation_mode=='autonomous'
             if not g or g['state']!='waiting_input' or g.get('reason')!='stage_handoff_ready':raise Conflict('stage_goal_changed')
             if self.s.store.active():raise Conflict('stage_active_turn')
             await self.s.context.ensure_other_operations_idle()
@@ -178,18 +190,46 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                 for table in ['conversation_permission_settings','conversation_gpu_settings']:
                     setting=db.execute('SELECT revision,document FROM '+table+' WHERE conversation_id=? ORDER BY revision DESC LIMIT 1',(cid,)).fetchone()
                     if setting:db.execute('INSERT INTO '+table+' VALUES(?,?,?,?)',(dest.id,setting['revision'],setting['document'],now()))
-                record={'source_goal':dict(goal),'package':w['handoff'],'conversation_id':dest.id}
+                record={'source_goal':dict(goal),'package':w['handoff'],'conversation_id':dest.id,
+                    'innovation_mode':body.innovation_mode,'innovation_preferences':body.innovation_preferences}
                 db.execute('INSERT INTO research_stage_transfers VALUES(?,?,?,?)',(cid,body.expected_revision,dest.id,encoded(record)))
                 goal['user_instructions']=[*goal.get('user_instructions',[]),{'source':'stage_switch','text':'用户选择切换并继续：'+STAGES[idx][1]+'。推进该阶段的准备、分析与交付，保留原研究问题、限制和已用额度；切换会话不批准新训练、封存测试评估或对外发布。'}][-12:]
-                goal.update(conversation_id=dest.id,continued_from=cid,continued_in=None,state='active',reason='stage_switched',wait_for=None,
-                    next_action=w['handoff']['agent_report']['next_action'],context_transfer={'source_conversation':cid,'stage_handoff':w['handoff']},stagnant_turns=0)
-                db.execute('UPDATE research_goals SET conversation_id=? WHERE id=?',(dest.id,goal['id']))
-                self.s.goals._save(db,goal,'stage_switched')
+                if entering_innovation:
+                    choice='逐个想法尝试' if not autonomous else '自主研究（设置基线、总时长和目标后启动）'
+                    goal['user_instructions'].append({'source':'innovation_mode_choice','text':choice+'。用户研究偏好：'+body.innovation_preferences})
+                if autonomous:
+                    goal.update(state='paused',reason='innovation_setup_required',continued_in=dest.id,wait_for=None)
+                    self.s.goals._save(db,goal,'innovation_setup_pending')
+                else:
+                    goal.update(conversation_id=dest.id,continued_from=cid,continued_in=None,state='active',reason='stage_switched',wait_for=None,
+                        next_action=w['handoff']['agent_report']['next_action'],context_transfer={'source_conversation':cid,'stage_handoff':w['handoff']},stagnant_turns=0)
+                    db.execute('UPDATE research_goals SET conversation_id=? WHERE id=?',(dest.id,goal['id']))
+                    self.s.goals._save(db,goal,'stage_switched')
                 w['history'].append({'kind':'stage_switched','stage_id':w['stage_id'],'conversation_id':cid,'destination':dest.id,'handoff':w['handoff'],'at':now()})
                 w.update(stage_id=STAGES[idx][0],conversation_id=dest.id,status='active',handoff=None)
+                if entering_innovation:w.update(innovation_mode=body.innovation_mode,innovation_entry_pending=autonomous,innovation_preferences=body.innovation_preferences)
                 self.save(db,w,'stage_switched')
-        self.s.goals.start()
+        if not autonomous:self.s.goals.start()
         return self.view(dest.id)
+    def autonomous_started(self,db,source,dest,loop_id):
+        conv=self.s.store.conversation(source)
+        w=self.get(db,conv['project_id'])
+        if not w or w['stage_id']!='innovation' or w['conversation_id']!=source:return
+        if source!=dest:
+            incoming=db.execute('SELECT document FROM research_stage_relocations WHERE destination=? ORDER BY rowid DESC LIMIT 1',(source,)).fetchone()
+            if not incoming:incoming=db.execute('SELECT document FROM research_stage_transfers WHERE destination=? ORDER BY rowid DESC LIMIT 1',(source,)).fetchone()
+            goal=self.s.goals._latest(db,source)
+            package=json.loads(incoming[0])['package'] if incoming else ((goal or {}).get('context_transfer') or {}).get('stage_handoff')
+            if package:
+                record={'package':package,'conversation_id':dest,'source_goal_id':(goal or {}).get('id'),'source':'user_autonomous_delegation','loop_id':loop_id}
+                db.execute('INSERT INTO research_stage_relocations VALUES(?,?,?,?,?)',(source,w['revision'],conv['project_id'],dest,encoded(record)))
+            if goal and goal['state'] not in ('completed','cancelled'):
+                goal.update(state='paused',reason='goal_continued_elsewhere',continued_in=dest)
+                self.s.goals._save(db,goal,'autonomous_delegation_relocated')
+        w['history'].append({'kind':'innovation_mode_selected','stage_id':'innovation','conversation_id':source,'destination':dest,'mode':'autonomous','loop_id':loop_id,'at':now()})
+        w.update(conversation_id=dest,innovation_mode='autonomous',innovation_entry_pending=False)
+        self.save(db,w,'autonomous_innovation_started')
+
     async def open_conversation(self,cid,body):
         """Explicit same-stage entry after an idle/finished task; never launch a model."""
         async with self.s.lock:
@@ -245,4 +285,7 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         v=self.view(cid)
         if not v:return ''
         if v.conversation_id!=cid:return self.s.manuscripts.revision_entry_prompt(cid)
-        return (self.s.manuscripts.prompt(cid) if v.stage_id=='manuscript' else '')+'\nFIVE-STAGE WORKFLOW: '+encoded({'stage_id':v.stage_id,'stage_label':v.stage_label,'workflow_revision':v.revision,'status':v.status,'incoming_handoff':v.incoming_handoff,'relevant_skills':{'data':['pathology-data-api'],'baseline':['benchmark-design','training-execution'],'innovation':['baseline-innovation','innovation-experiments','innovation-checkpoint','training-execution'],'analysis':['results-explanation','peer-review','pathology-mil-paper-figures'],'manuscript':['method-results-to-manuscript','manuscript-to-latex']}[v.stage_id]})+'\nLoad the relevant stage skills using the native skill tool before substantive stage work; distinguish discovery from actual invocation. Work only on the current research stage within the user objective. The stages are data, baseline, innovation, analysis, manuscript. When the ENTIRE current stage is delivered, use the existing checkpoint with outcome=completed, verified file/artifact evidence and stage_handoff={stage_id,workflow_revision,summary,decisions,limitations,open_questions,next_action,training_run_ids}. Include at least one limitation; training stages need completed public run references. Routine subtask completion is not stage completion. Do not offer a duplicate transition choice: the UI shows Switch and continue after the turn settles. Stop at that boundary; the next stage starts in a fresh conversation only after the user switches. Preserve negative results; positive findings are not required. Stage completion is not scientific or author approval. Manuscript handoff delivers a draft, never publication authority. Summaries are claims; verify referenced evidence when needed, do not carry forward unsupported causal claims. Do not import full transcripts or reset consumed budgets.\n'
+        mode_prompt=''
+        if v.stage_id=='innovation' and v.innovation_mode=='guided':
+            mode_prompt='\nUSER INNOVATION MODE: guided, one idea at a time. Present candidate ideas and resolve the user choice before preparing the selected idea. After its experiment and analysis, return the findings and next options. Do not create an autonomous loop or choose a sequence of new scientific ideas on the user behalf. Reuse existing authorization for routine technical preparation and repair; do not ask for repeated confirmations within that scope. User preferences: '+v.innovation_preferences+'\n'
+        return mode_prompt+(self.s.manuscripts.prompt(cid) if v.stage_id=='manuscript' else '')+'\nFIVE-STAGE WORKFLOW: '+encoded({'stage_id':v.stage_id,'stage_label':v.stage_label,'workflow_revision':v.revision,'status':v.status,'incoming_handoff':v.incoming_handoff,'relevant_skills':{'data':['pathology-data-api'],'baseline':['benchmark-design','training-execution'],'innovation':['baseline-innovation','innovation-experiments','innovation-checkpoint','training-execution'],'analysis':['results-explanation','peer-review','pathology-mil-paper-figures'],'manuscript':['method-results-to-manuscript','manuscript-to-latex']}[v.stage_id]})+'\nLoad the relevant stage skills using the native skill tool before substantive stage work; distinguish discovery from actual invocation. Work only on the current research stage within the user objective. The stages are data, baseline, innovation, analysis, manuscript. When the ENTIRE current stage is delivered, use the existing checkpoint with outcome=completed, verified file/artifact evidence and stage_handoff={stage_id,workflow_revision,summary,decisions,limitations,open_questions,next_action,training_run_ids}. Include at least one limitation; training stages need completed public run references. Routine subtask completion is not stage completion. Do not offer a duplicate transition choice: the UI shows Switch and continue after the turn settles. Stop at that boundary; the next stage starts in a fresh conversation only after the user switches. Preserve negative results; positive findings are not required. Stage completion is not scientific or author approval. Manuscript handoff delivers a draft, never publication authority. Summaries are claims; verify referenced evidence when needed, do not carry forward unsupported causal claims. Do not import full transcripts or reset consumed budgets.\n'
