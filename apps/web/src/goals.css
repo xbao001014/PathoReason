@@ -117,3 +117,18 @@
 .goal-reply>p{margin:0;font-size:var(--text-caption);color:var(--color-text-secondary);line-height:1.6}
 .goal-reply .dialogue-guidance{margin:0;padding:0;border:0;background:transparent}
 .goal-reply .dialogue-guidance h3{font-size:var(--text-body-lg)}
+
+/* Primary tabs choose responsibility; execution tabs choose a working view. */
+.goal-context-panel{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+.goal-context-panel[hidden],.goal-module-tabs[hidden]{display:none}
+.goal-execution-context>.goal-module-panel:not([hidden]){flex:1}
+.goal-handoff-context{display:block;overflow:auto;overscroll-behavior:contain}
+.goal-handoff-context .supplement-panel,.goal-handoff-context .research-next-step{border-bottom:0}
+.goal-heading:has(.goal-context-tabs) .goal-heading-toggle{flex:1;width:auto;min-width:0}
+.goal-context-tabs{display:flex;align-self:stretch;flex:none;border-left:1px solid var(--color-hairline);padding:var(--spacing-4);gap:var(--spacing-4)}
+.goal-context-tabs button{padding:var(--spacing-8) var(--spacing-12);border:0;border-radius:var(--radius-buttons);background:transparent;color:var(--color-text-secondary);font:inherit;white-space:nowrap;cursor:pointer}
+.goal-context-tabs button:hover{background:var(--color-control-fill)}
+.goal-panel[data-expanded="true"] .goal-context-tabs button[aria-selected="true"]{background:var(--color-paper);color:var(--color-ink);font-weight:var(--weight-primary);box-shadow:0 0 0 1px var(--color-hairline)}
+.goal-context-tabs button:focus-visible{outline:2px solid var(--color-ink);outline-offset:-2px}
+.composer-area:has(.goal-context-tabs):has(.goal-panel[data-expanded="true"]){min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+@container status-panel (max-width:300px){.goal-context-tabs{gap:0}.goal-context-tabs button{padding-inline:var(--spacing-8)}.goal-heading:has(.goal-context-tabs) .goal-heading-toggle{padding-inline:var(--spacing-12)}.goal-heading:has(.goal-context-tabs) .goal-usage{display:none}}

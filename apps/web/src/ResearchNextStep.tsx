@@ -4,7 +4,7 @@ import {requestId} from './requestId';
 import {advanceResearch,nextStepErrors} from './researchAdvance';
 import './research-next-step.css';
 
-export function ResearchNextStep({cid,value,readOnly,running,onNavigate,onChange,onExplore,onInspect}:{cid:string;value?:LoopView;readOnly:boolean;running:boolean;onNavigate:(cid:string)=>void;onChange:()=>void;onExplore:()=>void;onInspect:()=>void}){
+export function ResearchNextStep({cid,value,readOnly,running,onNavigate,onChange,onExplore,onInspect,onDismiss}:{cid:string;value?:LoopView;readOnly:boolean;running:boolean;onNavigate:(cid:string)=>void;onChange:()=>void;onExplore:()=>void;onInspect:()=>void;onDismiss?:()=>void}){
  const key='research-next-step:'+cid+':'+value?.id+':'+value?.max_seconds;
  const [deferred,setDeferred]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false),retry=useRef({signature:'',key:''}),generation=useRef(0);
@@ -32,7 +32,7 @@ export function ResearchNextStep({cid,value,readOnly,running,onNavigate,onChange
    <div className="research-next-step-actions">
     <button type="button" className="primary-button" disabled={busy||readOnly||running||!info.can_advance} onClick={()=>void advance()}>{busy?'正在核对并交接…':'整理成果并进入分析'}</button>
     {value.state==='time_exhausted'&&<button type="button" className="outline-button" aria-label="追加时间继续探索" disabled={busy||readOnly||running} onClick={onExplore}>继续探索</button>}
-    <button type="button" className="research-next-step-later" disabled={busy} onClick={()=>{setDeferred(true);try{localStorage.setItem(key,'deferred');}catch{}}}>稍后决定</button>
+    <button type="button" className="research-next-step-later" disabled={busy} onClick={()=>{setDeferred(true);try{localStorage.setItem(key,'deferred');}catch{}onDismiss?.();}}>稍后决定</button>
    </div>
    <p className="research-next-step-scope">分析沿用项目额度；交接不新增实验。</p>
    {error&&<p role="alert" className="status-text status-danger">{error}</p>}

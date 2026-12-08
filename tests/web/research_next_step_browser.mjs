@@ -20,14 +20,14 @@ try{
  ws.addEventListener('message',event=>{const r=JSON.parse(String(event.data));if(r.id){const p=pending.get(r.id);if(p){pending.delete(r.id);r.error?p.reject(r.error):p.resolve(r.result);}}else if(r.method==='Runtime.exceptionThrown')errors.push(r.params.exceptionDetails);});
  const target=await call('Target.createTarget',{url:'about:blank'},null);sid=(await call('Target.attachToTarget',{targetId:target.targetId,flatten:true},null)).sessionId;await call('Page.enable');await call('Runtime.enable');
  const button=label=>`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)})`;
- async function load(query=''){await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?${query}`});await until('document.querySelector(".research-next-step")');}
+ async function load(query=''){await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?${query}`});await until('document.querySelector(".goal-context-tabs [aria-label=阶段交接]")');assert.equal(await evaluate('document.querySelector(".research-next-step").getBoundingClientRect().height'),0);await evaluate('document.querySelector(".goal-context-tabs [aria-label=阶段交接]").click()');await until('document.querySelector(".research-next-step").getBoundingClientRect().height>0');}
  for(const width of [1440,390,320]){
   reset();await call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await load('initial='+width);await evaluate('localStorage.clear()');await load('clear='+width);
   await until('document.body.textContent.includes("已复盘 9 轮")');assert.equal(posts.length,0);
   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
-  // The decision remains accessible while the existing task details are collapsed.
-  await until('document.querySelector(".goal-panel").dataset.expanded==="false"');
-  assert.equal(await evaluate('document.querySelector(".goal-body").hidden'),true);
+  // Stage decisions have their own area; execution details remain hidden.
+  await until('document.querySelector(".goal-panel").dataset.area==="handoff"');
+  assert.equal(await evaluate('document.querySelector(".goal-execution-context").hidden'),true);assert.equal(await evaluate('document.querySelector(".goal-handoff-context [role=tablist]")'),null);
   assert.equal(await evaluate('document.querySelector(".research-next-step").getBoundingClientRect().height>0'),true);
   await shot('decision-'+width);
   await evaluate(button('稍后决定')+'.click()');assert.equal(posts.length,0);await until('document.querySelector(".is-deferred")');await load('deferred='+width);await until('document.querySelector(".is-deferred")');
@@ -39,7 +39,7 @@ try{
   await evaluate(button('追加并继续')+'.click()');await until('document.body.textContent.includes("自主研究中")');assert.equal(posts.length,1);assert.equal(posts[0].body.additional_seconds,1800);assert.equal(loop.used_seconds,50474);
   reset();await load('advance='+width);await evaluate(`(()=>{const b=${button('整理成果并进入分析')};b.click();b.click();})()`);await until('document.querySelector("h1").textContent==="结果分析与科学审核"');assert.equal(posts.length,1);assert.ok(posts[0].path.endsWith('/advance'));await shot('analysis-'+width);
   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));assert.deepEqual(await evaluate('window.uiErrors||[]'),[]);
-  results.push({width,visible_when_collapsed:true,defer_persisted:true,no_prechoice_write:true,explicit_extension:true,one_click_handoff:true,double_click_safe:true,no_overflow:true});
+  results.push({width,entry_visible_when_collapsed:true,decisions_only_in_handoff:true,defer_persisted:true,no_prechoice_write:true,explicit_extension:true,one_click_handoff:true,double_click_safe:true,no_overflow:true});
  }
  reset();await load('keyboard');await call('Page.bringToFront');await evaluate(button('整理成果并进入分析')+'.focus()');await call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await call('Input.dispatchKeyEvent',{type:'char',text:'\r',unmodifiedText:'\r',key:'Enter',windowsVirtualKeyCode:13});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});await until('document.querySelector("h1").textContent==="结果分析与科学审核"');assert.equal(posts.length,1);
  reset();failure='stale';await load('stale');await evaluate(button('整理成果并进入分析')+'.click()');await until('document.querySelector(".research-next-step [role=alert]")');assert.equal(posts.length,1);await until('document.querySelector(".research-next-step [role=alert]").textContent.includes("研究状态已变化")');await sleep(150);await evaluate(button('整理成果并进入分析')+'.click()');await until('document.querySelector("h1").textContent==="结果分析与科学审核"');assert.equal(posts.length,2);assert.equal(posts[1].body.expected_revision,42);
