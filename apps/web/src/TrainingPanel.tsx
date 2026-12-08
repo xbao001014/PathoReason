@@ -67,11 +67,14 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
  if(!items.length&&!error)return <section className="training-inline" aria-label="训练方案与预算">{!loaded?<p role="status">正在读取训练方案…</p>:readError?<div role="alert"><p>训练方案读取失败，请重试。</p><button type="button" className="outline-button" onClick={()=>{void load().catch(()=>{});}}>重新读取</button></div>:<p className="training-empty">{section==='history'?'当前会话暂无执行记录。':section==='budget'?'登记训练方案后可设置预算。':'当前会话尚未登记训练方案。'}</p>}</section>;
  const fit=draft?.plan.units.filter(x=>x.phase==='fit').length||0,evaluate=draft?.plan.units.filter(x=>x.phase==='evaluate').length||0;
  return <section className="training-inline" aria-label="训练方案与预算">
+  <div className="training-experiment-header">
+  {items.length===1&&draft&&<h3>{draft.plan.title}</h3>}
   {items.length>1&&<label className="training-picker"><span>实验</span><ExperimentPicker items={items} value={selected} disabled={busy} statusLabel={status=>labels[status]||status} onChange={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/></label>}
-  {current&&<ExperimentIdentity item={current} items={items} onChoose={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/>}
+  {current&&<ExperimentIdentity statusLabel={labels[current.status]||current.status} item={current} items={items} onChoose={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/>}
+  {draft&&current&&<div className="training-summary-meta"><span>{gpuPilot?`${fit} 个性能测量单元`:`${fit} 个训练 · ${evaluate} 个评估`}</span></div>}
+  </div>
   {draft&&current&&<>
-   <header className="training-summary">{items.length===1&&<h3>{draft.plan.title}</h3>}<div className="training-summary-meta"><span role="status" className={'status-text status-'+statusTone(current.status)}>{labels[current.status]||current.status}</span><span>{gpuPilot?`${fit} 个性能测量单元`:`${fit} 个训练 · ${evaluate} 个评估`}</span></div></header>
-   <GpuPilotNotice view={current} onSelect={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/>
+   <GpuPilotNotice view={current}/>
    <div className="training-live-progress"><div><strong>矩阵已完成 {completedUnits} / {current.plan.units.length} 个单元</strong><span>当前执行范围</span></div><progress aria-label="训练矩阵完成进度" value={completedUnits} max={current.plan.units.length}/>{executingUnit?<p>当前执行：{executingUnit.label}</p>:current.status==='waiting_resource'?<p>正在等待计算资源，尚未进入下一个训练单元。</p>:current.status==='running'?<p>执行器已启动，正在准备或切换单元。</p>:null}{current.attempts.length>0&&<button type="button" className="text-link" onClick={()=>onSectionChange('history')}>查看执行记录</button>}</div>
    <div className="training-module" hidden={section!=='plan'}>
     <div className="training-plan-grid">
