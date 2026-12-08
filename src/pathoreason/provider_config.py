@@ -13,12 +13,19 @@ UNIFIED_PROVIDER = 'gzfxyl-unified'
 UNIFIED_MODELS = {
     'deepseek-v4.1-flash-1017': {'context':1000000,'output':393216,'efforts':['none','low','high','max']},
     'glm-5.3-flashx': {'context':1000000,'output':131072,'efforts':['low','high','max']},
+    'qwen3.8-flash': {'context':1000000,'output':131072,'efforts':['none','low','high','max']},
 }
 
 
 def unified_variants(model):
     result={}
     for effort in UNIFIED_MODELS[model]['efforts']:
+        if model=='qwen3.8-flash':
+            # Qwen uses boolean extensions, not the DeepSeek/GLM thinking object.
+            # Upstream accepts high/max as aliases for xhigh.
+            result[effort]={'enable_thinking':effort!='none','preserve_thinking':effort!='none',
+                **({'reasoningEffort':effort} if effort!='none' else {})}
+            continue
         thinking={'type':'disabled' if effort=='none' else 'enabled'}
         if model=='glm-5.3-flashx':thinking['clear_thinking']=False
         result[effort]={'thinking':thinking,**({'reasoningEffort':effort} if effort!='none' else {})}

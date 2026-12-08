@@ -22,14 +22,15 @@ def test_read_is_nonmutating_and_defaults_32k(managed):
     assert before==path.read_bytes() and 'fixture-key' not in v.model_dump_json()
 
 
-def test_both_pages_share_selection_with_per_model_preferences_no_reload(managed):
+@pytest.mark.parametrize('alternative',['glm-5.3-flashx','qwen3.8-flash'])
+def test_both_pages_share_selection_with_per_model_preferences_no_reload(managed,alternative):
     s,_,manager,restarts=managed;switch(manager);restarts.clear();revision=state(s.config)['revision']
     change(s,reasoning_effort='none',output_limit_tokens=65536)
-    glm=change(s,model='glm-5.3-flashx');assert (glm.reasoning_effort,glm.output_limit_tokens)==('high',32768)
+    glm=change(s,model=alternative);assert (glm.reasoning_effort,glm.output_limit_tokens)==('high',32768)
     assert manager.view().profiles[-1].model==glm.model==s.config['provider']['model']
     change(s,reasoning_effort='low',output_limit_tokens=8192)
     ds=change(s,model='deepseek-v4.1-flash-1017');assert (ds.reasoning_effort,ds.output_limit_tokens)==('none',65536)
-    glm=change(s,model='glm-5.3-flashx');assert (glm.reasoning_effort,glm.output_limit_tokens)==('low',8192)
+    glm=change(s,model=alternative);assert (glm.reasoning_effort,glm.output_limit_tokens)==('low',8192)
     assert not restarts and state(s.config)['revision']==revision
     assert (private_directory(s.config)/'profiles.json').stat().st_mode&0o077==0
 

@@ -43,3 +43,21 @@
 - 真实模型：百炼 Key 尚未提供，未验证真实百炼鉴权、推理或科学任务行为；没有新增训练、生图、作者批准或额度。
 
 开发证据：`/data/bxn/PathoReason-dev/acceptance/provider-pytest-20261106.log`、`provider-wire-20261106-4/result.json`；同级保留早期失败与中间协议回执。正式发布的浏览器、数据保全和健康回执保存在交付环境 `acceptance/provider-profiles-20261106/`。
+
+
+## 开发版接入 Qwen3.8-Flash（2026-12-08）
+
+按用户要求，在开发部署的统一 API 平台目录新增 `qwen3.8-flash`，复用该部署已有凭据和端点。对话模型菜单与连接设置使用同一后端目录，无需新增前端布局或重新构建。当前默认模型仍为 DeepSeek，provider revision 4、selection revision 8 均保持；选择模型不会恢复暂停或阻塞的研究目标。本次未发布到稳定交付版。
+
+Qwen 的配置使用 `enable_thinking`、`preserve_thinking` 和 SDK 的 `reasoningEffort`，SDK 在线路上转换为 `reasoning_effort`。关闭思考时前两项为 false；开启时保留历史推理字段。沿用产品已有关闭/低/高/最高档位；官方将 high 与 max 均映射为 xhigh，二者不代表不同上游强度。配置窗口为 1M，上游最大输出能力记录为 128K；产品默认单次输出仍为 32K，可选 8K/32K/64K。具体中转服务能力以实际回执为准。
+
+依据：[Qwen 模型规格](https://www.qwencloud.com/models/qwen3.8-flash)、[OpenAI 兼容参数](https://docs.qwencloud.com/api-reference/chat/openai-chat)。本次只读查询已确认中转平台的 `/models` 包含此模型；没有将目录可见性当作推理验证。
+
+验证与部署：
+
+- 39 项提供商、模型选择与统一 API 工程回归通过；覆盖 Qwen 选择、偏好恢复、输出档位与模拟平台回合。测试夹具不含真实凭据。
+- 隔离 OpenCode 1.18.33 加本地合成端点，四档参数、工具调用回传及上下文压缩通过，共 9 次模拟请求，付费请求 0。该结果证明协议适配，不证明真实 Qwen 的任务能力。
+- 核对开发服务目录/进程/端口、业务回合/研究目标/训练与 39 个原生目录空闲后，在服务锁、提供商锁及数据库写锁保护下重载开发应用和引擎。维护标记阻止 watchdog 抢先启动；模型及输出别名已在原生目录注册，HTTP 模型、设置和引擎健康检查通过。
+- 业务数据库逐表摘要无变化；私有配置/凭据、当前模型选择、三个既有无关未提交文件及稳定交付服务进程记录保持。未新增推理、训练或研究恢复。Qwen 在目录中的状态为 `catalog_only`，真实推理和自主研究行为待验证。
+
+证据目录：`/data/bxn/PathoReason-dev/acceptance/qwen-model-20261208/`，含修改前源码、部署前一致性数据库备份、`deployment.json`、隔离协议脚本及 `native-wire/result.json`、`wire-metadata.json`。回退时仅恢复本次模型注册及参数适配，在相同空闲保护下重载开发服务；不得用旧数据库覆盖新记录。若用户已选择 Qwen，回退前须通过现有模型选择接口改选仍受支持的模型并保留历史回合。
