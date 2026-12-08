@@ -437,7 +437,7 @@ class Service:
                     if status['type']=='idle':self.state(tid,'interrupted');return
                     await self.runtime.abort(sid,directory)
                 elif status['type']=='retry':
-                    await self.runtime.abort(sid,directory);self.state(tid,'failed',provider_error_code(status) or (visible['error'] if visible['error'] in ('runtime_provider_quota_exceeded','runtime_provider_rate_limited') else 'runtime_retry_blocked'));return
+                    await self.runtime.abort(sid,directory);self.state(tid,'failed',provider_error_code(status) or (visible['error'] if visible['error'] in ('runtime_provider_quota_exceeded','runtime_provider_rate_limited','runtime_provider_dns_failed','runtime_provider_connection_failed') else 'runtime_retry_blocked'));return
                 elif visible['error'] and (visible['error'] not in ('runtime_output_limit','runtime_empty_response') or status['type']=='idle'):
                     self.state(tid,'interrupted' if visible['error']=='MessageAbortedError' else 'failed',visible['error']);return
                 elif visible['complete'] and status['type']=='idle':

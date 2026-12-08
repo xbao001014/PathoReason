@@ -6,6 +6,7 @@
   "api_port": 8520,
   "web_dev_port": 8521,
   "opencode_port": 8522,
+  "native_dns_fallback_servers": [],
   "codex_binary": "/home/bxn/projects/auto-research/.venv/bin/codex",
   "opencode_binary": "/home/bxn/projects/auto-research/.venv/bin/opencode",
   "auth_mode": "server_provider_credential",

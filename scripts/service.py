@@ -73,13 +73,15 @@ def start(name):
                 if cfg.get('project_routing_enabled'):env[profile_key_env(provider_id)]=key_for(cfg,provider_id) or ''
         else:env["DEEPSEEK_API_KEY"]=credential()
         command=[cfg["opencode_binary"],"serve","--hostname","127.0.0.1","--port",str(port)]
+        from pathoreason.native_dns import launch_command
+        command=launch_command(command,cfg,control,ROOT,sys.executable)
         cwd=data/"projects/runtime";cwd.mkdir(exist_ok=True)
     else:
         command=[str(ROOT/".venv/bin/python"),"-m","pathoreason.server"]
         cwd=ROOT
     with (control/f"{name}.log").open("ab") as log:
         child=subprocess.Popen(command,cwd=cwd,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
-    (control/f"{name}.json").write_text(json.dumps({"pid":child.pid,"identity":identity(child.pid),"port":port,"provider_revision":cfg.get("provider_revision"),"project_routing_enabled":bool(cfg.get("project_routing_enabled")),"credential_loaded":bool(env.get("PATHOREASON_PROVIDER_API_KEY") or env.get("DEEPSEEK_API_KEY") or any(v for k,v in env.items() if k.startswith("PATHOREASON_KEY_"))) if name=="opencode" else None,"output_token_max":int(env["OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"]) if name=="opencode" else None})+"\n")
+    (control/f"{name}.json").write_text(json.dumps({"pid":child.pid,"identity":identity(child.pid),"port":port,"provider_revision":cfg.get("provider_revision"),"project_routing_enabled":bool(cfg.get("project_routing_enabled")),"dns_fallback_servers":cfg.get("native_dns_fallback_servers",[]) if name=="opencode" else None,"credential_loaded":bool(env.get("PATHOREASON_PROVIDER_API_KEY") or env.get("DEEPSEEK_API_KEY") or any(v for k,v in env.items() if k.startswith("PATHOREASON_KEY_"))) if name=="opencode" else None,"output_token_max":int(env["OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"]) if name=="opencode" else None})+"\n")
     time.sleep(.4)
     if child.poll() is not None:raise RuntimeError(name+" failed; inspect its service log")
 
