@@ -1,0 +1,48 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "loop_id": {
+      "title": "Loop Id",
+      "type": "string"
+    },
+    "after": {
+      "title": "After",
+      "type": "integer"
+    },
+    "graph_revision": {
+      "title": "Graph Revision",
+      "type": "integer"
+    },
+    "changes": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Changes",
+      "type": "array"
+    },
+    "reset_required": {
+      "default": false,
+      "title": "Reset Required",
+      "type": "boolean"
+    },
+    "has_more": {
+      "default": false,
+      "title": "Has More",
+      "type": "boolean"
+    },
+    "meta": {
+      "additionalProperties": true,
+      "title": "Meta",
+      "type": "object"
+    }
+  },
+  "required": [
+    "loop_id",
+    "after",
+    "graph_revision",
+    "changes"
+  ],
+  "title": "GraphChanges",
+  "type": "object"
+}

@@ -84,17 +84,22 @@ class Training:
     def list(self,pid):
         self.s.store.project(pid)
         with self.account.db() as db:ids=[x[0] for x in db.execute('SELECT id FROM training_experiments WHERE project_id=? ORDER BY rowid DESC',(pid,))]
-        return [self.view(eid,pid) for eid in ids]
-    def view(self,eid,pid=None):
+        from .experiment_presentation import project_presentations
+        with self.account.db() as db:presentations=project_presentations(db,pid)
+        return [self.view(eid,pid,presentations=presentations) for eid in ids]
+    def view(self,eid,pid=None,*,presentations=None):
         with self.account.db() as db:self.account.get(db,eid,pid)
         self.account.reconcile(eid)
         raw=self.account.view(eid,pid)
+        if presentations is None:
+            from .experiment_presentation import project_presentations
+            with self.account.db() as db:presentations=project_presentations(db,raw['project_id'])
         ready=True
         if raw.get('prepared_turn_id'):
             ready=self.s.store.turn(raw['prepared_turn_id'])['status'] not in ACTIVE
         from .training_gpu_pilot import pilot_status
         pilot=pilot_status(self,raw)
-        return TrainingView.model_validate({**{k:v for k,v in raw.items() if k in TrainingView.model_fields},'approval_ready':ready and (pilot is None or pilot['ready']),'gpu_pilot_status':pilot})
+        return TrainingView.model_validate({**{k:v for k,v in raw.items() if k in TrainingView.model_fields},'presentation':presentations.get(eid),'approval_ready':ready and (pilot is None or pilot['ready']),'gpu_pilot_status':pilot})
     def run_view(self,pid,run_id):
         for v in self.list(pid):
             if v.run_id==run_id:return v

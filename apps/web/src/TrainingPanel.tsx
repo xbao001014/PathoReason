@@ -1,3 +1,4 @@
+import {ExperimentPicker,ExperimentIdentity} from './ExperimentPicker';
 import {requestId} from './requestId';
 import {createRefreshScheduler} from './refreshScheduler';
 import {useEffect,useMemo,useRef,useState} from 'react';
@@ -66,7 +67,8 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
  if(!items.length&&!error)return <section className="training-inline" aria-label="训练方案与预算">{!loaded?<p role="status">正在读取训练方案…</p>:readError?<div role="alert"><p>训练方案读取失败，请重试。</p><button type="button" className="outline-button" onClick={()=>{void load().catch(()=>{});}}>重新读取</button></div>:<p className="training-empty">{section==='history'?'当前会话暂无执行记录。':section==='budget'?'登记训练方案后可设置预算。':'当前会话尚未登记训练方案。'}</p>}</section>;
  const fit=draft?.plan.units.filter(x=>x.phase==='fit').length||0,evaluate=draft?.plan.units.filter(x=>x.phase==='evaluate').length||0;
  return <section className="training-inline" aria-label="训练方案与预算">
-  {items.length>1&&<label className="training-picker"><span>实验</span><ComposerSelect label="选择实验" variant="form" value={selected} disabled={busy} options={items.map(v=>({value:v.id,label:v.plan.title}))} onChange={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/></label>}
+  {items.length>1&&<label className="training-picker"><span>实验</span><ExperimentPicker items={items} value={selected} disabled={busy} statusLabel={status=>labels[status]||status} onChange={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/></label>}
+  {current&&<ExperimentIdentity item={current} items={items} onChoose={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/>}
   {draft&&current&&<>
    <header className="training-summary">{items.length===1&&<h3>{draft.plan.title}</h3>}<div className="training-summary-meta"><span role="status" className={'status-text status-'+statusTone(current.status)}>{labels[current.status]||current.status}</span><span>{gpuPilot?`${fit} 个性能测量单元`:`${fit} 个训练 · ${evaluate} 个评估`}</span></div></header>
    <GpuPilotNotice view={current} onSelect={id=>{const item=items.find(v=>v.id===id);if(item)choose(item);}}/>

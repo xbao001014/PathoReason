@@ -1,8 +1,8 @@
-import {useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react';
+import {Fragment,useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {ComposerSettingValue} from './ComposerSetting';
 
-type Option={value:string;label:string;disabled?:boolean};
+type Option={value:string;label:string;disabled?:boolean;group?:string;description?:string;tags?:string[]};
 type Props={label:string;value:string;options:Option[];onChange:(value:string)=>void;variant:'model'|'mode'|'form';icon?:ReactNode;triggerLabel?:string;intensity?:string;disabled?:boolean;onOpen?:()=>void};
 
 /** Select-only combobox; portal keeps the rounded menu outside clipped panels, including modal dialogs. */
@@ -81,11 +81,11 @@ export function ComposerSelect({label,value,options,onChange,variant,icon,trigge
     </button>
     {open&&createPortal(<div ref={menu} id={id} role="listbox" aria-label={label} className="composer-select-menu"
       style={{...position,visibility:position?'visible':'hidden'}} onMouseDown={e=>e.preventDefault()}>
-      {options.map((option,index)=><div key={option.value} id={`${id}-${index}`} role="option" aria-selected={option.value===value}
+      {options.map((option,index)=><Fragment key={option.value}>{option.group&&option.group!==options[index-1]?.group&&<div className="composer-select-group-label" role="presentation">{option.group}</div>}<div id={`${id}-${index}`} role="option" aria-selected={option.value===value}
         aria-disabled={option.disabled||undefined} data-index={index} className={'composer-select-option'+(active===index?' is-active':'')}
         onPointerMove={()=>{if(!option.disabled){revealActive.current=false;setActive(index);}}} onClick={()=>choose(index)}>
-        <span>{option.label}</span><span className="option-check" aria-hidden="true">{option.value===value?'✓':''}</span>
-      </div>)}
+        <span className="composer-select-option-body"><span className="composer-select-option-title" title={option.label}>{option.label}</span>{option.tags&&<span className="experiment-tags">{option.tags.map(tag=><span className="experiment-stage-tag" key={tag}>{tag}</span>)}</span>}{option.description&&<span className="composer-select-option-description" title={option.description}>{option.description}</span>}</span><span className="option-check" aria-hidden="true">{option.value===value?'✓':''}</span>
+      </div></Fragment>)}
     </div>,portalHost)}
   </>;
 }

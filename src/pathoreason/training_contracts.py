@@ -1,4 +1,5 @@
 """Experiment-owned compute contracts. Never share a conversation allowance."""
+from .experiment_presentation import ExperimentPresentation
 from typing import Literal
 from pydantic import BaseModel,ConfigDict,Field,model_validator
 from .contracts import Identifier
@@ -148,6 +149,7 @@ class TrainingAttemptWindow(Strict):
     plan_digest:str
 
 class TrainingView(Strict):
+    presentation:ExperimentPresentation|None=None
     id:str
     project_id:str
     conversation_id:str

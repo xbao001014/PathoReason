@@ -1,0 +1,51 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "workflow_revision": {
+      "title": "Workflow Revision",
+      "type": "integer"
+    },
+    "goal_revision": {
+      "title": "Goal Revision",
+      "type": "integer"
+    },
+    "can_advance": {
+      "title": "Can Advance",
+      "type": "boolean"
+    },
+    "blocker": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Blocker"
+    },
+    "reviewed_rounds": {
+      "title": "Reviewed Rounds",
+      "type": "integer"
+    },
+    "completed_fit_units": {
+      "title": "Completed Fit Units",
+      "type": "integer"
+    },
+    "unreviewed_experiments": {
+      "title": "Unreviewed Experiments",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "workflow_revision",
+    "goal_revision",
+    "can_advance",
+    "reviewed_rounds",
+    "completed_fit_units",
+    "unreviewed_experiments"
+  ],
+  "title": "LoopNextStep",
+  "type": "object"
+}

@@ -97,3 +97,6 @@ for model in [GraphSnapshot,GraphChanges,GraphNode,GraphEdge,GraphMutation]:
 from pathoreason.paper_contracts import PaperOrigin, PaperReference, PaperPattern, PaperAdaptation, PaperPackage, PaperTool, PaperView, PaperOriginChange, PaperDecision
 for model in [PaperOrigin, PaperReference, PaperPattern, PaperAdaptation, PaperPackage, PaperTool, PaperView, PaperOriginChange, PaperDecision]:
     (root/f"contracts/{target}"/f"{model.__name__}.schema.json").write_text(json.dumps(model.model_json_schema(),indent=2)+"\n")
+
+from pathoreason.experiment_presentation import ExperimentPresentation
+(root/f'contracts/{target}/ExperimentPresentation.schema.json').write_text(json.dumps(ExperimentPresentation.model_json_schema(),indent=2)+'\n')

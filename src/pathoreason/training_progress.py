@@ -43,7 +43,7 @@ def read_db(service):
         db.execute('PRAGMA query_only=ON');db.execute('BEGIN');yield db
     finally:db.close()
 
-def records(service,pid,eid=None):
+def records(service,pid,eid=None,*,include_presentation=False):
     service.store.project(pid)
     with read_db(service) as db:
         if not db.execute("SELECT 1 FROM sqlite_master WHERE name='training_experiments'").fetchone():
@@ -51,11 +51,13 @@ def records(service,pid,eid=None):
             return []
         rows=db.execute('SELECT document FROM training_experiments WHERE project_id=?'+(' AND id=?' if eid else '')+' ORDER BY rowid DESC',(pid,eid) if eid else (pid,)).fetchall()
         if eid and not rows:raise Missing('training_experiment_not_found')
+        from .experiment_presentation import project_presentations
+        presentations=project_presentations(db,pid) if include_presentation else {}
         result=[]
         for row in rows:
             d=json.loads(row[0]);attempts=[json.loads(r[0]) for r in db.execute('SELECT document FROM training_attempts WHERE experiment_id=? ORDER BY rowid',(d['id'],))]
             events=[json.loads(r[0]) for r in db.execute('SELECT document FROM training_events WHERE experiment_id=? ORDER BY id DESC LIMIT 30',(d['id'],))]
-            result.append((d,attempts,events))
+            result.append((d,attempts,events,presentations.get(d['id'])) if include_presentation else (d,attempts,events))
         return result
 
 def elapsed(a):
@@ -69,7 +71,7 @@ def attempt_view(a,scope):
 
 def project_progress(service,pid):
     experiments=[]
-    for d,attempts,events in records(service,pid):
+    for d,attempts,events,presentation in records(service,pid,include_presentation=True):
         plan=d['plan'];scope=d['scope_digest'];units=[]
         for u in plan['units']:
             history=[a for a in attempts if a['unit_id']==u['id']]
@@ -85,7 +87,8 @@ def project_progress(service,pid):
             tele=telemetry(service,pid,d['id'],running['id'],record=(d,attempts,events),include_log=False)
             current={'attempt_id':running['id'],'unit_id':running['unit_id'],'phase':running['phase'],'last_epoch':tele.last_epoch,'metrics':tele.points[-1]['metrics'] if tele.points else {}}
         experiments.append({k:d.get(k) for k in ('id','conversation_id','revision','status','authorized','run_id','error','plan_digest','scope_digest','budget')}|{
-            'plan':{k:plan.get(k) for k in ('title','task_id','snapshot_id','environment_id','protocol','evaluation','gpu_uuid','memory_gib')},
+            'presentation':presentation.model_dump() if presentation else None,
+            'plan':{k:plan.get(k) for k in ('purpose','title','task_id','snapshot_id','environment_id','protocol','evaluation','gpu_uuid','memory_gib')},
             'units':units,'counts':counts,'current':current,'controller_alive':alive,
             'used_wall_seconds':input_preparation_wall(d)+sum(elapsed(a) for a in attempts),
             'used_gpu_seconds':sum(elapsed(a) for a in attempts if a.get('gpu')),
