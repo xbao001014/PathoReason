@@ -2,9 +2,9 @@ import type {LoopAdvance,LoopView,ResearchStageView} from './generated';
 import {formalApi} from './FormalStudy';
 
 export function nextStepIntent(text:string):'advance'|'choose'|null{
- const value=text.trim().replace(/[。！!]$/,'');
+ const value=text.trim().replace(/[。！!]$/,'').replace(/^(请|帮我)/,'').replace(/吧$/,'');
  if(/^(整理成果并进入分析|结束探索并进入分析|进入结果分析(?:与科学审核)?|进入分析|进入下一(?:阶段|环节)|下一阶段|切换并继续)$/.test(value))return 'advance';
- return /^(继续|下一步)$/.test(value)?'choose':null;
+ return /^(继续|下一步|好|好的|按你说的来)$/.test(value)?'choose':null;
 }
 export async function advanceResearch(cid:string,value:LoopView,requestKey:string){
  const info=value.next_step;
@@ -16,10 +16,13 @@ export async function advanceResearch(cid:string,value:LoopView,requestKey:strin
   // A lost response may follow a committed transfer. Read its persisted receipt
   // before offering a retry; do not dispatch a second model or duplicate transfer.
   try{const stage=await formalApi<ResearchStageView>('/conversations/'+cid+'/stage');
-   if(stage.stage_id==='analysis'&&stage.history?.some(item=>{
-    const h=item as {conversation_id?:string;destination?:string;handoff?:{loop_closeout?:{loop_id?:string}}};
-    return h.conversation_id===cid&&h.destination===stage.conversation_id&&h.handoff?.loop_closeout?.loop_id===value.id;
-   }))return stage;
+   if(stage.stage_id==='analysis'&&stage.conversation_id!==cid){
+    // The public history omits handoff bodies. Read the destination's exact
+    // incoming package instead of depending on private history fields.
+    const destination=await formalApi<ResearchStageView>('/conversations/'+stage.conversation_id+'/stage');
+    const receipt=destination.incoming_handoff as {source_conversation?:string;loop_closeout?:{loop_id?:string}}|undefined;
+    if(destination.stage_id==='analysis'&&receipt?.source_conversation===cid&&receipt.loop_closeout?.loop_id===value.id)return destination;
+   }
   }catch{/* Preserve the original failure when reconciliation is unavailable. */}
   throw error;
  }
