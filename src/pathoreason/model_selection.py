@@ -8,9 +8,14 @@ from .provider_settings import ProviderSettings
 from .persistence import Conflict
 from .reasoning import ReasoningEffort, ReasoningOptions
 from .output_settings import OutputOptions, configured_options, validate_output
+from .routing_contracts import ProviderOption
+from .contracts import ModelDescriptor
 
 
 class ModelSelectionView(BaseModel):
+    project_id:str|None=None
+    provider_profiles:list[ProviderOption]=Field(default_factory=list)
+    catalog:list[ModelDescriptor]=Field(default_factory=list)
     revision: int
     provider_revision: int
     provider_id: str
@@ -40,7 +45,7 @@ class ModelSelection:
             raise Conflict('provider_switch_busy')
         profile=value['profiles'][value['active']]
         model=profile['model'];saved=profile.get('model_preferences',{}).get(model,{})
-        reasoning=self.s.reasoning_options();outputs=configured_options(self.s.config)
+        reasoning=self.s.reasoning_options(value['active']);outputs=configured_options(self.s.routing.config(value['active']) if self.s.routing.enabled else self.s.config)
         effort=next(o for o in reasoning if o['model']==model)
         output=next(o for o in outputs if o.model==model)
         return ModelSelectionView(revision=value.get('selection_revision',0),provider_revision=value['revision'],
@@ -66,7 +71,7 @@ class ModelSelection:
                 selected_effort=body.reasoning_effort or preferences.get('reasoning_effort',effort.default)
                 selected_output=body.output_limit_tokens or preferences.get('output_limit_tokens',output.default)
                 if selected_effort not in effort.efforts: raise ValueError('reasoning_effort_not_supported')
-                validate_output(body.model,selected_output,self.s.config)
+                validate_output(body.model,selected_output,self.s.routing.config(current.provider_id) if self.s.routing.enabled else self.s.config)
                 preferences.update(reasoning_effort=selected_effort,output_limit_tokens=selected_output)
                 profile['model']=body.model;value['selection_revision']=current.revision+1
                 atomic_private(directory/'profiles.json',(json.dumps(value,indent=2)+'\n').encode())

@@ -12,6 +12,7 @@ from .persistence import ACTIVE, Conflict, Missing, encoded, uid, now
 from .innovation_loop_budget import TERMINAL, remaining_seconds, used_seconds, require_experiment, finalization_reserve_seconds
 from .innovation_loop_contracts import LoopView,LoopMetric,LoopBaseline
 from .innovation_loop_store import LoopStore
+from .innovation_loop_store import request_payload
 from .innovation_loop_inputs import derived_inputs, science_digest
 from .innovation_baselines import metric_profiles,group_key,discover_metric
 from .training_contracts import TrainingBudget
@@ -181,19 +182,21 @@ class InnovationLoops:
         conv = self.s.formal.mode(cid); pid = conv['project_id']
         source_cid=cid
         with self.s.store.connect() as db:
-            redirect=self.ledger.prior(db,cid,'redirect:'+body.request_key,body.model_dump(mode='json'))
-            prior = self.ledger.prior(db, cid, 'start:'+body.request_key, body.model_dump(mode='json'))
+            redirect=self.ledger.prior(db,cid,'redirect:'+body.request_key,request_payload(body))
+            prior = self.ledger.prior(db, cid, 'start:'+body.request_key, request_payload(body))
         if redirect:return self.view(redirect['conversation_id'])
         if prior:
             return self.view(cid)
+        if self.s.routing.enabled:self.s.routing.snapshot(pid,{'model':body.model,'provider_id':body.provider_id,'selection_revision':body.selection_revision})
         baseline, boundary = await asyncio.to_thread(self.baseline, pid, body)
         async with self.s.lock:
             self.s.store.conversation(cid, writable=True)
+            route=self.s.routing.snapshot(pid,{'model':body.model,'provider_id':body.provider_id,'selection_revision':body.selection_revision}) if self.s.routing.enabled else None
             with self.s.store.connect() as db:
                 workflow=self.s.stages.get(db,pid)
                 if workflow and workflow['conversation_id']==cid and self.s.supplements.active(workflow):
                     raise Conflict('supplement_bounded_batch_required')
-            if self.s.store.active():
+            if self.s.active_for(pid):
                 raise Conflict('innovation_loop_wait_for_active_turn')
             if any(v.status in RUNNING for v in self.s.training.list(pid)):
                 raise Conflict('innovation_loop_wait_for_active_training')
@@ -211,11 +214,11 @@ class InnovationLoops:
                     if selected:
                         db.execute('INSERT INTO conversation_gpu_settings VALUES(?,?,?,?)',
                                    (cid,1,encoded(selected.model_copy(update={'revision':1})),now()))
-                doc = self.ledger.create(db, cid, pid, body, baseline, boundary)
+                doc = self.ledger.create(db, cid, pid, body, baseline, boundary,routing=route)
                 self.reserve_project(db,doc,body.max_seconds)
                 self.s.stages.autonomous_started(db,source_cid,cid,doc['id'])
                 if cid!=source_cid:
-                    self.ledger.remember(db,source_cid,'redirect:'+body.request_key,body.model_dump(mode='json'),{'conversation_id':cid})
+                    self.ledger.remember(db,source_cid,'redirect:'+body.request_key,request_payload(body),{'conversation_id':cid})
         await self.bootstrap(doc)
         self.s.goals.start()
         return self.view(cid)
@@ -694,7 +697,7 @@ causal scientific validity. Current loop state and remaining time override earli
                 doc=self.ledger.latest(db,cid)
                 if not doc:
                     raise Missing('innovation_loop_not_found')
-                payload=body.model_dump(mode='json');key='control:'+body.request_key
+                payload=request_payload(body);key='control:'+body.request_key
                 if self.ledger.prior(db,cid,key,payload):
                     return self.view(cid)
                 workflow=self.s.stages.get(db,doc['project_id'])
@@ -748,8 +751,14 @@ causal scientific validity. Current loop state and remaining time override earli
                 if body.action=='resume':
                     if doc['state'] not in ('paused','blocked','waiting_input') or remaining_seconds(doc)<=0:
                         raise Conflict('innovation_loop_not_resumable')
-                    if self.s.store.active():
+                    if self.s.active_for(doc['project_id']):
                         raise Conflict('innovation_loop_wait_for_active_turn')
+                    if not doc.get('goal_id') and self.s.routing.enabled:
+                        template=self.s.goals.selected_template(doc)
+                        hints={k:getattr(body,k) for k in ('provider_id','selection_revision') if getattr(body,k) is not None}
+                        self.s.routing.snapshot(doc['project_id'],{**template,**hints})
+                        template.update({k:getattr(body,k) for k in ('model','reasoning_effort','output_limit_tokens') if getattr(body,k) is not None})
+                        doc['request_template']=template
                     self.ledger.transition(db,doc,'active','user_resumed')
                     if doc.get('goal_id'):
                         from .goals import GoalControl
@@ -758,7 +767,7 @@ causal scientific validity. Current loop state and remaining time override earli
                             raise Conflict('innovation_loop_goal_changed')
                         goal.pop('wait_for',None);goal.pop('wait_started_at',None)
                         self.s.goals.resume_in_transaction(db,goal,GoalControl(expected_revision=goal['revision'],action='resume',
-                            model=body.model,reasoning_effort=body.reasoning_effort,output_limit_tokens=body.output_limit_tokens))
+                            provider_id=body.provider_id,selection_revision=body.selection_revision,model=body.model,reasoning_effort=body.reasoning_effort,output_limit_tokens=body.output_limit_tokens))
                         self.s.goals._save(db,goal,'innovation_loop_resume')
                     for row in db.execute('''SELECT t.document FROM training_experiments t JOIN innovation_loop_experiments e
                         ON e.experiment_id=t.id WHERE e.loop_id=?''',(doc['id'],)).fetchall():

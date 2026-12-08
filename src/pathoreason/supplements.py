@@ -61,8 +61,8 @@ class Supplements:
 
     async def idle(self,cid):
         conv=self.s.store.conversation(cid,writable=True)
-        if self.s.store.active():raise Conflict('stage_active_turn')
-        await self.s.context.ensure_other_operations_idle()
+        if self.s.active_for(conv['project_id']):raise Conflict('stage_active_turn')
+        await self.s.context.ensure_other_operations_idle(conv['project_id'])
         if conv['native_session']:
             if (await self.s.runtime.status(conv['directory'])).get(conv['native_session'],{}).get('type','idle')!='idle':raise Conflict('runtime_busy')
             if await self.s.formal.pending(cid):raise Conflict('permission_settings_turn_active')
@@ -256,10 +256,11 @@ class Supplements:
             raise Conflict('stage_evidence_changed')
 
     async def tick(self):
-        if self.s.store.active():return
+        if not self.s.routing.enabled and self.s.store.active():return
         with self.s.store.connect() as db:
             rows=[json.loads(r[0]) for r in db.execute('SELECT document FROM research_workflows')]
         for w in rows:
+            if self.s.active_for(w['project_id']):continue
             b=self.active(w)
             if not b or b['status']!='ready' or w['status']!='ready' or not b['auto_return'] or b.get('auto_return_error'):continue
             with self.s.store.connect() as db:g=self.s.goals._latest(db,w['conversation_id'])

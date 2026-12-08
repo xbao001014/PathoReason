@@ -1,0 +1,104 @@
+{
+  "$defs": {
+    "PaperOrigin": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "const": "paper_guided",
+          "default": "paper_guided",
+          "title": "Mode",
+          "type": "string"
+        },
+        "target": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "borrow": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Borrow",
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/$defs/PaperReference"
+        }
+      },
+      "required": [
+        "target",
+        "reference"
+      ],
+      "title": "PaperOrigin",
+      "type": "object"
+    },
+    "PaperReference": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "link",
+            "pdf"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "locator": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Locator",
+          "type": "string"
+        },
+        "filename": {
+          "default": "",
+          "maxLength": 240,
+          "title": "Filename",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "PaperReference",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "request_key": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Request Key",
+      "type": "string"
+    },
+    "expected_revision": {
+      "minimum": 1,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "origin": {
+      "$ref": "#/$defs/PaperOrigin"
+    }
+  },
+  "required": [
+    "request_key",
+    "expected_revision",
+    "origin"
+  ],
+  "title": "PaperOriginChange",
+  "type": "object"
+}

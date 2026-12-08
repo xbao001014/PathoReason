@@ -13,6 +13,7 @@ class TurnTiming(BaseModel):
     budget_seconds: float = Field(ge=0)
     agent_seconds: float | None = Field(default=None, ge=0)
     tool_seconds: float | None = Field(default=None, ge=0)
+    queue_seconds: float | None = Field(default=None, ge=0)
 
 
 def timestamp(value):
@@ -50,7 +51,7 @@ def observe(document, messages, parent, start, at):
                 end=at  # Proven occupied until this observation, not indefinitely after disconnect.
             else:continue
             spans[part['id']]=[begin,end]
-    return {'mode':MODE,'spans':spans,'observed_at':at}
+    return {**document,'mode':MODE,'spans':spans,'observed_at':at}
 
 
 def seconds(row, document=None, at=None):
@@ -68,7 +69,16 @@ def seconds(row, document=None, at=None):
     for left,finish in sorted(intervals):
         if finish>right:total+=finish-max(left,right);right=finish
     total=min(wall,total)
-    return TurnTiming(mode=MODE,wall_seconds=wall,budget_seconds=wall-total,agent_seconds=wall-total,tool_seconds=total)
+    for begin,finish in document.get('host_waits',{}).values():
+        finish=end if finish is None else finish
+        if valid(begin) and valid(finish) and finish>=begin:
+            left,right=max(start,begin),min(end,finish)
+            if right>left:intervals.append((left,right))
+    excluded=0.;right=start
+    for left,finish in sorted(intervals):
+        if finish>right:excluded+=finish-max(left,right);right=finish
+    excluded=min(wall,excluded)
+    return TurnTiming(mode=MODE,wall_seconds=wall,budget_seconds=wall-excluded,agent_seconds=wall-excluded,tool_seconds=total,queue_seconds=max(0,excluded-total))
 
 
 def totals(rows, at=None):

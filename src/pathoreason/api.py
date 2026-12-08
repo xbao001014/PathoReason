@@ -53,6 +53,8 @@ class ConversationInput(BaseModel):
 from .reasoning import ReasoningEffort,ReasoningOptions
 
 class TurnInput(BaseModel):
+    provider_id:str|None=Field(default=None,max_length=100)
+    selection_revision:int|None=Field(default=None,ge=0,strict=True)
     goal_mode:Literal['single','continuous']='single'
     guidance_selection:Selection|None=None
     model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
@@ -130,6 +132,7 @@ class WorkbenchView(BaseModel):
 class CompactionView(BaseModel):
     auto:bool;prune:bool;reserved_tokens:int
 class RuntimeStatus(BaseModel):
+    project_routing_enabled:bool=False
     provider_management:bool=False
     provider_id:str|None=None
     provider_title:str|None=None
@@ -460,7 +463,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.95-p5-experiment-labels'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.96-p5-project-routing'}
 
 @app.get('/api/v2/platform-maintenance/runtime')
 async def maintenance_runtime():return service().maintenance.runtime()
@@ -525,7 +528,7 @@ async def conversation(cid:str):
     row=service().store.conversation(cid)
     return {'context':service().context.view(cid),'conversation':json.loads(row['document']),'turns':[service().view(r) for r in service().store.turns(cid)]}
 @app.post('/api/v1/conversations/{cid}/turns',response_model=TurnView,status_code=202)
-async def submit(cid:str,body:TurnInput):return await service().submit(cid,body.model_dump(exclude=({'reasoning_effort'} if body.reasoning_effort is None else set())|({'guidance_selection'} if body.guidance_selection is None else set())|({'output_limit_tokens'} if body.output_limit_tokens is None else set())))
+async def submit(cid:str,body:TurnInput):return await service().submit(cid,body.model_dump(exclude=({'provider_id'} if body.provider_id is None else set())|({'selection_revision'} if body.selection_revision is None else set())|({'reasoning_effort'} if body.reasoning_effort is None else set())|({'guidance_selection'} if body.guidance_selection is None else set())|({'output_limit_tokens'} if body.output_limit_tokens is None else set())))
 @app.post('/api/v1/turns/{tid}/interrupt',response_model=TurnView)
 async def interrupt(tid:str):return await service().interrupt(tid)
 @app.post('/api/v1/turns/{tid}/reconcile',response_model=TurnView)
@@ -623,7 +626,7 @@ async def runtime_status():
     from .provider_config import PROVIDERS
     pid=s.config.get('provider',{}).get('id','deepseek-direct')
     loaded=health.get('credential_loaded',True) and (not s.config.get('provider_profiles_enabled') or health.get('provider_revision')==s.config.get('provider_revision'))
-    return {'provider_management':bool(s.config.get('provider_profiles_enabled')),'provider_id':pid,'provider_title':PROVIDERS.get(pid,{}).get('title'),'runtime':s.runtime_name,'environment':s.config.get('execution_environment','bxn-server'),'business_enabled':s.config.get('business_enabled',True),'version':health.get('version'),'connected':health.get('healthy',False),'credential_present':ready,'model':s.config.get('codex',{}).get('model','deepseek-v4-pro') if s.runtime_name=='codex' else s.config.get('provider',{}).get('model','deepseek-v4-pro'),'readiness':'credential_missing' if not ready else 'runtime_unavailable' if not health.get('healthy') else 'reload_required' if not loaded else 'ready_for_inference_check','compaction':{'auto':True,'prune':False,'reserved_tokens':20000 if s.runtime_name=='opencode' else 0},'inference_verified':s.inference_verified(),'codex_server_inference_enabled':False}
+    return {'project_routing_enabled':s.routing.enabled,'provider_management':bool(s.config.get('provider_profiles_enabled')),'provider_id':pid,'provider_title':PROVIDERS.get(pid,{}).get('title'),'runtime':s.runtime_name,'environment':s.config.get('execution_environment','bxn-server'),'business_enabled':s.config.get('business_enabled',True),'version':health.get('version'),'connected':health.get('healthy',False),'credential_present':ready,'model':s.config.get('codex',{}).get('model','deepseek-v4-pro') if s.runtime_name=='codex' else s.config.get('provider',{}).get('model','deepseek-v4-pro'),'readiness':'credential_missing' if not ready else 'runtime_unavailable' if not health.get('healthy') else 'reload_required' if not loaded else 'ready_for_inference_check','compaction':{'auto':True,'prune':False,'reserved_tokens':20000 if s.runtime_name=='opencode' else 0},'inference_verified':s.inference_verified(),'codex_server_inference_enabled':False}
 
 @app.post('/api/v1/settings/provider/reload')
 async def reload_provider():
@@ -646,6 +649,23 @@ async def model_selection():return ModelSelection(service()).view()
 
 @app.put('/api/v1/settings/model',response_model=ModelSelectionView)
 async def update_model_selection(body:ModelSelectionUpdate):return await ModelSelection(service()).update(body)
+
+from .routing_contracts import PoolUpdate,PoolView,DispatchView
+
+@app.get('/api/v2/research-projects/{pid}/model-selection',response_model=ModelSelectionView)
+async def project_model_selection(pid:str):return service().routing.view(pid)
+
+@app.put('/api/v2/research-projects/{pid}/model-selection',response_model=ModelSelectionView)
+async def update_project_model_selection(pid:str,body:ModelSelectionUpdate):return await service().routing.update(pid,body)
+
+@app.get('/api/v2/conversations/{cid}/dispatch',response_model=DispatchView)
+async def project_dispatch(cid:str):return service().routing.dispatch_view(cid)
+
+@app.get('/api/v2/settings/provider-pools/{provider_id}',response_model=PoolView)
+async def provider_pool(provider_id:str):return service().routing.pool(provider_id)
+
+@app.put('/api/v2/settings/provider-pools/{provider_id}',response_model=PoolView)
+async def update_provider_pool(provider_id:str,body:PoolUpdate):return service().routing.update_pool(provider_id,body)
 
 @app.get('/api/v1/settings/providers',response_model=ProviderSettingsView)
 async def provider_settings():return ProviderSettings(service()).view()

@@ -40,6 +40,7 @@ class OpenCode:
         health["credential_loaded"]=bool(json.loads(record.read_text()).get("credential_loaded")) if record.exists() else False
         health["output_token_max"]=json.loads(record.read_text()).get("output_token_max",32000) if record.exists() else 32000
         health['provider_revision']=json.loads(record.read_text()).get('provider_revision') if record.exists() else None
+        health['project_routing_enabled']=bool(json.loads(record.read_text()).get('project_routing_enabled')) if record.exists() else False
         return health
     async def delete_session(self,session,directory):
         from .persistence import Conflict
@@ -75,54 +76,58 @@ class OpenCode:
             current=await self.call('GET',f'/session/{session}',directory)
         if current.get('permission', [])[-len(rules):] != rules:
             raise ValueError('permission_settings_native_mismatch')
-    async def prompt_formal(self,session,directory,message_id,model,prompt,reasoning_effort=None,output_limit_tokens=None):
+    async def prompt_formal(self,session,directory,message_id,model,prompt,reasoning_effort=None,output_limit_tokens=None,provider_id=None):
         if output_limit_tokens is not None:
-            model=await self.output_profile(model,output_limit_tokens,directory)
-        await self.call('POST',f'/session/{session}/prompt_async',directory,{**await self.reasoning_variant(model,reasoning_effort,directory),'messageID':message_id,'model':{'providerID':self.provider(model),'modelID':model},'agent':'pathoreason-formal','parts':[{'type':'text','text':prompt}]})
-    async def prompt(self,session,directory,message_id,model,prompt,reasoning_effort=None,output_limit_tokens=None):
+            model=await self.output_profile(model,output_limit_tokens,directory,provider_id)
+        await self.call('POST',f'/session/{session}/prompt_async',directory,{**await self.reasoning_variant(model,reasoning_effort,directory,provider_id),'messageID':message_id,'model':{'providerID':self.provider(model,provider_id),'modelID':model},'agent':'pathoreason-formal','parts':[{'type':'text','text':prompt}]})
+    async def prompt(self,session,directory,message_id,model,prompt,reasoning_effort=None,output_limit_tokens=None,provider_id=None):
         if output_limit_tokens is not None:
-            model=await self.output_profile(model,output_limit_tokens,directory)
+            model=await self.output_profile(model,output_limit_tokens,directory,provider_id)
         current=await self.call("GET",f"/session/{session}",directory)
         if not any(p.get('permission')=='pathoreason_research' and p.get('action')=='allow' for p in current.get('permission',[])):
             await self.call("PATCH",f"/session/{session}",directory,{"permission":[{"permission":"pathoreason_research","pattern":"*","action":"allow"}]})
-        await self.call("POST",f"/session/{session}/prompt_async",directory,{**await self.reasoning_variant(model,reasoning_effort,directory),"messageID":message_id,"model":{"providerID":self.provider(model),"modelID":model},"agent":"pathoreason","parts":[{"type":"text","text":prompt}]})
-    async def output_profile(self,model,limit,directory):
+        await self.call("POST",f"/session/{session}/prompt_async",directory,{**await self.reasoning_variant(model,reasoning_effort,directory,provider_id),"messageID":message_id,"model":{"providerID":self.provider(model,provider_id),"modelID":model},"agent":"pathoreason","parts":[{"type":"text","text":prompt}]})
+    async def output_profile(self,model,limit,directory,provider_id=None):
         from .output_settings import validate_output
-        profile=validate_output(model,limit,self.config)
+        from .provider_config import scoped_settings
+        profile=validate_output(model,limit,scoped_settings(self.config,provider_id) if provider_id else self.config)
         if limit>(await self.health()).get('output_token_max',32000):raise ValueError('output_profile_reload_required')
         providers=await self.call('GET','/provider',directory)
-        provider=next((p for p in providers['all'] if p['id']==self.provider(model)),{})
+        provider=next((p for p in providers['all'] if p['id']==self.provider(model,provider_id)),{})
         current=provider.get('models',{}).get(profile,{})
         if current.get('limit',{}).get('output')!=limit or (profile!=model and current.get('api',{}).get('id')!=model):
             raise ValueError('output_profile_reload_required')
         return profile
-    async def reasoning_variant(self,model,effort,directory):
+    async def reasoning_variant(self,model,effort,directory,provider_id=None):
         if effort is None:return {}
         from .reasoning import EFFORTS
         if effort not in EFFORTS:raise ValueError('reasoning_effort_not_supported')
         providers=await self.call('GET','/provider',directory)
-        provider=next((p for p in providers['all'] if p['id']==self.provider(model)),{})
+        provider=next((p for p in providers['all'] if p['id']==self.provider(model,provider_id)),{})
         variant=provider.get('models',{}).get(model,{}).get('variants',{}).get(effort)
         from .provider_config import native_config
-        expected=native_config(self.config)['provider'].get(self.provider(model),{}).get('models',{}).get(model,{}).get('variants',{}).get(effort)
+        expected=native_config(self.config)['provider'].get(self.provider(model,provider_id),{}).get('models',{}).get(model,{}).get('variants',{}).get(effort)
         if not expected or variant!=expected:raise ValueError('reasoning_variant_reload_required')
         return {'variant':effort}
-    def provider(self,model):
+    def provider(self,model,provider_id=None):
         from .provider_config import native_config
         config=native_config(self.config)
         providers=[pid for pid,p in config['provider'].items() if model in p.get('models',{})]
+        if provider_id is not None:
+            if provider_id not in providers:raise ValueError('model_not_configured')
+            return provider_id
         if len(providers)!=1:raise ValueError('ambiguous_model_provider')
         return providers[0]
     async def compaction_marker(self,session,directory):
         return sorted(m['info']['id'] for m in await self.messages(session,directory) if m['info'].get('summary') is True and m['info'].get('time',{}).get('completed') and not m['info'].get('error'))
     async def compacted_context(self,session,directory,summary_ids):
         return compacted_context_estimate(await self.messages(session,directory),summary_ids)
-    async def compact(self,session,directory,model):
+    async def compact(self,session,directory,model,provider_id=None):
         import asyncio
         before=await self.messages(session,directory)
         ids={m['info']['id'] for m in before if m['info'].get('summary') is True}
         async with self.client() as client:
-            response=await client.post(f'/session/{session}/summarize',params={'directory':directory},json={'providerID':self.provider(model),'modelID':model,'auto':False},timeout=65)
+            response=await client.post(f'/session/{session}/summarize',params={'directory':directory},json={'providerID':self.provider(model,provider_id),'modelID':model,'auto':False},timeout=65)
             response.raise_for_status()
         for _ in range(300):
             messages=await self.messages(session,directory)

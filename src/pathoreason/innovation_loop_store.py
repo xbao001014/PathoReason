@@ -6,6 +6,12 @@ from .persistence import Conflict, Missing, encoded, uid
 from .innovation_loop_budget import boot_identity, used_seconds, remaining_seconds, TERMINAL
 
 
+def request_payload(body):
+    raw=body.model_dump(mode='json')
+    for key in ('provider_id','selection_revision'):
+        if raw.get(key) is None:raw.pop(key,None)
+    return raw
+
 class LoopStore:
     def __init__(self, store):
         self.store = store
@@ -61,8 +67,8 @@ class LoopStore:
         db.execute('INSERT INTO innovation_loop_requests VALUES(?,?,?,?)',
                    (cid, key, canonical_digest(payload), encoded(result)))
 
-    def create(self, db, cid, pid, body, baseline, boundary):
-        payload = body.model_dump(mode='json')
+    def create(self, db, cid, pid, body, baseline, boundary,routing=None):
+        payload = request_payload(body)
         old = self.prior(db, cid, 'start:' + body.request_key, payload)
         if old:
             return self.get(db, old['loop_id'])
@@ -77,6 +83,7 @@ class LoopStore:
                    research_strategy=body.research_strategy,
                    request_template={k: payload[k] for k in ('model', 'reasoning_effort', 'output_limit_tokens')
                                      if payload[k] is not None})
+        if routing:doc['request_template'].update(provider_id=routing.provider_id,selection_revision=routing.selection_revision)
         db.execute('INSERT INTO innovation_loops VALUES(?,?,?,?)', (doc['id'], pid, cid, encoded(doc)))
         self.save(db, doc, 'user_started', baseline=baseline, boundary_digest=canonical_digest(boundary))
         self.remember(db, cid, 'start:' + body.request_key, payload, {'loop_id': doc['id']})

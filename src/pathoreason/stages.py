@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
     async def assign(self,cid,body):
         async with self.s.lock:
             conv=self.s.formal.mode(cid);self.s.store.conversation(cid,writable=True)
-            if self.s.store.active():raise Conflict('stage_active_turn')
+            if self.s.active_for(conv['project_id']):raise Conflict('stage_active_turn')
             with self.s.store.connect(True) as db:self.initialize(db,conv['project_id'],cid,body.stage_id,'user_stage_assignment')
         return self.view(cid)
     def idle_training(self,db,pid):
@@ -201,8 +201,8 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
             returning=self.s.supplements.active(w)
             if _supplement_auto and not (returning and returning['auto_return']):raise Conflict('supplement_changed')
             if not g or g['state']!='waiting_input' or g.get('reason')!='stage_handoff_ready':raise Conflict('stage_goal_changed')
-            if self.s.store.active():raise Conflict('stage_active_turn')
-            await self.s.context.ensure_other_operations_idle()
+            if self.s.active_for(conv['project_id']):raise Conflict('stage_active_turn')
+            await self.s.context.ensure_other_operations_idle(conv['project_id'])
             if conv['native_session']:
                 if (await self.s.runtime.status(conv['directory'])).get(conv['native_session'],{}).get('type','idle')!='idle':raise Conflict('runtime_busy')
                 if await self.s.formal.pending(cid):raise Conflict('permission_settings_turn_active')
@@ -287,8 +287,8 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                 if not goal or goal['state'] not in ('completed','cancelled'):raise Conflict('stage_goal_not_finished')
                 if self.s.manuscripts.get(db,conv['project_id'])['pending']:raise Conflict('manuscript_review_pending')
                 self.idle_training(db,conv['project_id'])
-            if self.s.store.active():raise Conflict('stage_active_turn')
-            await self.s.context.ensure_other_operations_idle()
+            if self.s.active_for(conv['project_id']):raise Conflict('stage_active_turn')
+            await self.s.context.ensure_other_operations_idle(conv['project_id'])
             if conv['native_session']:
                 if (await self.s.runtime.status(conv['directory'])).get(conv['native_session'],{}).get('type','idle')!='idle':raise Conflict('runtime_busy')
                 if await self.s.formal.pending(cid):raise Conflict('permission_settings_turn_active')

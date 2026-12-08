@@ -1,6 +1,7 @@
 from __future__ import annotations
 from .provider_errors import provider_error_code
 import asyncio, hashlib, json, time
+from contextlib import asynccontextmanager
 from pathlib import Path
 from datetime import datetime
 from . import contracts as c
@@ -24,7 +25,7 @@ class Service:
         else:self.runtime=runtime or OpenCode(self.data,self.config['opencode_port'],self.config)
         from .context import Context
         self.context=Context(self)
-        self.tasks={};self.lock=asyncio.Lock();self.stopping=False
+        self.tasks={};self.lock=asyncio.Lock();self.project_locks={};self.stopping=False
         from .business import Business
         self.business=Business(self)
         from .domain import Domain
@@ -65,6 +66,22 @@ class Service:
         self.supplements=Supplements(self)
         from .platform_maintenance import PlatformMaintenance
         self.maintenance=PlatformMaintenance(self)
+        from .project_routing import ProjectRouting
+        self.routing=ProjectRouting(self)
+    def project_lock(self,pid):
+        return self.project_locks.setdefault(pid,asyncio.Lock())
+    def active_for(self,pid):
+        return self.store.active(pid if self.routing.enabled else None)
+    @asynccontextmanager
+    async def operation_lock(self,pid):
+        async with (self.project_lock(pid) if self.routing.enabled else self.lock):yield
+    @asynccontextmanager
+    async def admission_lock(self,cid):
+        if self.routing.enabled:
+            async with self.project_lock(self.store.conversation(cid)['project_id']):
+                async with self.lock:yield
+        else:
+            async with self.lock:yield
     def seed(self):
         if self.store.projects(include_removed=True) or self.config.get("seed_legacy") is False:return
         sample=json.loads((ROOT/'contracts/examples/cesc-reading.json').read_text())
@@ -94,33 +111,37 @@ class Service:
             c.SkillDefinition.model_validate(skill)
         from .formal import migrated_skills,project_skills
         return result+migrated_skills(self.formal.enabled())+project_skills(self.formal.enabled())
-    def credential_ready(self):
+    def credential_ready(self,provider_id=None):
+        if self.runtime_name=='opencode' and self.config.get('project_routing_enabled'):
+            from .provider_config import key_for,PROVIDERS
+            return bool(key_for(self.config,provider_id)) if provider_id else any(key_for(self.config,p) for p in PROVIDERS)
         return getattr(self.runtime,'authenticated',False) if self.runtime_name=='codex' else bool(credential())
-    def inference_verified(self,model=None):
+    def inference_verified(self,model=None,provider_id=None):
         with self.store.connect() as db:
             for r in db.execute("SELECT document FROM turns WHERE status='completed' AND text<>''"):
                 turn=json.loads(r[0]);descriptor=turn['model']
                 if model and descriptor['model']!=model:continue
                 if self.runtime_name=='opencode':
-                    provider=self.config.get('provider',{}).get('id','deepseek-direct')
+                    provider=provider_id or self.config.get('provider',{}).get('id','deepseek-direct')
                     if descriptor['provider']!=provider:continue
                     if self.config.get('provider_profiles_enabled'):
                         frozen=db.execute('SELECT document FROM runtime_configs WHERE digest=?',(turn['config_digest'],)).fetchone()
                         endpoint=(json.loads(frozen[0]).get('opencode') or {}).get('provider',{}).get(provider,{}).get('options',{}).get('baseURL') if frozen else None
-                        if endpoint!=self.config['provider']['endpoint']:continue
+                        if endpoint!=(self.routing.config(provider) if provider_id else self.config)['provider']['endpoint']:continue
                 return True
             return False
-    def models(self):
+    def models(self,provider_id=None):
         if self.runtime_name=='codex':
             metadata_path=self.data/'runtime/codex/model-metadata.json'
             metadata=json.loads(metadata_path.read_text()) if metadata_path.exists() else {}
             catalog={m['model'] for m in getattr(self.runtime,'catalog',[])}
             return [c.ModelDescriptor(runtime='codex',provider='openai',model=name,context_limit_tokens=metadata.get(name,{}).get('context_window'),input_limit_tokens=None,output_limit_tokens=None,tool_support=metadata.get(name,{}).get('tool_support','unknown'),usage_source='runtime',metadata_source=metadata.get(name,{}).get('source','unknown'),availability=('inference_verified' if self.inference_verified(name) else 'authenticated') if self.credential_ready() and name in catalog else 'unavailable').model_dump(mode='json') for name in self.config['codex']['models']]
-        config=native_config(self.config)['provider']
-        return [c.ModelDescriptor(runtime='opencode',provider=provider,model=name,context_limit_tokens=item.get('limit',{}).get('context'),input_limit_tokens=item.get('limit',{}).get('input'),output_limit_tokens=item.get('limit',{}).get('output'),tool_support='supported' if item.get('tool_call') else 'unknown',usage_source='runtime',metadata_source='Configured provider limits; runtime usage reported separately',availability=('inference_verified' if self.inference_verified(name) else 'catalog_only') if self.credential_ready() and provider==self.config.get('provider',{}).get('id','deepseek-direct') else 'unavailable').model_dump(mode='json') for provider,cfg in config.items() for name,item in cfg.get('models',{}).items() if not name.startswith('pathoreason-output-')]
-    def reasoning_options(self):
+        cfg=self.routing.config(provider_id) if provider_id else self.config
+        config=native_config(cfg)['provider']
+        return [c.ModelDescriptor(runtime='opencode',provider=provider,model=name,context_limit_tokens=item.get('limit',{}).get('context'),input_limit_tokens=item.get('limit',{}).get('input'),output_limit_tokens=item.get('limit',{}).get('output'),tool_support='supported' if item.get('tool_call') else 'unknown',usage_source='runtime',metadata_source='Configured provider limits; runtime usage reported separately',availability=('inference_verified' if self.inference_verified(name,provider) else 'catalog_only') if self.credential_ready(provider) and (self.config.get('project_routing_enabled') or provider==self.config.get('provider',{}).get('id','deepseek-direct')) else 'unavailable').model_dump(mode='json') for provider,cfg in config.items() for name,item in cfg.get('models',{}).items() if not name.startswith('pathoreason-output-')]
+    def reasoning_options(self,provider_id=None):
         from .reasoning import configured_options
-        return configured_options(native_config(self.config)) if self.runtime_name=='opencode' else []
+        return configured_options(native_config(self.routing.config(provider_id) if provider_id else self.config)) if self.runtime_name=='opencode' else []
     def artifact_bytes(self,artifact):
         root=Path('/data/bxn/auto-research/acceptance') if artifact['storage_root']=='legacy_evidence' else self.data/'artifacts'
         return read_verified_file(root,artifact['relative_path'],artifact['sha256'])
@@ -140,33 +161,37 @@ class Service:
         digest=c.canonical_digest(request)
         existing=self.store.existing(cid,request['request_key'],digest)
         if existing:return self.view(existing)
-        async with self.lock:
+        async with self.admission_lock(cid):
             existing=self.store.existing(cid,request['request_key'],digest)
             if existing:return self.view(existing)
             conv=self.store.conversation(cid);project=self.store.project(conv['project_id']);pid=project['id']
+            route=self.routing.snapshot(pid,request) if self.routing.enabled else None
+            provider=route.provider_id if route else None
+            cfg=self.routing.config(provider) if route else self.config
             self.loops.guard_submission(cid,_goal_auto,request)
             if request.get('guidance_selection') and not self.formal.record(pid):raise ValueError('formal_study_required')
             guidance_context=self.guidance.prepare(cid,request) if self.formal.record(pid) and not _goal_auto else None
             goal_context=self.goals.prepare(cid,request,_goal_auto)
             goal_bytes=len(encoded(goal_context).encode())+len(request['text'].encode())
-            if self.runtime_name=='opencode' and not self.credential_ready():raise NotReady('deepseek_credential_missing')
+            if self.runtime_name=='opencode' and not self.credential_ready(provider):raise NotReady('deepseek_credential_missing')
             health=await self.runtime.health()
             if not health.get('healthy'):raise NotReady('runtime_unavailable')
             if not health.get('credential_loaded',True):raise NotReady('runtime_credentials_reload_required')
             if self.config.get('provider_profiles_enabled') and health.get('provider_revision')!=self.config.get('provider_revision'):
                 raise NotReady('runtime_credentials_reload_required')
-            await self.context.ensure_other_operations_idle()
-            models={m['model']:m for m in self.models()}
+            if route and not health.get('project_routing_enabled'):raise NotReady('runtime_credentials_reload_required')
+            await self.context.ensure_other_operations_idle(pid)
+            models={m['model']:m for m in self.models(provider)}
             if request['model'] not in models:raise ValueError('model_not_configured')
             if models[request['model']]['availability']=='unavailable':raise NotReady('model_not_available')
             output_limit=request.get('output_limit_tokens')
             if output_limit is not None:
                 from .output_settings import validate_output
                 if self.runtime_name!='opencode':raise ValueError('output_limit_not_supported')
-                validate_output(request['model'],output_limit,self.config)
+                validate_output(request['model'],output_limit,cfg)
                 models[request['model']]={**models[request['model']],'output_limit_tokens':output_limit,
                     'input_limit_tokens':models[request['model']]['context_limit_tokens']-output_limit}
-            reasoning=next((o for o in self.reasoning_options() if o['model']==request['model']),None)
+            reasoning=next((o for o in self.reasoning_options(provider) if o['model']==request['model']),None)
             effort=request.get('reasoning_effort')
             if effort is not None and (not reasoning or effort not in reasoning['efforts']):raise ValueError('reasoning_effort_not_supported')
             if reasoning and effort is None:effort=reasoning['default']
@@ -195,7 +220,7 @@ class Service:
             if mode=='research':raw['constraints']=['正式研究独立工作区；数据/训练/图像调用须遵循具体方案、预算及用户操作确认；科学批准独立']
             snapshot=new_snapshot(raw,artifacts,business_context)
             conv_doc=json.loads(conv['document'])
-            runtime_config={'execution_mode':mode,'business_context':business_context,'model':request['model'],'agent':'pathoreason','skill':skill,'opencode':native_config(self.config) if self.runtime_name=='opencode' else None,'runtime':self.runtime_name,'environment':self.config.get('execution_environment','bxn-server'),'context_policy':'native_compaction_with_authoritative_project_reload'}
+            runtime_config={'execution_mode':mode,'business_context':business_context,'model':request['model'],'agent':'pathoreason','skill':skill,'opencode':native_config(cfg) if self.runtime_name=='opencode' else None,'runtime':self.runtime_name,'environment':self.config.get('execution_environment','bxn-server'),'context_policy':'native_compaction_with_authoritative_project_reload'}
             if self.runtime_name=='codex':runtime_config.update(codex=self.config['codex'],native_config_digest=hashlib.sha256((self.data/'runtime/codex/config.toml').read_bytes()).hexdigest(),model_descriptor=models[request['model']])
             from .schema_v2 import RuntimeConfiguration,InvocationPolicy
             limits=study['budget'] if study else self.config.get('p1_test_limits',{})
@@ -228,12 +253,13 @@ class Service:
                 runtime_config.update(time_accounting='tool_excluded_v1',max_turn_wall_seconds=study['budget'].get('max_turn_wall_seconds',86400))
                 gpu_binding=self.gpu_settings.frozen(cid)
                 if gpu_binding:runtime_config['gpu_binding']=gpu_binding
+            if route:runtime_config['routing']=route.model_dump()
             if output_limit is not None:runtime_config['output_limit_tokens']=output_limit
             if effort is not None:runtime_config['reasoning_effort']=effort
             runtime_config=(FormalConfiguration if study else RuntimeConfiguration).model_validate(runtime_config).model_dump(mode='json')
             turn=c.Turn(id=uid('turn'),project_id=pid,conversation_id=cid,runtime_binding_id=conv_doc['active_runtime_binding_id'],request_key=request['request_key'],status='queued',model=models[request['model']],config_digest=c.canonical_digest(runtime_config),created_at=now(),finished_at=None,native_turn_id=None,error_code=None)
             invocation=c.SkillInvocation(id=uid('invoke'),project_id=pid,conversation_id=cid,turn_id=turn.id,skill_id=skill['id'],skill_version=skill['version'],skill_digest=skill['digest'],input_artifact_ids=artifact_ids) if skill else None
-            row,created=self.store.create_turn(turn,request['text'],artifact_ids,skill['digest'] if skill else None,digest,uid('msg'),snapshot,invocation,max_turns=limits.get('max_turns',12),max_wall_seconds=limits.get('max_wall_seconds',1200),runtime_config=runtime_config,budget_project_id=pid if study else None,on_create=lambda db:(self.guidance.bind(db,guidance_context,turn),self.goals.bind(db,goal_context,turn,request),self.titles.bind(db,turn),self.loops.bind(db,goal_context,turn,request)))
+            row,created=self.store.create_turn(turn,request['text'],artifact_ids,skill['digest'] if skill else None,digest,uid('msg'),snapshot,invocation,max_turns=limits.get('max_turns',12),max_wall_seconds=limits.get('max_wall_seconds',1200),runtime_config=runtime_config,budget_project_id=pid if study else None,project_parallel=self.routing.enabled,on_create=lambda db:(self.routing.bind(db,turn,route),self.guidance.bind(db,guidance_context,turn),self.goals.bind(db,goal_context,turn,request),self.titles.bind(db,turn),self.loops.bind(db,goal_context,turn,request)))
             if created:
                 self.business.register(turn.id,mode,business_context)
                 self.schedule(turn.id)
@@ -249,16 +275,21 @@ class Service:
         c.Turn.model_validate(document)
         self.store.update(tid,status=status,document=encoded(document))
         self.titles.finish(tid,status)
+        if status not in ACTIVE:self.routing.finish(tid)
+        elif status=='recovery_required':self.routing.recovery(tid)
     async def recover(self):
         self.titles.recover()
         self.context.mark_recovery()
         self.goals.recover_interrupted_context()
-        for row in self.store.active():self.schedule(row['id'])
+        for row in self.store.active():
+            self.routing.restore(row['id']);self.schedule(row['id'])
+        self.routing.start()
         self.goals.start()
         self.maintenance.recover()
     async def close(self):
         self.stopping=True
         await self.goals.close()
+        await self.routing.close()
         for task in list(self.tasks.values()):task.cancel()
         await asyncio.gather(*self.tasks.values(),return_exceptions=True)
         if hasattr(self.runtime,'close'):await self.runtime.close()
@@ -327,6 +358,13 @@ class Service:
         observer=None
         try:
             row=self.store.turn(tid);conv=self.store.conversation(row['conversation_id']);cid=row['conversation_id']
+            self.routing.restore(tid)
+            if row['dispatch_state']=='pending' and self.routing.enabled:
+                while not self.routing.claim(tid):
+                    if self.store.turn(tid)['status']=='interrupt_requested':self.state(tid,'interrupted');return
+                    await asyncio.sleep(.25)
+                row=self.store.turn(tid)
+                if row['status']=='interrupt_requested':self.state(tid,'interrupted');return
             if not conv['native_session']:
                 creator=self.runtime.create_formal if self.formal.record(row['project_id']) else self.runtime.create
                 native=await creator(conv['directory'],json.loads(conv['document'])['title'])
@@ -350,8 +388,9 @@ class Service:
                 prompt=self.prompt(row)
                 self.store.update(tid,dispatch_state='dispatching')
                 dispatch=self.runtime.prompt_formal if self.formal.record(row['project_id']) else self.runtime.prompt
-                await dispatch(sid,directory,row['native_message_id'],json.loads(row['document'])['model']['model'],prompt,**({'reasoning_effort':frozen['reasoning_effort']} if frozen.get('reasoning_effort') is not None else {}),**({'output_limit_tokens':frozen['output_limit_tokens']} if frozen.get('output_limit_tokens') is not None else {}))
+                await dispatch(sid,directory,row['native_message_id'],json.loads(row['document'])['model']['model'],prompt,**({'reasoning_effort':frozen['reasoning_effort']} if frozen.get('reasoning_effort') is not None else {}),**({'output_limit_tokens':frozen['output_limit_tokens']} if frozen.get('output_limit_tokens') is not None else {}),**({'provider_id':frozen['routing']['provider_id']} if frozen.get('routing') else {}))
                 self.store.update(tid,dispatch_state='accepted')
+                self.routing.running(tid)
                 if self.store.turn(tid)['status']!='interrupt_requested':self.state(tid,'running')
             # On restart, reconcile native message identity, never resend a dispatching/accepted turn.
             absent=0;network_failures=0;permission_failures=0;permission_checked=0.
@@ -385,7 +424,8 @@ class Service:
                     and time.monotonic()-permission_checked>=PERMISSION_POLL_SECONDS):
                     permission_checked=time.monotonic()
                     try:
-                        await permission_requests(self.runtime,directory)
+                        pending_permissions=await permission_requests(self.runtime,directory)
+                        self.routing.permissions_observed(tid,[p for p in pending_permissions if p['sessionID']==sid])
                         permission_failures=0
                     except RuntimePermissionsUnavailable:
                         permission_failures+=1
@@ -429,6 +469,7 @@ class Service:
         except Exception as exc:
             row=self.store.turn(tid)
             if row['dispatch_state']=='dispatching':self.state(tid,'recovery_required','dispatch_outcome_unknown')
+            elif self.routing.enabled and row['dispatch_state']=='accepted':self.state(tid,'recovery_required','runtime_connection_lost')
             else:self.state(tid,'failed','runtime_'+type(exc).__name__)
         finally:
             if observer:
@@ -451,6 +492,6 @@ class Service:
         if row['status'] not in ACTIVE:return self.view(row)
         self.state(tid,'interrupt_requested')
         conv=self.store.conversation(row['conversation_id'])
-        if conv['native_session']:await self.runtime.abort(conv['native_session'],conv['directory'])
+        if conv['native_session'] and row['dispatch_state']!='pending':await self.runtime.abort(conv['native_session'],conv['directory'])
         self.schedule(tid)
         return self.view(self.store.turn(tid))

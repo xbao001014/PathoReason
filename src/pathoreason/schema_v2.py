@@ -81,7 +81,10 @@ class InvocationPolicy(Model):
         return self
 from .reasoning import ReasoningEffort
 
+from .routing_contracts import RoutingSnapshot
+
 class RuntimeConfiguration(Model):
+    routing:RoutingSnapshot|None=None
     schema_version:Literal['pathoreason.runtime-config/1']='pathoreason.runtime-config/1'
     execution_mode:Literal['discuss','synthetic']
     business_context:BusinessView|None

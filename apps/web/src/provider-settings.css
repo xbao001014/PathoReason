@@ -8,3 +8,9 @@
 .provider-settings .settings-heading{flex-wrap:wrap}
 .provider-settings .settings-heading>div{min-width:160px}
 .provider-settings [role="alert"],.provider-settings [role="status"]{margin:16px 0 0}
+
+.provider-project-settings,.provider-pool-settings{display:grid;gap:var(--spacing-16);min-width:0}
+.provider-project-settings{padding-bottom:var(--spacing-24)}
+.provider-project-settings h3,.provider-pool-settings h3{margin:0;font-size:var(--text-subheading)}
+.provider-settings .provider-project-settings .provider-hint,.provider-settings .provider-pool-settings .provider-hint{margin:0}
+.provider-pool-settings{border-top:1px solid var(--color-control-border);margin-top:var(--spacing-24);padding-top:var(--spacing-24)}

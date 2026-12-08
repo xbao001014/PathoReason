@@ -82,9 +82,10 @@ class Context:
                     u=json.loads(usage[0]);last.update(context_tokens=u['last']['totalTokens'],context_source='codex_last_request',context_limit_tokens=u.get('modelContextWindow'),cumulative_input_tokens=u['total']['inputTokens'],cumulative_output_tokens=u['total']['outputTokens'])
         study=self.s.formal.view(conv['project_id']) if scope=='project' else None
         return ContextView(model=model.get('model'),runtime=self.s.runtime_name,environment=self.s.config.get('execution_environment','bxn-server'),native_bound=bool(conv['native_session']),context_tokens=last.get('context_tokens'),context_limit_tokens=last.get('context_limit_tokens') or model.get('context_limit_tokens'),source=last.get('context_source') or 'unknown',cumulative_input_tokens=last.get('cumulative_input_tokens'),cumulative_output_tokens=last.get('cumulative_output_tokens'),operations=ops,handoff=json.loads(h[0]) if h else None,compaction_remaining=remaining,compaction_scope=scope,project_turns_remaining=max(0,study.budget.max_turns-study.used_turns) if study else None,project_agent_seconds_remaining=max(0,study.budget.max_wall_seconds-study.used_budget_seconds) if study else None)
-    async def ensure_other_operations_idle(self):
-        with self.s.store.connect() as db:rows=db.execute("SELECT DISTINCT c.native_session,c.directory FROM context_operations o JOIN conversations c ON c.id=o.conversation_id WHERE o.status IN ('running','recovery_required')").fetchall()
+    async def ensure_other_operations_idle(self,pid=None):
+        with self.s.store.connect() as db:rows=db.execute("SELECT DISTINCT c.native_session,c.directory FROM context_operations o JOIN conversations c ON c.id=o.conversation_id WHERE o.status IN ('running','recovery_required')"+(" AND c.project_id=?" if pid and self.s.routing.enabled else ""),(pid,) if pid and self.s.routing.enabled else ()).fetchall()
         for row in rows:
+            if pid and self.s.routing.enabled:raise Conflict('context_operation_unresolved')
             try:status=await self.s.runtime.status(row['directory'])
             except Exception:raise Conflict('context_operation_unresolved') from None
             if status.get(row['native_session'],{}).get('type','idle')!='idle':raise Conflict('runtime_busy')
@@ -117,18 +118,19 @@ class Context:
             if turns and json.loads(turns[-1]['document'])['model']['model']!=model['model']:raise Conflict('context_model_switch_requires_handoff')
     async def compact(self,cid,key,model):
         s=self.s
-        async with s.lock:
+        async with s.operation_lock(s.store.conversation(cid)['project_id']):
             conv=s.store.conversation(cid,writable=True)
             with s.store.connect() as db:old=db.execute('SELECT document FROM context_operations WHERE conversation_id=? AND request_key=?',(cid,key)).fetchone()
             if old:
                 result=json.loads(old[0])
                 if result['model']!=model:raise Conflict('idempotency_key_conflict')
                 return result
-            if s.store.active():raise Conflict('runtime_busy')
-            await self.ensure_other_operations_idle()
+            if s.active_for(s.store.conversation(cid)['project_id']):raise Conflict('runtime_busy')
+            await self.ensure_other_operations_idle(conv['project_id'])
             if not conv['native_session']:raise Conflict('context_empty')
             if s.runtime_name=='codex' and self.view(cid).model!=model:raise Conflict('compaction_uses_current_model')
-            if model not in {m['model'] for m in s.models()}:raise ValueError('model_not_configured')
+            provider=s.routing.view(conv['project_id']).provider_id if s.routing.enabled else None
+            if model not in {m['model'] for m in s.models(provider)}:raise ValueError('model_not_configured')
             if any(o['status'] in ('running','recovery_required') for o in self.view(cid).operations):raise Conflict('context_operation_unresolved')
             limits=s.config.get('context_limits',{'max_operations':2,'timeout_seconds':70})
             with s.store.connect(True) as db:
@@ -136,12 +138,21 @@ class Context:
                 turns=s.store.turns(cid)
                 op={'id':uid('compact'),'conversation_id':cid,'request_key':key,'model':model,'kind':'native_compaction','status':'running','started_at':now(),'finished_at':None,'history_preserved':True,'research_mutations':False,'tokens_and_cost':'native_only_when_reported','after_turn_id':turns[-1]['id'] if turns else None}
                 db.execute('INSERT INTO context_operations VALUES(?,?,?,?,?,?)',(op['id'],cid,key,model,'running',encoded(op)))
+            if s.routing.enabled:
+                s.routing.register_context(op,conv['project_id'],provider)
+                if not s.routing.claim(op['id']):
+                    # No request was sent and no compaction allowance was used.
+                    with s.store.connect(True) as db:
+                        db.execute('DELETE FROM provider_dispatches WHERE ticket_id=?',(op['id'],))
+                        db.execute('DELETE FROM context_operations WHERE id=?',(op['id'],))
+                    raise Conflict('provider_pool_busy')
+                op['provider_id']=provider
             start=time.monotonic()
             try:
                 if hasattr(s.runtime,'compaction_marker'):
                     op['baseline']=await s.runtime.compaction_marker(conv['native_session'],conv['directory'])
                     with s.store.connect(True) as db:db.execute('UPDATE context_operations SET document=? WHERE id=?',(encoded(op),op['id']))
-                result=await asyncio.wait_for(s.runtime.compact(conv['native_session'],conv['directory'],model),limits['timeout_seconds'])
+                result=await asyncio.wait_for(s.runtime.compact(conv['native_session'],conv['directory'],model,**({'provider_id':provider} if provider else {})),limits['timeout_seconds'])
                 if not result.get('observed'):raise ValueError('compaction_not_observed')
                 op.update(status='completed',native_evidence=result)
                 await self.refresh_projection(conv,op)
@@ -151,11 +162,12 @@ class Context:
             finally:
                 op.update(finished_at=now(),wall_seconds=round(time.monotonic()-start,3))
                 with s.store.connect(True) as db:db.execute('UPDATE context_operations SET status=?,document=? WHERE id=?',(op['status'],encoded(op),op['id']))
+            if op['status'] in ('completed','failed'):s.routing.finish(op['id'])
             return op
     async def reconcile(self,cid):
         s=self.s
-        async with s.lock:
-            if s.store.active():raise Conflict('runtime_busy')
+        async with s.operation_lock(s.store.conversation(cid)['project_id']):
+            if s.active_for(s.store.conversation(cid)['project_id']):raise Conflict('runtime_busy')
             conv=s.store.conversation(cid)
             with s.store.connect() as db:rows=db.execute("SELECT id,document FROM context_operations WHERE conversation_id=? AND status IN ('running','recovery_required','completed')",(cid,)).fetchall()
             for row in rows:
@@ -165,6 +177,7 @@ class Context:
                 if set(observed)-set(op['baseline']):
                     op.update(status='completed',reconciled_at=now(),native_evidence={'observed':True,'source':'persisted_native_compaction'},error=None)
                     await self.refresh_projection(conv,op)
+                    s.routing.finish(op['id'])
                     with s.store.connect(True) as db:db.execute('UPDATE context_operations SET status=?,document=? WHERE id=?',('completed',encoded(op),op['id']))
             return self.view(cid)
     def export(self,cid):

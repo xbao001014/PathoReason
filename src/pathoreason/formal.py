@@ -57,6 +57,7 @@ class StudyView(BaseModel):
     budget_revision:int=0
     research_mode:Literal['standard','paper_guided']='standard'
 class NativePermission(BaseModel):
+    decision_state:str|None=None
     id:str
     permission:str
     patterns:list[str]
@@ -266,8 +267,9 @@ For pathology API data acquisition, load the native pathology-data-api skill and
         if not conv['native_session']:return []
         from .runtime import permission_requests
         rows=await permission_requests(self.s.runtime,conv['directory'])
-        return [NativePermission(id=r['id'],permission=r['permission'],patterns=r.get('patterns',[]),command=r.get('metadata',{}).get('command'),always=r.get('always',[])) for r in rows if r.get('sessionID')==conv['native_session']]
+        return [NativePermission(decision_state=self.s.routing.permission_state(r['id']),id=r['id'],permission=r['permission'],patterns=r.get('patterns',[]),command=r.get('metadata',{}).get('command'),always=r.get('always',[])) for r in rows if r.get('sessionID')==conv['native_session']]
     async def reply(self,cid,rid,reply):
+        if self.s.routing.enabled:return await self.s.routing.reply(cid,rid,reply)
         conv=self.mode(cid);active=[r for r in self.s.store.active() if r['conversation_id']==cid]
         if len(active)!=1:raise Conflict('no_unique_active_turn')
         requests=await self.pending(cid);request=next((r for r in requests if r.id==rid),None)

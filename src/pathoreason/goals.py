@@ -86,6 +86,8 @@ class GoalCheckpoint(BaseModel):
 
 
 class GoalControl(BaseModel):
+    provider_id:str|None=None
+    selection_revision:int|None=Field(default=None,ge=0,strict=True)
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
     expected_revision: int = Field(ge=1)
     action: Literal['pause', 'resume', 'revise', 'cancel']
@@ -233,7 +235,7 @@ class Goals:
             if goal.get('reason')=='runtime_output_limit':
                 current=request.get('reasoning_effort') or 'high'
                 suggestion='low' if current in ('high','max') else 'none' if current=='low' else None
-                if suggestion and any(o['model']==request.get('model') and suggestion in o['efforts'] for o in self.s.reasoning_options()):
+                if suggestion and any(o['model']==request.get('model') and suggestion in o['efforts'] for o in self.s.reasoning_options(request.get('provider_id'))):
                     goal['suggested_reasoning_effort']=suggestion
         return GoalView.model_validate(goal) if goal else None
 
@@ -293,8 +295,8 @@ class Goals:
                 goal=self._latest(db,cid)
             if not goal or goal['id']!=body.goal_id or goal['revision']!=body.expected_revision:raise Conflict('goal_changed')
             if goal.get('reason') not in CONTEXT_BLOCKERS or goal['state']!='blocked':raise Conflict('goal_context_recovery_not_available')
-            if self.s.store.active():raise Conflict('runtime_busy')
-            await self.s.context.ensure_other_operations_idle()
+            if self.s.active_for(conv['project_id']):raise Conflict('runtime_busy')
+            await self.s.context.ensure_other_operations_idle(conv['project_id'])
             if conv['native_session']:
                 if (await self.s.runtime.status(conv['directory'])).get(conv['native_session'],{}).get('type','idle')!='idle':raise Conflict('runtime_busy')
                 if await self.s.formal.pending(cid):raise Conflict('permission_settings_turn_active')
@@ -790,7 +792,8 @@ class Goals:
         template=dict(goal['request_template'])
         if self.s.runtime_name=='opencode' and self.s.config.get('provider_profiles_enabled'):
             from .model_selection import ModelSelection
-            selected=ModelSelection(self.s).view()
+            selected=self.s.routing.view(goal['project_id']) if self.s.routing.enabled else ModelSelection(self.s).view()
+            if self.s.routing.enabled:template.update(provider_id=selected.provider_id,selection_revision=selected.revision)
             template.update(model=selected.model,reasoning_effort=selected.reasoning_effort,output_limit_tokens=selected.output_limit_tokens)
         return template
 
@@ -809,8 +812,9 @@ class Goals:
         if active and active['status'] in ACTIVE:raise Conflict('goal_turn_still_active')
         if goal_limit_reached(goal):raise Conflict('goal_turn_limit')
         template=self.selected_template(goal)
+        if self.s.routing.enabled:self.s.routing.snapshot(goal['project_id'],{**template,**{k:v for k,v in {'provider_id':body.provider_id,'selection_revision':body.selection_revision}.items() if v is not None}})
         if body.model is not None:
-            if not any(o['model']==body.model for o in self.s.models()):raise ValueError('model_not_configured')
+            if not any(o['model']==body.model for o in self.s.models(template.get('provider_id'))):raise ValueError('model_not_configured')
             template['model']=body.model
         if body.output_limit_tokens is not None:template['output_limit_tokens']=body.output_limit_tokens
         if body.reasoning_effort is not None:template['reasoning_effort']=body.reasoning_effort
@@ -818,8 +822,8 @@ class Goals:
             if template.get('output_limit_tokens') is not None:
                 from .output_settings import validate_output
                 if self.s.runtime_name!='opencode':raise ValueError('output_limit_not_supported')
-                validate_output(template['model'],template['output_limit_tokens'],self.s.config)
-            if template.get('reasoning_effort') is not None and not any(o['model']==template['model'] and template['reasoning_effort'] in o['efforts'] for o in self.s.reasoning_options()):
+                validate_output(template['model'],template['output_limit_tokens'],self.s.routing.config(template['provider_id']) if self.s.routing.enabled else self.s.config)
+            if template.get('reasoning_effort') is not None and not any(o['model']==template['model'] and template['reasoning_effort'] in o['efforts'] for o in self.s.reasoning_options(template.get('provider_id'))):
                 raise ValueError('reasoning_effort_not_supported')
         goal['request_template']=template
         if body.resume_scope is not None:
@@ -838,7 +842,7 @@ class Goals:
             if current and current.id==loop.get('goal_id'):
                 if current.revision!=body.expected_revision and body.action!='pause':raise Conflict('goal_changed')
                 await self.s.loops.control(cid,LoopControl(request_key='goal_'+loop['id']+'_'+str(loop['revision'])+'_'+body.action,
-                    expected_revision=loop['revision'],action=body.action,model=body.model,
+                    expected_revision=loop['revision'],action=body.action,model=body.model,provider_id=body.provider_id,selection_revision=body.selection_revision,
                     reasoning_effort=body.reasoning_effort,output_limit_tokens=body.output_limit_tokens))
                 return self.view(cid)
         abort = None
@@ -917,12 +921,13 @@ class Goals:
                 except (Missing,Conflict,Gone):continue
             if self.s.stopping:return
             self._reconcile_training_handoffs()
-            if self.s.store.active():return
+            if not self.s.routing.enabled and self.s.store.active():return
             await self.s.supplements.tick()
             with self.s.store.connect() as db:
                 goals=[json.loads(r[0]) for r in db.execute('SELECT document FROM research_goals ORDER BY rowid')]
             for goal in goals:
                 if goal['state'] not in ('active','waiting'):continue
+                if self.s.active_for(goal['project_id']):continue
                 try:self.s.store.conversation(goal['conversation_id'],writable=True)
                 except (Missing,Conflict,Gone):
                     self._set_state(goal,'paused','conversation_unavailable');continue
@@ -957,18 +962,18 @@ class Goals:
                 last=self.s.store.turn(goal['last_turn_id'])
                 if last['status']!='completed' and goal.get('reason') not in ('user_resume','stage_switched','supplement_requested'):
                     self._set_state(goal,'blocked','goal_last_turn_not_complete');continue
-                request={**goal['request_template'],'request_key':'auto_'+goal['id']+'_'+str(goal['revision']),
+                request={**(self.selected_template(goal) if self.s.routing.enabled else goal['request_template']),'request_key':'auto_'+goal['id']+'_'+str(goal['revision']),
                          'text':'系统自动接续：在已有授权范围内推进当前目标，核对上一节点回执后执行下一项已就绪工作。',
                          'artifact_ids':[],'goal_mode':'continuous'}
                 try:
                     await self.s.submit(goal['conversation_id'],request,_goal_auto=goal)
                 except (Conflict,ValueError,Missing,Gone) as exc:
                     reason=str(exc)
-                    if reason in ('runtime_busy','context_operation_active','goal_changed'):return
+                    if reason in ('runtime_busy','context_operation_active','goal_changed','project_model_selection_changed'):continue
                     self._set_state(goal,'budget_exhausted' if reason in ('acceptance_budget_exhausted','goal_turn_limit') else 'blocked',reason)
                 except Exception as exc:
                     self._set_state(goal,'blocked','goal_dispatch_'+type(exc).__name__)
-                return
+                if not self.s.routing.enabled:return
 
     def start(self):
         if self.s.stopping:return

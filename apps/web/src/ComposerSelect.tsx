@@ -4,16 +4,17 @@ import type {StatusTone} from './status';
 import {ComposerSettingValue} from './ComposerSetting';
 
 type Option={value:string;label:string;disabled?:boolean;group?:string;description?:string;tags?:(string|{label:string;tone?:StatusTone})[]};
-type Props={label:string;value:string;options:Option[];onChange:(value:string)=>void;variant:'model'|'mode'|'form';icon?:ReactNode;triggerLabel?:string;intensity?:string;disabled?:boolean;onOpen?:()=>void};
+type Props={label:string;value:string;options:Option[];onChange:(value:string)=>void;variant:'model'|'mode'|'form';icon?:ReactNode;triggerLabel?:string;intensity?:string;disabled?:boolean;includeGroupInValue?:boolean;onOpen?:()=>void};
 
 /** Select-only combobox; portal keeps the rounded menu outside clipped panels, including modal dialogs. */
-export function ComposerSelect({label,value,options,onChange,variant,icon,triggerLabel,intensity,disabled=false,onOpen}:Props){
+export function ComposerSelect({label,value,options,onChange,variant,icon,triggerLabel,intensity,disabled=false,includeGroupInValue=false,onOpen}:Props){
   const id=useId(),trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDivElement>(null);
   const [portalHost,setPortalHost]=useState<HTMLElement>(document.body);
   const [open,setOpen]=useState(false),[active,setActive]=useState(0);
   const [position,setPosition]=useState<{left:number;top:number;width:number;maxHeight:number}|null>(null);
   const search=useRef({text:'',time:0}),revealActive=useRef(false);
   const selected=options.find(o=>o.value===value);
+  const selectedDescription=[selected?.group,selected?.label||value].filter(Boolean).join(' · ');
   function show(){if(disabled||trigger.current?.matches(':disabled'))return;onOpen?.();setPortalHost(trigger.current?.closest('dialog')||document.body);revealActive.current=true;const index=options.findIndex(o=>o.value===value&&!o.disabled);setActive(index>=0?index:Math.max(0,options.findIndex(o=>!o.disabled)));setOpen(true);}
   function choose(index:number){const option=options[index];if(disabled||trigger.current?.matches(':disabled')||!option||option.disabled)return;onChange(option.value);setOpen(false);trigger.current?.focus();}
   function move(direction:number){revealActive.current=true;for(let step=1;step<=options.length;step++){const next=(active+direction*step+options.length)%options.length;if(!options[next].disabled){setActive(next);break;}}}
@@ -76,9 +77,9 @@ export function ComposerSelect({label,value,options,onChange,variant,icon,trigge
   return <>
     <button ref={trigger} type="button" className={'composer-select composer-select-'+variant+(triggerLabel?' composer-setting-trigger':'')} role="combobox" disabled={disabled} data-intensity={intensity}
       aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open?id:undefined}
-      aria-activedescendant={open?`${id}-${active}`:undefined} aria-description={triggerLabel?(selected?.label||value):undefined} title={triggerLabel?undefined:selected?.label||value}
+      aria-activedescendant={open?`${id}-${active}`:undefined} aria-description={triggerLabel?selectedDescription:undefined} title={triggerLabel?undefined:selected?.label||value}
       onClick={()=>open?setOpen(false):show()} onKeyDown={onKeyDown} onBlur={()=>setOpen(false)}>
-      {icon}<span className="select-value">{triggerLabel||selected?.label||value}</span>{triggerLabel?<ComposerSettingValue value={selected?.label||value}/>:<svg className="select-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m7 10 5 5 5-5"/></svg>}
+      {icon}<span className="select-value">{triggerLabel||(includeGroupInValue?selectedDescription:selected?.label||value)}</span>{triggerLabel?<ComposerSettingValue value={selectedDescription}/>:<svg className="select-chevron" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="m7 10 5 5 5-5"/></svg>}
     </button>
     {open&&createPortal(<div ref={menu} id={id} role="listbox" aria-label={label} className="composer-select-menu"
       style={{...position,visibility:position?'visible':'hidden'}} onMouseDown={e=>e.preventDefault()}>

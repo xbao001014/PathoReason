@@ -138,7 +138,7 @@ def effective_settings(config):
     return config
 
 
-def native_config(config=None):
+def _native_config_one(config=None):
     if config is None:
         from .settings import settings
         config=settings()
@@ -149,7 +149,7 @@ def native_config(config=None):
     result['plugin']=list(dict.fromkeys([*result.get('plugin',[]),plugin]))
     current=state(config)
     if not current:return result
-    pid=current['active'];profile=current['profiles'][pid]
+    pid=config.get('_provider_id',current['active']);profile=current['profiles'][pid]
     if pid=='deepseek-direct':
         provider=copy.deepcopy(json.loads((ROOT/'config/opencode.json').read_text())['provider']['deepseek-direct'])
     elif pid==UNIFIED_PROVIDER:
@@ -180,6 +180,30 @@ def native_config(config=None):
                 models[f'pathoreason-output-{limit}-{model}']={**copy.deepcopy(item),'id':model,
                     'limit':{'context':1000000,'input':1000000-limit,'output':limit}}
         provider={'npm':'@ai-sdk/openai-compatible','name':PROVIDERS[pid]['title'],'options':{},'models':models}
-    provider['options'].update(baseURL=profile['base_url'],apiKey='{env:PATHOREASON_PROVIDER_API_KEY}')
+    provider['options'].update(baseURL=profile['base_url'],apiKey='{env:'+ (profile_key_env(pid) if config.get('project_routing_enabled') else 'PATHOREASON_PROVIDER_API_KEY')+'}')
     result.update(provider={pid:provider},enabled_providers=[pid],model=pid+'/'+profile['model'],small_model=pid+'/'+profile['model'])
+    return result
+
+
+def profile_key_env(pid):
+    if pid not in PROVIDERS:raise ValueError('provider_not_configured')
+    return 'PATHOREASON_KEY_'+pid.upper().replace('-','_')
+
+
+def scoped_settings(config,pid):
+    value=state(config)
+    if not value or pid not in value['profiles'] or pid not in PROVIDERS:raise ValueError('provider_not_configured')
+    profile=value['profiles'][pid]
+    return {**config,'_provider_id':pid,'provider':{'id':pid,'model':profile['model'],'endpoint':profile['base_url'],'credential_ref':PROVIDERS[pid]['key_env']},'provider_revision':value['revision']}
+
+
+def native_config(config=None):
+    if config is None:
+        from .settings import settings
+        config=settings()
+    if not config.get('project_routing_enabled') or config.get('_provider_id') or not config.get('provider_profiles_enabled'):
+        return _native_config_one(config)
+    value=state(config);result=_native_config_one(scoped_settings(config,value['active']))
+    result['provider']={pid:_native_config_one(scoped_settings(config,pid))['provider'][pid] for pid in PROVIDERS}
+    result['enabled_providers']=list(PROVIDERS)
     return result

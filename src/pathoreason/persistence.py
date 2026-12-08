@@ -148,7 +148,7 @@ class Store:
             start,end=bounds(row)
             document=observe(json.loads(record[0]),messages,row['native_message_id'],start,end)
             db.execute('UPDATE turn_timing SET document=? WHERE turn_id=?',(encoded(document),tid))
-    def create_turn(self,turn,text,artifact_ids,skill_digest,digest,native_id,context,invocation,max_turns=12,max_wall_seconds=1200,runtime_config=None,budget_project_id=None,on_create=None):
+    def create_turn(self,turn,text,artifact_ids,skill_digest,digest,native_id,context,invocation,max_turns=12,max_wall_seconds=1200,runtime_config=None,budget_project_id=None,on_create=None,project_parallel=False):
         with self.connect(True) as db:
             self.check_conversation(db,turn.conversation_id,writable=True)
             row=db.execute("SELECT * FROM turns WHERE conversation_id=? AND request_key=?",(turn.conversation_id,turn.request_key)).fetchone()
@@ -160,7 +160,7 @@ class Store:
             from .timing import totals
             used=totals(previous)['budget_seconds']
             if used>=max_wall_seconds:raise Conflict("acceptance_budget_exhausted")
-            if db.execute("SELECT 1 FROM turns WHERE status IN ('queued','running','interrupt_requested','recovery_required')").fetchone():raise Conflict("runtime_busy")
+            if db.execute("SELECT 1 FROM turns WHERE status IN ('queued','running','interrupt_requested','recovery_required')"+(" AND project_id=?" if project_parallel else ""),(turn.project_id,) if project_parallel else ()).fetchone():raise Conflict("runtime_busy")
             db.execute("INSERT INTO turns(id,conversation_id,project_id,request_key,input_digest,status,document,user_text,artifact_ids,skill_digest,native_message_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",(turn.id,turn.conversation_id,turn.project_id,turn.request_key,digest,turn.status,encoded(turn),text,encoded(artifact_ids),skill_digest,native_id,now()))
             db.execute("INSERT INTO context_snapshots VALUES(?,?)",(turn.id,encoded(context)))
             if runtime_config is not None:db.execute("INSERT OR IGNORE INTO runtime_configs VALUES(?,?)",(turn.config_digest,encoded(runtime_config)))
@@ -189,8 +189,8 @@ class Store:
     def turns(self,cid):
         self.conversation(cid)
         with self.connect() as db:return [dict(r) for r in db.execute("SELECT * FROM turns WHERE conversation_id=? ORDER BY rowid",(cid,))]
-    def active(self):
-        with self.connect() as db:return [dict(r) for r in db.execute("SELECT * FROM turns WHERE status IN ('queued','running','interrupt_requested','recovery_required')")]
+    def active(self,pid=None):
+        with self.connect() as db:return [dict(r) for r in db.execute("SELECT * FROM turns WHERE status IN ('queued','running','interrupt_requested','recovery_required')"+(" AND project_id=?" if pid else ""),(pid,) if pid else ())]
     def events(self,cid,after):
         self.conversation(cid)
         with self.connect() as db:return [json.loads(r[0]) for r in db.execute("SELECT document FROM events WHERE conversation_id=? AND seq>? ORDER BY seq LIMIT 100",(cid,after))]

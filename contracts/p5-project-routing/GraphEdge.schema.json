@@ -1,0 +1,139 @@
+{
+  "$defs": {
+    "GraphRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "node",
+            "round",
+            "experiment",
+            "run",
+            "attempt",
+            "artifact"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "GraphRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "integer"
+    },
+    "loop_id": {
+      "title": "Loop Id",
+      "type": "string"
+    },
+    "source_id": {
+      "title": "Source Id",
+      "type": "string"
+    },
+    "source_revision": {
+      "title": "Source Revision",
+      "type": "integer"
+    },
+    "target_id": {
+      "title": "Target Id",
+      "type": "string"
+    },
+    "target_revision": {
+      "title": "Target Revision",
+      "type": "integer"
+    },
+    "relation": {
+      "title": "Relation",
+      "type": "string"
+    },
+    "public_summary": {
+      "title": "Public Summary",
+      "type": "string"
+    },
+    "source_refs": {
+      "items": {
+        "$ref": "#/$defs/GraphRef"
+      },
+      "title": "Source Refs",
+      "type": "array"
+    },
+    "origin": {
+      "enum": [
+        "host_projection",
+        "agent"
+      ],
+      "title": "Origin",
+      "type": "string"
+    },
+    "created_by": {
+      "additionalProperties": true,
+      "title": "Created By",
+      "type": "object"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    }
+  },
+  "required": [
+    "id",
+    "revision",
+    "loop_id",
+    "source_id",
+    "source_revision",
+    "target_id",
+    "target_revision",
+    "relation",
+    "public_summary",
+    "source_refs",
+    "origin",
+    "created_at"
+  ],
+  "title": "GraphEdge",
+  "type": "object"
+}

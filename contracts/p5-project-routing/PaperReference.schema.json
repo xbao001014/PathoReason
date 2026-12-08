@@ -1,0 +1,43 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": [
+        "link",
+        "pdf"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "locator": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Locator",
+      "type": "string"
+    },
+    "filename": {
+      "default": "",
+      "maxLength": 240,
+      "title": "Filename",
+      "type": "string"
+    },
+    "sha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Sha256"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "title": "PaperReference",
+  "type": "object"
+}

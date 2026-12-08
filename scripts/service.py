@@ -67,6 +67,10 @@ def start(name):
             for variable in ['DEEPSEEK_API_KEY','DASHSCOPE_API_KEY','OPENAI_API_KEY','OPENAI_API_BASE','OPENAI_BASE_URL','PATHOREASON_PROVIDER_API_KEY']:
                 env.pop(variable,None)
             env['PATHOREASON_PROVIDER_API_KEY']=credential()
+            from pathoreason.provider_config import PROVIDERS,key_for,profile_key_env
+            for provider_id in PROVIDERS:
+                env.pop(profile_key_env(provider_id),None)
+                if cfg.get('project_routing_enabled'):env[profile_key_env(provider_id)]=key_for(cfg,provider_id) or ''
         else:env["DEEPSEEK_API_KEY"]=credential()
         command=[cfg["opencode_binary"],"serve","--hostname","127.0.0.1","--port",str(port)]
         cwd=data/"projects/runtime";cwd.mkdir(exist_ok=True)
@@ -75,7 +79,7 @@ def start(name):
         cwd=ROOT
     with (control/f"{name}.log").open("ab") as log:
         child=subprocess.Popen(command,cwd=cwd,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=log,start_new_session=True)
-    (control/f"{name}.json").write_text(json.dumps({"pid":child.pid,"identity":identity(child.pid),"port":port,"provider_revision":cfg.get("provider_revision"),"credential_loaded":bool(env.get("PATHOREASON_PROVIDER_API_KEY") or env.get("DEEPSEEK_API_KEY")) if name=="opencode" else None,"output_token_max":int(env["OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"]) if name=="opencode" else None})+"\n")
+    (control/f"{name}.json").write_text(json.dumps({"pid":child.pid,"identity":identity(child.pid),"port":port,"provider_revision":cfg.get("provider_revision"),"project_routing_enabled":bool(cfg.get("project_routing_enabled")),"credential_loaded":bool(env.get("PATHOREASON_PROVIDER_API_KEY") or env.get("DEEPSEEK_API_KEY") or any(v for k,v in env.items() if k.startswith("PATHOREASON_KEY_"))) if name=="opencode" else None,"output_token_max":int(env["OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX"]) if name=="opencode" else None})+"\n")
     time.sleep(.4)
     if child.poll() is not None:raise RuntimeError(name+" failed; inspect its service log")
 

@@ -28,6 +28,8 @@ class LoopMetric(Record):
 
 
 class LoopStart(Record):
+    provider_id:str|None=None
+    selection_revision:int|None=Field(default=None,ge=0,strict=True)
     request_key: Identifier
     baseline_experiment_id: Identifier
     baseline_unit_ids: list[Identifier] = Field(min_length=1, max_length=1000)
@@ -43,6 +45,8 @@ class LoopStart(Record):
 
 
 class LoopControl(Record):
+    provider_id:str|None=None
+    selection_revision:int|None=Field(default=None,ge=0,strict=True)
     request_key: Identifier
     expected_revision: int = Field(ge=1)
     action: Literal['pause', 'resume', 'finish', 'cancel', 'extend', 'revise']
