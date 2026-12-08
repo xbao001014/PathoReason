@@ -11,3 +11,7 @@
 @media(max-width:600px){.research-next-step-actions{align-items:stretch}.research-next-step-actions>.primary-button{width:100%}.research-next-step-actions>.outline-button{flex:none}.research-next-step-title{align-items:start;flex-direction:column}}
 
 @container status-panel (max-width:300px){.research-next-step{gap:var(--spacing-8);padding:var(--spacing-16)}.research-next-step-actions{gap:var(--spacing-8)}.research-next-step button{padding:var(--spacing-8) var(--spacing-12)}.research-next-step-title>span{font-size:var(--text-caption)}}
+/* Keep the transcript behind its own bounds when a short viewport leaves it no
+   space; the decision and composer remain reachable in one native scroll area. */
+.chat-layout:has(.research-next-step) .conversation-timeline{overflow:clip}
+.composer-area:has(.research-next-step){min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
