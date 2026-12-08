@@ -18,8 +18,8 @@ import {statusTone} from './status';
 import './goals.css';
 import {TrainingPanel,type TrainingSection} from './TrainingPanel';
 import {trainingWaitPresentation,type TrainingSummary} from './goalTrainingStatus';
-type PanelModule='review'|'goal'|'loop'|TrainingSection;
-const moduleLabels:Record<PanelModule,[string,string]>={loop:['自主研究','研究'],review:['稿件审核','审核'],goal:['任务进度','任务'],plan:['训练方案','方案'],budget:['训练预算','预算'],history:['执行记录','记录']};
+type PanelModule='review'|'goal'|'loop'|'supplement'|TrainingSection;
+const moduleLabels:Record<PanelModule,[string,string]>={supplement:['下一步','下一步'],loop:['自主研究','研究'],review:['稿件审核','审核'],goal:['任务进度','任务'],plan:['训练方案','方案'],budget:['训练预算','预算'],history:['执行记录','记录']};
 
 const labels:Record<string,string>={active:'持续推进',paused:'已暂停',blocked:'遇到阻塞',waiting_input:'待你回复',waiting:'等待作业',completed:'Agent 已报告完成',budget_exhausted:'额度已用完',cancelled:'目标已取消'};
 const contextReasons=new Set(['context_window_requires_compaction_or_handoff','context_operation_unresolved','context_budget_exhausted','context_usage_unverified','context_recovery_failed','context_recovery_running']);
@@ -30,9 +30,12 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  const manuscript=stage?.stage_id==='manuscript'&&stage.conversation_id===cid;
  const innovationSetup=Boolean(stage?.stage_id==='innovation'&&stage.conversation_id===cid&&stage.innovation_entry_pending);
  const supplementActive=Boolean(stage?.stage_id==='innovation'&&stage.conversation_id===cid&&stage.supplement&&stage.supplement.status!=='returned');
+ const supplementAvailable=Boolean(supplementActive||stage?.conversation_id===cid&&stage.stage_id==='analysis'&&stage.status==='ready');
+ const supplementLabel=supplementActive?'补充实验':'下一步';
  const showTraining=stageLoaded&&!manuscript;
  const review=manuscript?stage.manuscript_review as unknown as ManuscriptView|undefined:undefined;
  const reviewTab=useRef<HTMLButtonElement>(null),heading=useRef<HTMLButtonElement>(null),reviewPanel=useRef<HTMLDivElement>(null);
+ const supplementToggle=useRef<HTMLButtonElement>(null);
  const controlInFlight=useRef(false);
  const [training,setTraining]=useState<TrainingSummary>({status:'',runId:null});
  const trainingStatus=training.status;
@@ -71,6 +74,7 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  }
 
  useEffect(()=>{if(!manuscript&&!moduleChosen.current&&trainingStatus&&(!goal||['completed','cancelled'].includes(goal.state)))setModule('plan');},[manuscript,trainingStatus,goal?.id,goal?.state]);
+ useEffect(()=>{const open=(event:Event)=>{if((event as CustomEvent).detail?.cid===cid&&supplementAvailable){setExpanded(true);setModule('supplement');moduleChosen.current=true;}};window.addEventListener('pathoreason:open-supplement',open);return()=>window.removeEventListener('pathoreason:open-supplement',open);},[cid,supplementAvailable]);
  function chooseModule(value:PanelModule){moduleChosen.current=true;setModule(value);}
  function navigateModules(event:KeyboardEvent<HTMLDivElement>){
   if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
@@ -89,18 +93,20 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  const statusLabel=goal?.reason==='innovation_loop_user_finish'?'用户已结束':guidance?(guidance.kind==='clarification'?'需要选择':'待你确认'):goal?.reason==='goal_permissions_updated'?'权限待复核':goal?.continued_in?'已换窗接续':needsContext?(pendingContext?'正在恢复上下文':'上下文待恢复'):goal?.state==='completed'&&goal.completion_scope==='answer_only'?'已回答':trainingWait.label||labels[goal?.state||''];
  const compactStatus=goal?.reason==='innovation_loop_user_finish'?'用户已结束':goal?.state==='completed'&&goal?.completion_scope!=='answer_only'?'报告完成':goal?.state==='cancelled'?'已取消':goal?.state==='budget_exhausted'?'额度用完':statusLabel;
  const loopOwnsGoal=Boolean(loopSummary&&!['completed','target_met','time_exhausted','cancelled'].includes(loopSummary.state));
- const modules:PanelModule[]=[...(review?['review' as const]:[]),...(goal?['goal' as const]:[]),...(showTraining&&(trainingStatus||innovationSetup||loopSummary||supplementActive)?[...(!supplementActive?['loop' as const]:[]),'plan' as const,'budget' as const,'history' as const]:[])];
+ const modules:PanelModule[]=[...(review?['review' as const]:[]),...(goal?['goal' as const]:[]),...(showTraining&&(trainingStatus||innovationSetup||loopSummary||supplementActive)?[...(!supplementActive?['loop' as const]:[]),'plan' as const,'budget' as const,'history' as const]:[]),...(supplementAvailable?['supplement' as const]:[])];
  const selectedModule=modules.includes(module)?module:modules[0]||'goal';
  const summary=goal?.scope_recovery?'此前选项将本轮限制为仅对话，文件操作未开放；工具自动批准设置仍然有效。':goal?((needsContext?reasons[goal.reason||'']:trainingWait.description)||reasons[goal.reason||'']||goal.summary||goal.objective):'';
  const panelLabel=innovationSetup?'自主研究设置':manuscript?'稿件审核与任务进度':'任务进度与训练';
  const reviewStatus=review?.status==='awaiting_review'?'待你审阅':review?.index===5?'交付已确认':running||goal?.state==='active'?'正在准备':'待准备';
  const windowUsed=goal?(goal.turns_used??0)-(goal.turn_window?.start_turns??0):0;
- return <section className={'goal-panel'+(manuscript?' goal-panel-manuscript':'')} aria-label={panelLabel} data-expanded={expanded} hidden={!goal&&!review&&!trainingStatus&&!innovationSetup} onKeyDown={e=>{if(manuscript&&e.key==='Escape'&&!e.defaultPrevented){setExpanded(false);heading.current?.focus();}}}>
-  <SupplementPanel cid={cid} goal={goal} onError={onError} readOnly={readOnly} running={running} onNavigate={onNavigate} onChange={onChange} onPlan={()=>{setExpanded(true);chooseModule('plan');}} onRecord={()=>{setExpanded(true);chooseModule('history');}}/>
+ return <section className={'goal-panel'+(manuscript?' goal-panel-manuscript':'')} aria-label={panelLabel} data-expanded={expanded} hidden={!goal&&!review&&!trainingStatus&&!innovationSetup&&!supplementAvailable} onKeyDown={e=>{if(expanded&&e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();setExpanded(false);(selectedModule==='supplement'?supplementToggle:heading).current?.focus();}}}>
   <ResearchNextStep cid={cid} value={loopSummary?.view} readOnly={readOnly} running={running} onNavigate={onNavigate} onChange={()=>{onChange();window.dispatchEvent(new CustomEvent('pathoreason:loop-changed',{detail:cid}));}} onInspect={()=>{setExpanded(true);chooseModule('history');}} onExplore={()=>{setExpanded(true);chooseModule('loop');requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('pathoreason:continue-exploration',{detail:cid})));}}/>
   <div className="goal-body" id={bodyId} hidden={!expanded}>
    <StatusPanelResize expanded={expanded} bodyId={bodyId}/>
-   <div className="goal-module-tabs" role="tablist" aria-label={manuscript?'审核与任务分类':'任务与训练分类'} onKeyDown={navigateModules} style={{gridTemplateColumns:`repeat(${Math.max(1,modules.length)},minmax(0,1fr))`}}>{modules.map(value=><button key={value} id={bodyId+'-tab-'+value} ref={value==='review'?reviewTab:undefined} type="button" role="tab" aria-label={moduleLabels[value][0]} aria-selected={selectedModule===value} aria-controls={bodyId+(value==='goal'?'-goal':value==='review'?'-review':value==='loop'?'-loop':'-training')} tabIndex={selectedModule===value?0:-1} onClick={()=>chooseModule(value)}><span className="goal-tab-full">{moduleLabels[value][0]}</span><span className="goal-tab-short" aria-hidden="true">{moduleLabels[value][1]}</span></button>)}</div>
+   <div className="goal-module-tabs" role="tablist" aria-label={manuscript?'审核与任务分类':'任务与训练分类'} onKeyDown={navigateModules} style={{gridTemplateColumns:`repeat(${Math.max(1,modules.length)},minmax(0,1fr))`}}>{modules.map(value=><button key={value} id={bodyId+'-tab-'+value} ref={value==='review'?reviewTab:undefined} type="button" role="tab" aria-label={value==='supplement'?supplementLabel:moduleLabels[value][0]} aria-selected={selectedModule===value} aria-controls={bodyId+(value==='goal'?'-goal':value==='review'?'-review':value==='loop'?'-loop':value==='supplement'?'-supplement':'-training')} tabIndex={selectedModule===value?0:-1} onClick={()=>chooseModule(value)}><span className="goal-tab-full">{value==='supplement'?supplementLabel:moduleLabels[value][0]}</span><span className="goal-tab-short" aria-hidden="true">{value==='supplement'?(supplementActive?'补充':'下一步'):moduleLabels[value][1]}</span></button>)}</div>
+   <div className="goal-module-panel goal-supplement-panel" role="tabpanel" id={bodyId+'-supplement'} aria-labelledby={bodyId+'-tab-supplement'} hidden={!supplementAvailable||selectedModule!=='supplement'}>
+  <SupplementPanel cid={cid} goal={goal} onError={onError} readOnly={readOnly} running={running} onNavigate={onNavigate} onChange={onChange} onPlan={()=>{setExpanded(true);chooseModule('plan');}} onRecord={()=>{setExpanded(true);chooseModule('history');}} onDismiss={()=>{setExpanded(false);supplementToggle.current?.focus();}}/>
+   </div>
    {review&&<div className="goal-module-panel goal-review-panel" role="tabpanel" id={bodyId+'-review'} aria-labelledby={bodyId+'-tab-review'} hidden={selectedModule!=='review'} ref={reviewPanel}>
     <ManuscriptReview key={cid} cid={cid} value={review} readOnly={readOnly} running={running} onError={onError} onUpdate={next=>{updateReview(next);onChange();}}/>
    </div>}
@@ -125,8 +131,8 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
    </div>}
    </div>
    {showTraining&&!supplementActive&&<div className="goal-module-panel" role="tabpanel" id={bodyId+'-loop'} aria-labelledby={bodyId+'-tab-loop'} hidden={selectedModule!=='loop'}><InnovationLoopPanel initialSuggestions={stage?.conversation_id===cid?stage.innovation_preferences:undefined} cid={cid} visible={expanded&&selectedModule==='loop'} running={running} readOnly={readOnly} selection={selection} onNavigate={onNavigate} onChange={onChange} onStatus={setLoopSummary}/></div>}
-   {showTraining&&<div className="goal-module-panel" role="tabpanel" id={bodyId+'-training'} aria-labelledby={bodyId+'-tab-'+(selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'?'plan':selectedModule)} hidden={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'}>
-    <TrainingPanel key={cid} cid={cid} readOnly={readOnly} onStatus={setTraining} section={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'?'plan':selectedModule} onSectionChange={chooseModule}/>
+   {showTraining&&<div className="goal-module-panel" role="tabpanel" id={bodyId+'-training'} aria-labelledby={bodyId+'-tab-'+(selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'||selectedModule==='supplement'?'plan':selectedModule)} hidden={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'||selectedModule==='supplement'}>
+    <TrainingPanel key={cid} cid={cid} readOnly={readOnly} onStatus={setTraining} section={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'||selectedModule==='supplement'?'plan':selectedModule} onSectionChange={chooseModule}/>
    </div>}
   </div>
   <div className="goal-heading">
@@ -138,6 +144,7 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
     {goal&&<>{!mergeTrainingWait&&!loopSummary?.view.next_step&&(!manuscript||['paused','blocked','budget_exhausted','cancelled'].includes(goal.state)||needsContext)&&<span className={'goal-state status-text status-'+statusTone(goal.state)} title={statusLabel}><span className="goal-state-dot" aria-hidden="true"/><span>{showTraining&&trainingStatus&&!trainingWait.label?'Agent · ':''}{compactStatus}</span></span>}<span className="goal-usage" title={'本目标累计 '+goal.turns_used+' 回合；项目总额度与已用时间保留'}>{goal.turn_limit_mode==='project'?'共用项目额度':`${goal.turn_window?'本节点 ':''}${windowUsed} / ${goal.max_turns} 回合`}</span></>}
     <svg className="goal-heading-chevron" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
    </button>
+   {supplementAvailable&&<button className="goal-supplement-toggle" ref={supplementToggle} type="button" aria-label={supplementLabel} aria-expanded={expanded&&selectedModule==='supplement'} aria-controls={bodyId+'-supplement'} onClick={()=>{if(expanded&&selectedModule==='supplement')setExpanded(false);else{setExpanded(true);chooseModule('supplement');}}}>{supplementLabel}</button>}
   </div>
  </section>;
 }
