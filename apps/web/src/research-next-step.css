@@ -8,4 +8,6 @@
 .research-next-step .research-next-step-later,.research-next-step-compact button{border:1px solid transparent;background:transparent;color:var(--color-ink);cursor:pointer}
 .research-next-step button:disabled{cursor:not-allowed}
 .research-next-step button:focus-visible,.research-next-step:focus-visible{outline:2px solid var(--color-ink);outline-offset:3px}
-@media(max-width:600px){.research-next-step-actions{align-items:stretch}.research-next-step-actions>.primary-button{width:100%}.research-next-step-actions>.outline-button{flex:1}.research-next-step-title{align-items:start;flex-direction:column}}
+@media(max-width:600px){.research-next-step-actions{align-items:stretch}.research-next-step-actions>.primary-button{width:100%}.research-next-step-actions>.outline-button{flex:none}.research-next-step-title{align-items:start;flex-direction:column}}
+
+@container status-panel (max-width:300px){.research-next-step{gap:var(--spacing-8);padding:var(--spacing-16)}.research-next-step-actions{gap:var(--spacing-8)}.research-next-step button{padding:var(--spacing-8) var(--spacing-12)}.research-next-step-title>span{font-size:var(--text-caption)}}

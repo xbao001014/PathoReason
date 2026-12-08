@@ -50,7 +50,7 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  const awaitingReply=goal?.state==='waiting_input'&&['agent_needs_input','goal_user_choice'].includes(goal.reason||'')&&!goal.continued_in&&!goal.scope_recovery&&!review?.pending&&stage?.status!=='ready';
  const replyReady=awaitingReply&&latestTurn?.turn.conversation_id===cid&&latestTurn.turn.id===goal?.last_turn_id&&latestTurn.turn.status==='completed';
  const guidance=replyReady&&latestTurn.guidance?.source_turn_id===goal?.last_turn_id&&latestTurn.guidance.status==='available'&&latestTurn.guidance.options.length?latestTurn.guidance:null;
- const needsAttention=awaitingReply||needsContext||goal?.state==='blocked'||goal?.state==='budget_exhausted';
+ const needsAttention=awaitingReply||needsContext||goal?.state==='blocked'||goal?.state==='budget_exhausted'&&goal.reason!=='innovation_loop_time_exhausted';
  useEffect(()=>{if(needsAttention){setExpanded(true);setModule('goal');}else if(review?.pending){setExpanded(true);setModule('review');}},[needsAttention,review?.pending?.id]);
  useEffect(()=>{if(manuscript){setTraining({status:'',runId:null});setModule(needsAttention?'goal':'review');moduleChosen.current=false;}},[manuscript]);
  useEffect(()=>{const open=(event:Event)=>{if((event as CustomEvent).detail!==cid||!review)return;setExpanded(true);setModule('review');requestAnimationFrame(()=>{reviewTab.current?.focus({preventScroll:true});if(reviewPanel.current)reviewPanel.current.scrollTop=0;});};window.addEventListener('pathoreason:open-manuscript-review',open);return()=>window.removeEventListener('pathoreason:open-manuscript-review',open);},[cid,Boolean(review)]);

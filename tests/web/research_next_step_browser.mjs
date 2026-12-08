@@ -19,14 +19,14 @@ try{
  const [port,path]=readFileSync(join(profile,'DevToolsActivePort'),'utf8').trim().split('\n');ws=new WebSocket('ws://127.0.0.1:'+port+path);await new Promise(r=>ws.addEventListener('open',r,{once:true}));
  ws.addEventListener('message',event=>{const r=JSON.parse(String(event.data));if(r.id){const p=pending.get(r.id);if(p){pending.delete(r.id);r.error?p.reject(r.error):p.resolve(r.result);}}else if(r.method==='Runtime.exceptionThrown')errors.push(r.params.exceptionDetails);});
  const target=await call('Target.createTarget',{url:'about:blank'},null);sid=(await call('Target.attachToTarget',{targetId:target.targetId,flatten:true},null)).sessionId;await call('Page.enable');await call('Runtime.enable');
- const button=label=>`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(label)})`;
+ const button=label=>`Array.from(document.querySelectorAll('button')).find(b=>b.textContent===${JSON.stringify(label)}||b.getAttribute('aria-label')===${JSON.stringify(label)})`;
  async function load(query=''){await call('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/?${query}`});await until('document.querySelector(".research-next-step")');}
  for(const width of [1440,390,320]){
   reset();await call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:false});await load('initial='+width);await evaluate('localStorage.clear()');await load('clear='+width);
   await until('document.body.textContent.includes("已复盘 9 轮")');assert.equal(posts.length,0);
   assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'));
   // The decision remains accessible while the existing task details are collapsed.
-  await until('document.querySelector(".goal-panel").dataset.expanded==="true"');await evaluate('document.querySelector(".goal-heading-toggle").click()');
+  await until('document.querySelector(".goal-panel").dataset.expanded==="false"');
   assert.equal(await evaluate('document.querySelector(".goal-body").hidden'),true);
   assert.equal(await evaluate('document.querySelector(".research-next-step").getBoundingClientRect().height>0'),true);
   await shot('decision-'+width);

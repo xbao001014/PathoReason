@@ -26,15 +26,15 @@ export function ResearchNextStep({cid,value,readOnly,running,onNavigate,onChange
   {deferred?<div className="research-next-step-compact"><span>本轮探索已结束，成果已保留</span><button type="button" onClick={reveal}>查看下一步</button></div>:<>
    <div className="research-next-step-title"><strong>本轮探索已结束</strong><span>{value.state==='time_exhausted'?'时间预算已用完':value.state==='target_met'?'已达到设定目标':'已有结果已保留'}</span></div>
    <p>已复盘 {info.reviewed_rounds} 轮 · 已完成 {info.completed_fit_units} 个拟合单元{info.unreviewed_experiments>0?` · ${info.unreviewed_experiments} 项实验待分析`:''}</p>
-   <p>可整理已有成果，进入结果分析与科学审核。负结果与待验证问题一并交接。</p>
+   <p>负结果与待验证问题一并交接。</p>
    {!info.can_advance&&<div><p role="status">{nextStepErrors[info.blocker||'']||'请先核对当前任务与实验记录。'}</p><button type="button" className="outline-button" onClick={onInspect}>核对执行记录</button></div>}
    {(value.project_allowance?.remaining_agent_seconds===0||value.project_allowance?.remaining_turns===0)&&<p>交接可使用已有回执完成；分析任务需先补充项目额度。</p>}
    <div className="research-next-step-actions">
     <button type="button" className="primary-button" disabled={busy||readOnly||running||!info.can_advance} onClick={()=>void advance()}>{busy?'正在核对并交接…':'整理成果并进入分析'}</button>
-    {value.state==='time_exhausted'&&<button type="button" className="outline-button" disabled={busy||readOnly||running} onClick={onExplore}>追加时间继续探索</button>}
+    {value.state==='time_exhausted'&&<button type="button" className="outline-button" aria-label="追加时间继续探索" disabled={busy||readOnly||running} onClick={onExplore}>继续探索</button>}
     <button type="button" className="research-next-step-later" disabled={busy} onClick={()=>{setDeferred(true);try{localStorage.setItem(key,'deferred');}catch{}}}>稍后决定</button>
    </div>
-   <p className="research-next-step-scope">交接复用已有材料；分析沿用项目剩余额度，不新增训练或测试评估。</p>
+   <p className="research-next-step-scope">分析沿用项目额度；交接不新增实验。</p>
    {error&&<p role="alert" className="status-text status-danger">{error}</p>}
   </>}
  </section>;
