@@ -1,0 +1,37 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "expected_revision": {
+      "minimum": 1,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "innovation_mode": {
+      "anyOf": [
+        {
+          "enum": [
+            "guided",
+            "autonomous"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Innovation Mode"
+    },
+    "innovation_preferences": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Innovation Preferences",
+      "type": "string"
+    }
+  },
+  "required": [
+    "expected_revision"
+  ],
+  "title": "StageSwitch",
+  "type": "object"
+}

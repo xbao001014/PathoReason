@@ -61,6 +61,8 @@ class Service:
         self.budgets=BudgetSettings(self)
         from .innovation_loops import InnovationLoops
         self.loops=InnovationLoops(self)
+        from .supplements import Supplements
+        self.supplements=Supplements(self)
         from .platform_maintenance import PlatformMaintenance
         self.maintenance=PlatformMaintenance(self)
     def seed(self):

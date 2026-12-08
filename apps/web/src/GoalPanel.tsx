@@ -1,5 +1,6 @@
 import {InnovationLoopPanel,type LoopSummary} from './InnovationLoopPanel';
 import {ResearchNextStep} from './ResearchNextStep';
+import {SupplementPanel} from './SupplementPanel';
 import type {ModelSelectionController} from './useModelSelection';
 import {Guidance} from './Guidance';
 import type {TurnView,GuidanceView,Choice} from './generated';
@@ -28,6 +29,7 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  const {value:stage,loaded:stageLoaded,updateReview}=useResearchStage();
  const manuscript=stage?.stage_id==='manuscript'&&stage.conversation_id===cid;
  const innovationSetup=Boolean(stage?.stage_id==='innovation'&&stage.conversation_id===cid&&stage.innovation_entry_pending);
+ const supplementActive=Boolean(stage?.stage_id==='innovation'&&stage.conversation_id===cid&&stage.supplement&&stage.supplement.status!=='returned');
  const showTraining=stageLoaded&&!manuscript;
  const review=manuscript?stage.manuscript_review as unknown as ManuscriptView|undefined:undefined;
  const reviewTab=useRef<HTMLButtonElement>(null),heading=useRef<HTMLButtonElement>(null),reviewPanel=useRef<HTMLDivElement>(null);
@@ -87,13 +89,14 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
  const statusLabel=goal?.reason==='innovation_loop_user_finish'?'用户已结束':guidance?(guidance.kind==='clarification'?'需要选择':'待你确认'):goal?.reason==='goal_permissions_updated'?'权限待复核':goal?.continued_in?'已换窗接续':needsContext?(pendingContext?'正在恢复上下文':'上下文待恢复'):goal?.state==='completed'&&goal.completion_scope==='answer_only'?'已回答':trainingWait.label||labels[goal?.state||''];
  const compactStatus=goal?.reason==='innovation_loop_user_finish'?'用户已结束':goal?.state==='completed'&&goal?.completion_scope!=='answer_only'?'报告完成':goal?.state==='cancelled'?'已取消':goal?.state==='budget_exhausted'?'额度用完':statusLabel;
  const loopOwnsGoal=Boolean(loopSummary&&!['completed','target_met','time_exhausted','cancelled'].includes(loopSummary.state));
- const modules:PanelModule[]=[...(review?['review' as const]:[]),...(goal?['goal' as const]:[]),...(showTraining&&(trainingStatus||innovationSetup||loopSummary)?['loop' as const,'plan' as const,'budget' as const,'history' as const]:[])];
+ const modules:PanelModule[]=[...(review?['review' as const]:[]),...(goal?['goal' as const]:[]),...(showTraining&&(trainingStatus||innovationSetup||loopSummary||supplementActive)?[...(!supplementActive?['loop' as const]:[]),'plan' as const,'budget' as const,'history' as const]:[])];
  const selectedModule=modules.includes(module)?module:modules[0]||'goal';
  const summary=goal?.scope_recovery?'此前选项将本轮限制为仅对话，文件操作未开放；工具自动批准设置仍然有效。':goal?((needsContext?reasons[goal.reason||'']:trainingWait.description)||reasons[goal.reason||'']||goal.summary||goal.objective):'';
  const panelLabel=innovationSetup?'自主研究设置':manuscript?'稿件审核与任务进度':'任务进度与训练';
  const reviewStatus=review?.status==='awaiting_review'?'待你审阅':review?.index===5?'交付已确认':running||goal?.state==='active'?'正在准备':'待准备';
  const windowUsed=goal?(goal.turns_used??0)-(goal.turn_window?.start_turns??0):0;
  return <section className={'goal-panel'+(manuscript?' goal-panel-manuscript':'')} aria-label={panelLabel} data-expanded={expanded} hidden={!goal&&!review&&!trainingStatus&&!innovationSetup} onKeyDown={e=>{if(manuscript&&e.key==='Escape'&&!e.defaultPrevented){setExpanded(false);heading.current?.focus();}}}>
+  <SupplementPanel cid={cid} goal={goal} onError={onError} readOnly={readOnly} running={running} onNavigate={onNavigate} onChange={onChange} onPlan={()=>{setExpanded(true);chooseModule('plan');}} onRecord={()=>{setExpanded(true);chooseModule('history');}}/>
   <ResearchNextStep cid={cid} value={loopSummary?.view} readOnly={readOnly} running={running} onNavigate={onNavigate} onChange={()=>{onChange();window.dispatchEvent(new CustomEvent('pathoreason:loop-changed',{detail:cid}));}} onInspect={()=>{setExpanded(true);chooseModule('history');}} onExplore={()=>{setExpanded(true);chooseModule('loop');requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('pathoreason:continue-exploration',{detail:cid})));}}/>
   <div className="goal-body" id={bodyId} hidden={!expanded}>
    <StatusPanelResize expanded={expanded} bodyId={bodyId}/>
@@ -121,7 +124,7 @@ export function GoalPanel({selection,cid,readOnly,running,onChange,onError,onNav
    {editing?<form className="goal-editor" onSubmit={e=>{e.preventDefault();control('revise');}}><label>目标<textarea required maxLength={16000} value={objective} onChange={e=>setObjective(e.target.value)}/></label><p>保存后暂停，点击“继续推进”应用新目标；仍计入原项目预算。</p><div className="goal-actions"><button type="button" onClick={()=>setEditing(false)}>取消</button><button disabled={busy} type="submit">保存</button></div></form>:<details className="goal-details"><summary>目标与验收</summary>{goal.objective!==summary&&<p>{goal.objective}</p>}{(goal.completion_criteria??[]).length>0&&<ul>{(goal.completion_criteria??[]).map((s,i)=><li key={i}>{s}</li>)}</ul>}{goal.next_action&&goal.state!=='completed'&&<p>下一步：{goal.next_action}</p>}{goal.state==='completed'&&goal.completion_scope==='evidence_bytes_verified'&&<p>Agent 已报告完成并关联可核验材料；科学审核仍独立进行。</p>}{!readOnly&&!goal.continued_in&&!['completed','cancelled'].includes(goal.state)&&<div className="goal-actions"><button disabled={busy} title="结束本目标，保留成果、失败及预算记录；外部作业需单独停止" onClick={()=>control('cancel')}>取消目标</button></div>}</details>}
    </div>}
    </div>
-   {showTraining&&<div className="goal-module-panel" role="tabpanel" id={bodyId+'-loop'} aria-labelledby={bodyId+'-tab-loop'} hidden={selectedModule!=='loop'}><InnovationLoopPanel initialSuggestions={stage?.conversation_id===cid?stage.innovation_preferences:undefined} cid={cid} visible={expanded&&selectedModule==='loop'} running={running} readOnly={readOnly} selection={selection} onNavigate={onNavigate} onChange={onChange} onStatus={setLoopSummary}/></div>}
+   {showTraining&&!supplementActive&&<div className="goal-module-panel" role="tabpanel" id={bodyId+'-loop'} aria-labelledby={bodyId+'-tab-loop'} hidden={selectedModule!=='loop'}><InnovationLoopPanel initialSuggestions={stage?.conversation_id===cid?stage.innovation_preferences:undefined} cid={cid} visible={expanded&&selectedModule==='loop'} running={running} readOnly={readOnly} selection={selection} onNavigate={onNavigate} onChange={onChange} onStatus={setLoopSummary}/></div>}
    {showTraining&&<div className="goal-module-panel" role="tabpanel" id={bodyId+'-training'} aria-labelledby={bodyId+'-tab-'+(selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'?'plan':selectedModule)} hidden={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'}>
     <TrainingPanel key={cid} cid={cid} readOnly={readOnly} onStatus={setTraining} section={selectedModule==='goal'||selectedModule==='review'||selectedModule==='loop'?'plan':selectedModule} onSectionChange={chooseModule}/>
    </div>}

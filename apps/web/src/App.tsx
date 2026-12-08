@@ -1,3 +1,4 @@
+import {supplementIntent,supplementPlanText,supplementRequest,supplementErrors} from './supplementActions';
 import {innovationEntryIntent} from './innovationEntryIntent';
 import {advanceResearch,nextStepIntent,nextStepErrors} from './researchAdvance';
 import {useModelSelection,type ModelSelectionController} from './useModelSelection';
@@ -286,6 +287,17 @@ export function App(){
   const signature='manuscript_feedback:'+draft.trim();if(!pending.current||pending.current.cid!==cid||pending.current.signature!==signature)pending.current={cid,signature,key:requestId()};
   await formalApi('/conversations/'+cid+'/manuscript-review',{method:'POST',body:JSON.stringify({request_key:pending.current.key,expected_revision:review.revision,action:'clarify',comment:draft.trim()})});window.dispatchEvent(new CustomEvent('pathoreason:stage-changed',{detail:cid}));pending.current=null;remember('draft:'+cid,'');setDraft('');await refreshConversation(cid);return;
  }
+  const supplementAction=supplementIntent(draft);
+  if(stage?.conversation_id===cid&&stage.stage_id==='analysis'&&stage.status==='ready'&&supplementAction&&supplementAction!=='return'){
+   if(supplementAction==='draft'){const next=await formalApi<import('./generated').ResearchStageView>('/conversations/'+cid+'/stage/switch',{method:'POST',body:JSON.stringify({expected_revision:stage.revision})});remember('draft:'+cid,'');setDraft('');await navigateConversation(next.conversation_id);}
+   else window.dispatchEvent(new CustomEvent('pathoreason:open-supplement',{detail:{cid,planning:supplementAction==='plan',text:supplementPlanText(draft)}}));
+   return;
+  }
+  if(stage?.conversation_id===cid&&stage.stage_id==='innovation'&&stage.supplement?.status!=='returned'&&stage.supplement&&supplementAction==='return'){
+   const goal=await formalApi<import('./generated').GoalView>('/conversations/'+cid+'/goal');
+   const signature='supplement_return:'+JSON.stringify([stage.revision,goal.revision]);if(!pending.current||pending.current.cid!==cid||pending.current.signature!==signature)pending.current={cid,signature,key:requestId()};
+   try{const next=await supplementRequest(cid,'return',{request_key:pending.current.key,expected_revision:stage.revision,expected_goal_revision:goal.revision},stage.supplement.id);pending.current=null;remember('draft:'+cid,'');setDraft('');await navigateConversation(next.conversation_id);}catch(e){const m=e instanceof Error?e.message:String(e);flash(supplementErrors[m]||m);}return;
+  }
   const boundaryIntent=nextStepIntent(draft);
   if(stage?.conversation_id===cid&&stage.stage_id==='innovation'&&boundaryIntent){
    const loop=await formalApi<import('./generated').LoopView|null>('/conversations/'+cid+'/innovation-loop');

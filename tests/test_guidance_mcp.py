@@ -36,6 +36,21 @@ def request(args, ident=1, name='checkpoint'):
             'params': {'name': name, 'arguments': args}}
 
 
+def test_supplement_findings_are_advertised_and_forwarded_without_grant_exposure(monkeypatch,tmp_path):
+    requests=[{'jsonrpc':'2.0','id':1,'method':'tools/list'},request(checkpoint(
+        turn_id='turn_synthetic',answer_only=False,evidence={'files':['outputs/supplement.md']},
+        stage_handoff={'stage_id':'innovation','workflow_revision':3,'summary':'Synthetic supplement',
+            'limitations':['Not scientific approval'],'next_action':'Return to analysis','training_run_ids':[],
+            'supplement_findings':[{'question_id':'q_synthetic','status':'not_tested','summary':'No execution in this synthetic case'}]}),ident=2)]
+    results,calls=run_bridge(monkeypatch,tmp_path,requests,{'status':'recorded'})
+    schema=next(t['inputSchema'] for t in results[0]['result']['tools'] if t['name']=='checkpoint')
+    assert 'supplement_findings' in schema['$defs']['StageHandoff']['properties']
+    assert 'reviewed_existing' in schema['$defs']['SupplementFinding']['properties']['status']['enum']
+    assert len(calls)==1
+    sent=json.loads(calls[0].data)
+    assert sent['stage_handoff']['supplement_findings'][0]['question_id']=='q_synthetic'
+
+
 def test_missing_turn_id_reports_field_and_valid_retry_reaches_api_once(monkeypatch, tmp_path):
     result, calls = run_bridge(monkeypatch, tmp_path,
         [request(checkpoint()), request(checkpoint(turn_id='turn_example'), 2)],

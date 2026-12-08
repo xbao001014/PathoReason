@@ -1,0 +1,13 @@
+.supplement-panel{display:grid;gap:var(--spacing-12);padding:var(--card-padding-compact);border-bottom:1px solid var(--color-control-border);font-size:var(--text-body);min-width:0}
+.supplement-panel p{margin:0;line-height:1.65;color:var(--color-text-secondary);overflow-wrap:anywhere}
+.supplement-heading,.supplement-actions{display:flex;align-items:center;flex-wrap:wrap;gap:var(--spacing-12)}
+.supplement-heading{justify-content:space-between}.supplement-heading strong{font-size:var(--text-body-lg);font-weight:var(--weight-primary)}.supplement-heading>span{color:var(--color-text-secondary)}
+.supplement-panel button{font:inherit;min-height:40px;padding:var(--spacing-8) var(--spacing-12);border-radius:var(--radius-buttons);white-space:normal}
+.supplement-panel button:disabled{cursor:not-allowed}.supplement-later{border:1px solid transparent;background:transparent;color:var(--color-ink);cursor:pointer}
+.supplement-panel form,.supplement-panel fieldset{display:grid;gap:var(--spacing-12);min-width:0}.supplement-panel fieldset{border:0;padding:0;margin:0}.supplement-panel legend{padding:0;margin-bottom:var(--spacing-12);font-weight:var(--weight-support)}
+.supplement-panel label{display:grid;gap:var(--spacing-8);min-width:0}.supplement-panel .supplement-question{display:flex;align-items:flex-start;gap:var(--spacing-12);line-height:1.6;overflow-wrap:anywhere}.supplement-question input{flex:none;width:18px;height:18px;margin-top:3px;accent-color:var(--color-ink)}
+.supplement-panel textarea{box-sizing:border-box;width:100%;min-height:72px;resize:vertical;padding:var(--spacing-12);border:1px solid var(--color-control-border);border-radius:var(--radius-inputs);font:inherit;background:var(--color-paper);color:var(--color-ink)}
+.supplement-panel summary{cursor:pointer;line-height:1.6}.supplement-panel ul{padding-left:var(--spacing-20);margin:var(--spacing-8) 0;display:grid;gap:var(--spacing-8)}
+.supplement-panel :focus-visible{outline:2px solid var(--color-ink);outline-offset:3px}
+.chat-layout:has(.supplement-panel) .conversation-timeline{overflow:clip}.composer-area:has(.supplement-panel){min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+@container status-panel (max-width:300px){.supplement-panel{padding:var(--spacing-16);gap:var(--spacing-8)}.supplement-actions{gap:var(--spacing-8)}.supplement-actions>.primary-button{width:100%}}

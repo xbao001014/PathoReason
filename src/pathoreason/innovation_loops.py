@@ -189,6 +189,10 @@ class InnovationLoops:
         baseline, boundary = await asyncio.to_thread(self.baseline, pid, body)
         async with self.s.lock:
             self.s.store.conversation(cid, writable=True)
+            with self.s.store.connect() as db:
+                workflow=self.s.stages.get(db,pid)
+                if workflow and workflow['conversation_id']==cid and self.s.supplements.active(workflow):
+                    raise Conflict('supplement_bounded_batch_required')
             if self.s.store.active():
                 raise Conflict('innovation_loop_wait_for_active_turn')
             if any(v.status in RUNNING for v in self.s.training.list(pid)):

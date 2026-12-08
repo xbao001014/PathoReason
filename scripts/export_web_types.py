@@ -58,6 +58,9 @@ for model in [OutputOptions,TurnOutputView]:
 from pathoreason.stages import ResearchStageView,StageAssign,StageSwitch,StageHandoff
 for model in [ResearchStageView,StageAssign,StageSwitch,StageHandoff]:
     (root/f"contracts/{target}"/f"{model.__name__}.schema.json").write_text(json.dumps(model.model_json_schema(),indent=2)+"\n")
+from pathoreason.supplement_contracts import SupplementQuestion,SupplementFinding,SupplementStart,SupplementReturn,SupplementView
+for model in [SupplementQuestion,SupplementFinding,SupplementStart,SupplementReturn,SupplementView]:
+    (root/f"contracts/{target}"/f"{model.__name__}.schema.json").write_text(json.dumps(model.model_json_schema(),indent=2)+"\n")
 
 from pathoreason.manuscript import ReviewRequest,ReviewDecision,ReviewMaterial,ReviewIssue,IssueDecision
 for model in [ReviewRequest,ReviewDecision,ReviewMaterial,ReviewIssue,IssueDecision]:

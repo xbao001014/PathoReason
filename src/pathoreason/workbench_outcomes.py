@@ -134,9 +134,12 @@ def project_outcomes(pid, artifacts, research=None, manuscript=None, visible_con
     gate=GATES[index][1] if isinstance(index,int) and 0<=index<len(GATES) else '审核完成'
     status=m.get('status') if r.get('stage_id')=='manuscript' or not r else r.get('status')
     status_label={'approved':'全部作者审核已完成','awaiting_review':'待作者审核','preparing':'正在修订／准备',
-                  'completed':'阶段已完成','active':'进行中','awaiting_switch':'待切换阶段'}.get(status,'状态待核对')
-    return {'stage_id':STAGE.get(r.get('stage_id'),'delivery'),'stage_label':LABEL.get(r.get('stage_id'),'稿件与交付'),
-            'node_label':gate if r.get('stage_id')=='manuscript' or not r else LABEL.get(r.get('stage_id'),'研究阶段'),
+                  'completed':'阶段已完成','active':'进行中','ready':'待选择下一步','awaiting_switch':'待切换阶段'}.get(status,'状态待核对')
+    supplement=r.get('supplement') or {}
+    supplementing=r.get('stage_id')=='innovation' and supplement.get('status') in ('active','ready')
+    label=f"补充实验 · 第 {supplement['number']} 批" if supplementing else LABEL.get(r.get('stage_id'),'稿件与交付')
+    return {'stage_id':STAGE.get(r.get('stage_id'),'delivery'),'stage_label':label,
+            'node_label':gate if r.get('stage_id')=='manuscript' or not r else label,
             'status':status or 'unknown','status_label':status_label,
             'conversation_id':r.get('conversation_id') if visible(r.get('conversation_id')) else None,
             'summary':(focus or {}).get('summary') or latest.get('summary',''),

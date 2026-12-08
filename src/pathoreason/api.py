@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,ConfigDict,Field
 from .settings import ROOT,settings,credential
 from .stages import ResearchStageView,StageAssign,StageSwitch
+from .supplement_contracts import SupplementStart,SupplementReturn
 from .manuscript import ReviewDecision,RevisionRoute
 from .manuscript_preflight import ManuscriptPreflightInput
 from .service import Service,NotReady
@@ -433,6 +434,12 @@ async def stage_assign(cid:str,body:StageAssign):return await service().stages.a
 @app.post('/api/v2/conversations/{cid}/stage/switch',response_model=ResearchStageView)
 async def stage_switch(cid:str,body:StageSwitch):return await service().stages.switch(cid,body)
 
+@app.post('/api/v2/conversations/{cid}/stage/supplement',response_model=ResearchStageView)
+async def supplement_start(cid:str,body:SupplementStart):return await service().supplements.start(cid,body)
+
+@app.post('/api/v2/conversations/{cid}/stage/supplement/return',response_model=ResearchStageView)
+async def supplement_return(cid:str,body:SupplementReturn):return await service().supplements.finish(cid,body)
+
 @app.post('/api/v2/conversations/{cid}/stage/new-conversation',response_model=ResearchStageView)
 async def open_stage_conversation(cid:str,body:StageSwitch):return await service().stages.open_conversation(cid,body)
 
@@ -453,7 +460,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.93-p5-loop-closeout'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.94-p5-supplement-roundtrip'}
 
 @app.get('/api/v2/platform-maintenance/runtime')
 async def maintenance_runtime():return service().maintenance.runtime()

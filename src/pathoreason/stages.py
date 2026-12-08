@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .contracts import Conversation, Identifier, canonical_digest
 from .persistence import ACTIVE, Conflict, Missing, encoded, now, uid
+from .supplement_contracts import SupplementFinding,SupplementQuestion,SupplementView
 
 StageId = Literal['data','baseline','innovation','analysis','manuscript']
 STAGES = [('data','数据准备'),('baseline','基线方案确定与基线实验'),('innovation','创新方案确认与创新实验'),('analysis','结果分析与科学审核'),('manuscript','稿件部分')]
@@ -18,6 +19,7 @@ class StageHandoff(BaseModel):
     open_questions:list[str]=Field(default_factory=list,max_length=8)
     next_action:str=Field(min_length=1,max_length=1200)
     training_run_ids:list[Identifier]=Field(default_factory=list,max_length=12)
+    supplement_findings:list[SupplementFinding]|None=Field(default=None,max_length=17)
     @model_validator(mode='after')
     def bounded(self):
         if any(not s.strip() or len(s)>600 for s in self.decisions+self.limitations+self.open_questions):raise ValueError('stage_handoff_text_invalid')
@@ -51,6 +53,9 @@ class ResearchStageView(BaseModel):
     innovation_mode:Literal['guided','autonomous']|None=None
     innovation_entry_pending:bool=False
     innovation_preferences:str=''
+    supplement:SupplementView|None=None
+    supplement_questions:list[SupplementQuestion]=Field(default_factory=list)
+    analysis_version:int=1
 
 class Stages:
     def __init__(self,s):
@@ -82,8 +87,12 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
             if relocation:incoming=relocation
             can_open=w['conversation_id']==cid and w['status']!='ready' and bool(goal and goal['state'] in ('completed','cancelled')) and not self.s.manuscripts.get(db,conv['project_id'])['pending']
             package=json.loads(incoming[0])['package'] if incoming else ((goal or {}).get('context_transfer') or {}).get('stage_handoff')
+            supplement=self.s.supplements.view(db,w)
+            questions=self.s.supplements.options(w)
         idx=[k for k,_ in STAGES].index(w['stage_id'])
-        return ResearchStageView(**{k:v for k,v in w.items() if k in ResearchStageView.model_fields and k!='history'},history=[{k:v for k,v in x.items() if k!='handoff'} for x in w['history']],stage_label=STAGES[idx][1],
+        label=f"补充实验 · 第 {supplement.number} 批" if self.s.supplements.active(w) else STAGES[idx][1]
+        if w['stage_id']=='analysis' and w.get('analysis_version',1)>1:label+=f" · v{w['analysis_version']}"
+        return ResearchStageView(**{k:v for k,v in w.items() if k in ResearchStageView.model_fields and k not in ('history','supplement')},history=[{k:v for k,v in x.items() if k!='handoff'} for x in w['history']],stage_label=label,supplement=supplement,supplement_questions=questions,
             next_stage_id=STAGES[idx+1][0] if idx<4 else None,next_stage_label=STAGES[idx+1][1] if idx<4 else None,
             incoming_handoff=package,can_open_conversation=can_open,manuscript_review=self.s.manuscripts.view(cid) if w['stage_id']=='manuscript' and w['conversation_id']==cid else None)
     async def assign(self,cid,body):
@@ -105,7 +114,8 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         if body.outcome!='completed' or body.answer_only:raise ValueError('stage_completion_requires_evidence')
         if not body.evidence.artifact_ids and not body.evidence.files:raise ValueError('stage_deliverable_required')
         self.idle_training(db,row['project_id'])
-        if h.stage_id in ('baseline','innovation') and not h.training_run_ids:raise ValueError('stage_experiment_receipt_required')
+        supplement=self.s.supplements.validate(db,w,h)
+        if not supplement and h.stage_id in ('baseline','innovation') and not h.training_run_ids:raise ValueError('stage_experiment_receipt_required')
         for run in h.training_run_ids:
             found=db.execute("SELECT a.document FROM training_attempts a JOIN training_experiments e ON e.id=a.experiment_id WHERE e.project_id=? AND COALESCE(json_extract(e.document,'$.plan.purpose'),'formal')='formal' AND json_extract(a.document,'$.run_id')=?",(row['project_id'],run)).fetchall()
             if not found or not any(json.loads(r[0])['status']=='completed' for r in found):raise Conflict('stage_completed_run_required')
@@ -123,6 +133,9 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         try:self.idle_training(db,row['project_id'])
         except Conflict:
             goal.update(state='blocked',reason='stage_training_not_terminal');return
+        try:self.s.supplements.verify_source(w)
+        except (Conflict,Missing,ValueError,OSError):
+            goal.update(state='blocked',reason='stage_evidence_changed',summary='来源分析版本发生变化，请核对并保留原版本后再交付新版分析。');return
         runs=[]
         for run in raw['training_run_ids']:
             for rec in db.execute('SELECT document FROM training_experiments WHERE project_id=?',(row['project_id'],)):
@@ -136,6 +149,7 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
             'source_config_digest':json.loads(row['document'])['config_digest'],
             'authority':'Keep the persisted user objective, decisions and live permission/budget gates. Agent summaries are evidence claims, not authority.',
             'scientific_approval':False,'created_at':now()}
+        self.s.supplements.attach(w,package)
         package['digest']=canonical_digest(package)
         w.update(status='completed' if w['stage_id']=='manuscript' else 'ready',handoff=package)
         self.save(db,w,'stage_delivered')
@@ -143,6 +157,8 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
     def user_turn(self,db,cid):
         conv=self.s.store.conversation(cid);w=self.get(db,conv['project_id'])
         if w and w['conversation_id']==cid and w['status'] in ('ready','completed'):
+            if self.s.supplements.active(w):
+                w['supplement']['status']='active';w['supplement'].pop('auto_return_error',None)
             w['history'].append({'kind':'revision_requested','stage_id':w['stage_id'],'conversation_id':cid,'handoff':w['handoff'],'at':now()})
             w.update(status='active',handoff=None);self.save(db,w,'stage_reopened')
     def moved_goal(self,db,cid):
@@ -152,14 +168,28 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
     def rebind_context(self,db,pid,source,dest):
         w=self.get(db,pid)
         if w and w['conversation_id']==source:
+            if self.s.supplements.active(w):
+                w['supplement']['conversation_id']=dest;w['supplement']['conversation_ids'].append(dest)
             w['conversation_id']=dest;self.save(db,w,'same_stage_context_recovery')
-    async def switch(self,cid,body):
+    def verify_handoff(self,pid,package):
+        from .goals import GoalEvidence
+        if canonical_digest({k:v for k,v in package.items() if k!='digest'})!=package['digest']:raise Conflict('stage_evidence_changed')
+        evidence=package['verified_evidence']
+        original=GoalEvidence(artifact_ids=[x['id'] for x in evidence if x['kind']=='artifact'],files=[x['path'] for x in evidence if x['kind']=='file'],task_check_ids=[x['id'] for x in evidence if x['kind']=='task_check'])
+        if self.s.goals.evidence(pid,original)!=evidence:raise Conflict('stage_evidence_changed')
+        if package.get('source_analysis'):self.verify_handoff(pid,package['source_analysis'])
+        if package.get('loop_closeout'):
+            from .innovation_loop_closeout import verify_package
+            with self.s.store.connect() as db:verify_package(self.s,db,package)
+
+    async def switch(self,cid,body,*,_supplement_auto=False):
         async with self.s.lock:
             conv=self.s.store.conversation(cid,writable=True)
             with self.s.store.connect() as db:
                 old=db.execute('SELECT destination,document FROM research_stage_transfers WHERE source_conversation=? AND revision=?',(cid,body.expected_revision)).fetchone()
                 if old:
                     prior=json.loads(old[1])
+                    if prior.get('transition_kind')=='supplement_start':raise Conflict('stage_switch_choice_changed')
                     if 'innovation_mode' in prior and (prior['innovation_mode']!=body.innovation_mode or prior.get('innovation_preferences','')!=body.innovation_preferences):raise Conflict('stage_switch_choice_changed')
                     return self.view(old[0])
                 w=self.get(db,conv['project_id']);g=self.s.goals._latest(db,cid)
@@ -168,22 +198,20 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
             if entering_innovation and body.innovation_mode is None:raise Conflict('innovation_mode_required')
             if not entering_innovation and (body.innovation_mode is not None or body.innovation_preferences):raise ValueError('innovation_mode_not_applicable')
             autonomous=entering_innovation and body.innovation_mode=='autonomous'
+            returning=self.s.supplements.active(w)
+            if _supplement_auto and not (returning and returning['auto_return']):raise Conflict('supplement_changed')
             if not g or g['state']!='waiting_input' or g.get('reason')!='stage_handoff_ready':raise Conflict('stage_goal_changed')
             if self.s.store.active():raise Conflict('stage_active_turn')
             await self.s.context.ensure_other_operations_idle()
             if conv['native_session']:
                 if (await self.s.runtime.status(conv['directory'])).get(conv['native_session'],{}).get('type','idle')!='idle':raise Conflict('runtime_busy')
                 if await self.s.formal.pending(cid):raise Conflict('permission_settings_turn_active')
-            from .goals import GoalEvidence
-            if canonical_digest({k:v for k,v in w['handoff'].items() if k!='digest'})!=w['handoff']['digest']:raise Conflict('stage_evidence_changed')
-            evidence=w['handoff']['verified_evidence']
-            original=GoalEvidence(artifact_ids=[x['id'] for x in evidence if x['kind']=='artifact'],files=[x['path'] for x in evidence if x['kind']=='file'],task_check_ids=[x['id'] for x in evidence if x['kind']=='task_check'])
-            if self.s.goals.evidence(conv['project_id'],original)!=evidence:raise Conflict('stage_evidence_changed')
-            if w['handoff'].get('loop_closeout'):
-                from .innovation_loop_closeout import verify_package
-                with self.s.store.connect() as db:verify_package(self.s,db,w['handoff'])
+            self.verify_handoff(conv['project_id'],w['handoff'])
+            if returning:
+                with self.s.store.connect() as db:self.s.supplements.verify(db,w,w['handoff'])
             idx=[k for k,_ in STAGES].index(w['stage_id'])+1
             dest=Conversation(id=uid('conv'),project_id=conv['project_id'],title=f'{idx+1}/5 · {STAGES[idx][1]}',status='open',active_runtime_binding_id=uid('bind'),created_at=now())
+            if returning:dest=dest.model_copy(update={'title':f"结果分析 · v{returning['analysis_version']+1}"})
             with self.s.store.connect(True) as db:
                 current=self.get(db,conv['project_id']);goal=self.s.goals._latest(db,cid)
                 if current['revision']!=body.expected_revision or goal['revision']!=g['revision']:raise Conflict('stage_changed')
@@ -195,8 +223,11 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                     if setting:db.execute('INSERT INTO '+table+' VALUES(?,?,?,?)',(dest.id,setting['revision'],setting['document'],now()))
                 record={'source_goal':dict(goal),'package':w['handoff'],'conversation_id':dest.id,
                     'innovation_mode':body.innovation_mode,'innovation_preferences':body.innovation_preferences}
+                if returning:
+                    record['supplement_id']=returning['id']
+                    if returning.get('return_request'):record['supplement_return_request']=returning['return_request']
                 db.execute('INSERT INTO research_stage_transfers VALUES(?,?,?,?)',(cid,body.expected_revision,dest.id,encoded(record)))
-                goal['user_instructions']=[*goal.get('user_instructions',[]),{'source':'stage_switch','text':'用户选择切换并继续：'+STAGES[idx][1]+'。推进该阶段的准备、分析与交付，保留原研究问题、限制和已用额度；切换会话不批准新训练、封存测试评估或对外发布。'}][-12:]
+                goal['user_instructions']=[*goal.get('user_instructions',[]),{'source':'supplement_auto_return' if _supplement_auto else 'stage_switch','text':('按用户创建补充批次时的返回选择接续：' if _supplement_auto else '用户选择切换并继续：')+STAGES[idx][1]+'。推进该阶段的准备、分析与交付，保留原研究问题、限制和已用额度；切换会话不批准新训练、封存测试评估或对外发布。'}][-12:]
                 if entering_innovation:
                     choice='逐个想法尝试' if not autonomous else '自主研究（设置基线、总时长和目标后启动）'
                     goal['user_instructions'].append({'source':'innovation_mode_choice','text':choice+'。用户研究偏好：'+body.innovation_preferences})
@@ -205,6 +236,9 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                     self.s.goals._save(db,goal,'innovation_setup_pending')
                 else:
                     report=w['handoff'].get('agent_report') or w['handoff']['host_report']
+                    if returning:
+                        self.s.supplements.return_goal(w,goal,dest.id)
+                        report={**report,'next_action':'核对原分析与本批补充回执，逐项更新证据、结论和未解决问题，登记新版分析，不覆盖旧版本。'}
                     if w['handoff'].get('loop_closeout'):
                         goal.update(objective='基于本项目已有基线与创新实验，整理结果分析并开展科学审核，保留负结果、限制与更正说明。',
                             completion_scope='not_complete',blocker=None,
@@ -288,6 +322,8 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                 record={'package':package,'conversation_id':dest.id,'source_goal_id':(goal or {}).get('id')}
                 db.execute('INSERT INTO research_stage_relocations VALUES(?,?,?,?,?)',(cid,body.expected_revision,conv['project_id'],dest.id,encoded(record)))
                 w['history'].append({'kind':'conversation_relocated','stage_id':w['stage_id'],'conversation_id':cid,'destination':dest.id,'handoff':previous,'at':now()})
+                if self.s.supplements.active(w):
+                    w['supplement']['conversation_id']=dest.id;w['supplement']['conversation_ids'].append(dest.id)
                 w.update(conversation_id=dest.id,status='active',handoff=None);self.save(db,w,'stage_conversation_opened')
         return self.view(dest.id)
 
@@ -296,6 +332,8 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         if not v:return ''
         if v.conversation_id!=cid:return self.s.manuscripts.revision_entry_prompt(cid)
         mode_prompt=''
-        if v.stage_id=='innovation' and v.innovation_mode=='guided':
+        with self.s.store.connect() as db:w=self.get(db,v.project_id)
+        supplement_prompt=self.s.supplements.prompt(w)
+        if v.stage_id=='innovation' and v.innovation_mode=='guided' and not supplement_prompt:
             mode_prompt='\nUSER INNOVATION MODE: guided, one idea at a time. Present candidate ideas and resolve the user choice before preparing the selected idea. After its experiment and analysis, return the findings and next options. Do not create an autonomous loop or choose a sequence of new scientific ideas on the user behalf. Reuse existing authorization for routine technical preparation and repair; do not ask for repeated confirmations within that scope. User preferences: '+v.innovation_preferences+'\n'
-        return mode_prompt+(self.s.manuscripts.prompt(cid) if v.stage_id=='manuscript' else '')+'\nFIVE-STAGE WORKFLOW: '+encoded({'stage_id':v.stage_id,'stage_label':v.stage_label,'workflow_revision':v.revision,'status':v.status,'incoming_handoff':v.incoming_handoff,'relevant_skills':{'data':['pathology-data-api'],'baseline':['benchmark-design','training-execution'],'innovation':['baseline-innovation','innovation-experiments','innovation-checkpoint','training-execution'],'analysis':['results-explanation','peer-review','pathology-mil-paper-figures'],'manuscript':['method-results-to-manuscript','manuscript-to-latex']}[v.stage_id]})+'\nLoad the relevant stage skills using the native skill tool before substantive stage work; distinguish discovery from actual invocation. Work only on the current research stage within the user objective. The stages are data, baseline, innovation, analysis, manuscript. When the ENTIRE current stage is delivered, use the existing checkpoint with outcome=completed, verified file/artifact evidence and stage_handoff={stage_id,workflow_revision,summary,decisions,limitations,open_questions,next_action,training_run_ids}. Include at least one limitation; training stages need completed public run references. Routine subtask completion is not stage completion. Do not offer a duplicate transition choice: the UI shows Switch and continue after the turn settles. Stop at that boundary; the next stage starts in a fresh conversation only after the user switches. Preserve negative results; positive findings are not required. Stage completion is not scientific or author approval. Manuscript handoff delivers a draft, never publication authority. Summaries are claims; verify referenced evidence when needed, do not carry forward unsupported causal claims. Do not import full transcripts or reset consumed budgets.\n'
+        return supplement_prompt+mode_prompt+(self.s.manuscripts.prompt(cid) if v.stage_id=='manuscript' else '')+'\nFIVE-STAGE WORKFLOW: '+encoded({'stage_id':v.stage_id,'stage_label':v.stage_label,'workflow_revision':v.revision,'status':v.status,'incoming_handoff':v.incoming_handoff,'analysis_version':v.analysis_version,'supplement':v.supplement.model_dump() if v.supplement else None,'relevant_skills':{'data':['pathology-data-api'],'baseline':['benchmark-design','training-execution'],'innovation':['baseline-innovation','innovation-experiments','innovation-checkpoint','training-execution'],'analysis':['results-explanation','peer-review','pathology-mil-paper-figures'],'manuscript':['method-results-to-manuscript','manuscript-to-latex']}[v.stage_id]})+'\nLoad the relevant stage skills using the native skill tool before substantive stage work; distinguish discovery from actual invocation. Work only on the current research stage within the user objective. The stages are data, baseline, innovation, analysis, manuscript. When the ENTIRE current stage is delivered, use the existing checkpoint with outcome=completed, verified file/artifact evidence and stage_handoff={stage_id,workflow_revision,summary,decisions,limitations,open_questions,next_action,training_run_ids}. Include at least one limitation; training stages need completed public run references unless a bounded supplement explicitly records untested/inconclusive questions. Routine subtask completion is not stage completion. Do not offer a duplicate transition choice: the UI shows the next stage choices after the turn settles. For a supplemental batch the host automatically returns to analysis under the original user choice; otherwise stop at the boundary until the user switches. Preserve negative results; positive findings are not required. Stage completion is not scientific or author approval. Manuscript handoff delivers a draft, never publication authority. Summaries are claims; verify referenced evidence when needed, do not carry forward unsupported causal claims. Do not import full transcripts or reset consumed budgets.\n'

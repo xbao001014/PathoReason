@@ -1,0 +1,52 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "request_key": {
+      "maxLength": 160,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+      "title": "Request Key",
+      "type": "string"
+    },
+    "expected_revision": {
+      "minimum": 1,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "expected_goal_revision": {
+      "minimum": 1,
+      "title": "Expected Goal Revision",
+      "type": "integer"
+    },
+    "question_ids": {
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 16,
+      "title": "Question Ids",
+      "type": "array"
+    },
+    "question_text": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Question Text",
+      "type": "string"
+    },
+    "notes": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Notes",
+      "type": "string"
+    }
+  },
+  "required": [
+    "request_key",
+    "expected_revision",
+    "expected_goal_revision"
+  ],
+  "title": "SupplementStart",
+  "type": "object"
+}

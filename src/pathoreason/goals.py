@@ -461,6 +461,7 @@ class Goals:
             raise Conflict('goal_grant_invalid')
         payload = body.model_dump(mode='json', exclude={'grant'})
         if payload.get('stage_handoff') is None:payload.pop('stage_handoff',None)
+        elif payload['stage_handoff'].get('supplement_findings') is None:payload['stage_handoff'].pop('supplement_findings',None)
         if payload.get('manuscript_review') is None:payload.pop('manuscript_review',None)
         # Check authority before touching evidence, then recheck in the transaction.
         with self.s.store.connect() as db:
@@ -917,6 +918,7 @@ class Goals:
             if self.s.stopping:return
             self._reconcile_training_handoffs()
             if self.s.store.active():return
+            await self.s.supplements.tick()
             with self.s.store.connect() as db:
                 goals=[json.loads(r[0]) for r in db.execute('SELECT document FROM research_goals ORDER BY rowid')]
             for goal in goals:
@@ -953,7 +955,7 @@ class Goals:
                 if goal_limit_reached(goal):
                     self._set_state(goal,'budget_exhausted','goal_turn_limit');continue
                 last=self.s.store.turn(goal['last_turn_id'])
-                if last['status']!='completed' and goal.get('reason')!='user_resume':
+                if last['status']!='completed' and goal.get('reason') not in ('user_resume','stage_switched','supplement_requested'):
                     self._set_state(goal,'blocked','goal_last_turn_not_complete');continue
                 request={**goal['request_template'],'request_key':'auto_'+goal['id']+'_'+str(goal['revision']),
                          'text':'系统自动接续：在已有授权范围内推进当前目标，核对上一节点回执后执行下一项已就绪工作。',

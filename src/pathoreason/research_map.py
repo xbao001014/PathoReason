@@ -98,12 +98,14 @@ def build_map(pid, snapshot, conversations, workflow, loops):
             stage = stages.get(event.get('stage_id'))
             if not stage: continue
             conversation(stage, event.get('conversation_id'))
-            if event.get('kind') == 'stage_switched' and event.get('handoff'):
+            if event.get('kind') in ('stage_switched','supplement_requested') and event.get('handoff'):
                 stage.state = 'completed'
                 stage.summary = (event['handoff'].get('agent_report') or event['handoff'].get('host_report', {})).get('summary', '')
         current = stages.get(workflow.get('stage_id'))
         if current:
             current.current = True
+            b=workflow.get('supplement') or {}
+            if workflow.get('stage_id')=='innovation' and b.get('status') in ('active','ready'):current.title=f"补充实验 · 第 {b['number']} 批"
             current.state = workflow.get('status', 'unknown')
             conversation(current, workflow.get('conversation_id'))
             package = workflow.get('handoff') or {}
