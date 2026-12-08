@@ -68,6 +68,23 @@ class LoopControl(Record):
         return self
 
 
+class LoopAdvance(Record):
+    request_key: Identifier
+    expected_revision: int = Field(ge=1)
+    expected_workflow_revision: int = Field(ge=1)
+    expected_goal_revision: int = Field(ge=1)
+
+
+class LoopNextStep(Record):
+    workflow_revision: int
+    goal_revision: int
+    can_advance: bool
+    blocker: str | None = None
+    reviewed_rounds: int
+    completed_fit_units: int
+    unreviewed_experiments: int
+
+
 class LoopTool(Record):
     turn_id: Identifier
     grant: str = Field(min_length=1, max_length=128)
@@ -110,6 +127,7 @@ class LoopView(Record):
     rounds: list[dict] = Field(default_factory=list)
     events: list[dict] = Field(default_factory=list)
     project_allowance: dict = Field(default_factory=dict)
+    next_step: LoopNextStep | None = None
     scientific_approval: Literal[False] = False
 
 

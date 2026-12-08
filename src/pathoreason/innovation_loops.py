@@ -120,10 +120,12 @@ class InnovationLoops:
                 'SELECT document FROM innovation_loop_rounds WHERE loop_id=? ORDER BY rowid', (doc['id'],))]
             events = [json.loads(r[0]) for r in db.execute(
                 'SELECT document FROM innovation_loop_events WHERE loop_id=? ORDER BY id DESC LIMIT 30', (doc['id'],))]
+            from .innovation_loop_closeout import next_step
+            decision = next_step(self.s, db, doc)
         project = self.s.formal.view(doc['project_id'])
         return LoopView.model_validate({**{k:v for k,v in doc.items() if k in LoopView.model_fields},
             'used_seconds': used_seconds(doc), 'remaining_seconds': remaining_seconds(doc),
-            'rounds': rounds, 'events': events, 'project_allowance':
+            'rounds': rounds, 'events': events, 'next_step': decision, 'project_allowance':
                 {'remaining_agent_seconds': max(0, project.budget.max_wall_seconds-project.used_budget_seconds),
                  'remaining_turns': max(0, project.budget.max_turns-project.used_turns)}})
 
@@ -275,7 +277,8 @@ class InnovationLoops:
 
     def for_turn(self, db, tid):
         row = db.execute('''SELECT l.document FROM innovation_loops l JOIN goal_turns t
-            ON t.goal_id=json_extract(l.document,'$.goal_id') WHERE t.turn_id=?''', (tid,)).fetchone()
+            ON t.goal_id=json_extract(l.document,'$.goal_id') JOIN turns r ON r.id=t.turn_id
+            WHERE t.turn_id=? AND r.conversation_id=l.conversation_id''', (tid,)).fetchone()
         return json.loads(row[0]) if row else None
 
     def guard_turn(self, tid):
@@ -690,6 +693,10 @@ causal scientific validity. Current loop state and remaining time override earli
                 payload=body.model_dump(mode='json');key='control:'+body.request_key
                 if self.ledger.prior(db,cid,key,payload):
                     return self.view(cid)
+                workflow=self.s.stages.get(db,doc['project_id'])
+                if workflow and ((workflow.get('handoff') or {}).get('loop_closeout',{}).get('loop_id')==doc['id']
+                    or any((x.get('handoff') or {}).get('loop_closeout',{}).get('loop_id')==doc['id'] for x in workflow['history'])):
+                    raise Conflict('innovation_loop_stage_closed')
                 if doc['revision']!=body.expected_revision:
                     raise Conflict('innovation_loop_revision_conflict')
                 reopen = (doc['state']=='completed' and doc.get('reason')=='agent_completed_with_receipts'

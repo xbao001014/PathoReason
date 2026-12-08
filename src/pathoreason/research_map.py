@@ -100,13 +100,14 @@ def build_map(pid, snapshot, conversations, workflow, loops):
             conversation(stage, event.get('conversation_id'))
             if event.get('kind') == 'stage_switched' and event.get('handoff'):
                 stage.state = 'completed'
-                stage.summary = event['handoff'].get('agent_report', {}).get('summary', '')
+                stage.summary = (event['handoff'].get('agent_report') or event['handoff'].get('host_report', {})).get('summary', '')
         current = stages.get(workflow.get('stage_id'))
         if current:
             current.current = True
             current.state = workflow.get('status', 'unknown')
             conversation(current, workflow.get('conversation_id'))
-            current.summary = (workflow.get('handoff') or {}).get('agent_report', {}).get('summary', '')
+            package = workflow.get('handoff') or {}
+            current.summary = (package.get('agent_report') or package.get('host_report', {})).get('summary', '')
     for family in snapshot.get('families', []):
         stage = stages.get(GROUP.get(family.get('stage_id')))
         if not stage: continue

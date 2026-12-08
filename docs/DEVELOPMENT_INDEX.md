@@ -49,6 +49,8 @@
 
 研究循环报错分类、影响及公共修复：见 [错误排查](p5/RESEARCH_ERROR_HARDENING.md)。
 
+自主研究到期后的选择、收口与进入分析：见 [预算结束后的下一步](p5/RESEARCH_BUDGET_NEXT_STEP.md)。
+
 研究项目新建入口与论文起点模式：见 [创建体验](p5/PROJECT_SPACE_EXPERIENCE.md#2026-11-30统一新建研究项目) 和 [论文驱动研究设计与 P0 实施](p5/PAPER_GUIDED_RESEARCH.md)。
 
 平台公共修复、应用受控重载与原目标自动接续：见 [平台维护闭环](p5/PLATFORM_MAINTENANCE.md)。

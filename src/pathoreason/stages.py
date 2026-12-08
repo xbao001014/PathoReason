@@ -179,6 +179,9 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
             evidence=w['handoff']['verified_evidence']
             original=GoalEvidence(artifact_ids=[x['id'] for x in evidence if x['kind']=='artifact'],files=[x['path'] for x in evidence if x['kind']=='file'],task_check_ids=[x['id'] for x in evidence if x['kind']=='task_check'])
             if self.s.goals.evidence(conv['project_id'],original)!=evidence:raise Conflict('stage_evidence_changed')
+            if w['handoff'].get('loop_closeout'):
+                from .innovation_loop_closeout import verify_package
+                with self.s.store.connect() as db:verify_package(self.s,db,w['handoff'])
             idx=[k for k,_ in STAGES].index(w['stage_id'])+1
             dest=Conversation(id=uid('conv'),project_id=conv['project_id'],title=f'{idx+1}/5 · {STAGES[idx][1]}',status='open',active_runtime_binding_id=uid('bind'),created_at=now())
             with self.s.store.connect(True) as db:
@@ -201,8 +204,15 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                     goal.update(state='paused',reason='innovation_setup_required',continued_in=dest.id,wait_for=None)
                     self.s.goals._save(db,goal,'innovation_setup_pending')
                 else:
+                    report=w['handoff'].get('agent_report') or w['handoff']['host_report']
+                    if w['handoff'].get('loop_closeout'):
+                        goal.update(objective='基于本项目已有基线与创新实验，整理结果分析并开展科学审核，保留负结果、限制与更正说明。',
+                            completion_scope='not_complete',blocker=None,
+                            completion_criteria=['已有实验与结论逐项对应可核验材料，区分筛选、复核与未解决问题。',
+                                                 '完成结果分析与科学审核阶段的实际交付；不以阶段切换代替科学批准。'])
+                        goal['request_template']={**goal['request_template'],'skill_id':None}
                     goal.update(conversation_id=dest.id,continued_from=cid,continued_in=None,state='active',reason='stage_switched',wait_for=None,
-                        next_action=w['handoff']['agent_report']['next_action'],context_transfer={'source_conversation':cid,'stage_handoff':w['handoff']},stagnant_turns=0)
+                        next_action=report['next_action'],context_transfer={'source_conversation':cid,'stage_handoff':w['handoff']},stagnant_turns=0)
                     db.execute('UPDATE research_goals SET conversation_id=? WHERE id=?',(dest.id,goal['id']))
                     self.s.goals._save(db,goal,'stage_switched')
                 w['history'].append({'kind':'stage_switched','stage_id':w['stage_id'],'conversation_id':cid,'destination':dest.id,'handoff':w['handoff'],'at':now()})

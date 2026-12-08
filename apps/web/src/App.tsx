@@ -1,4 +1,5 @@
 import {innovationEntryIntent} from './innovationEntryIntent';
+import {advanceResearch,nextStepIntent,nextStepErrors} from './researchAdvance';
 import {useModelSelection,type ModelSelectionController} from './useModelSelection';
 import {ProviderPanel} from './ProviderSettings';
 import {requestId} from './requestId';
@@ -285,6 +286,17 @@ export function App(){
   const signature='manuscript_feedback:'+draft.trim();if(!pending.current||pending.current.cid!==cid||pending.current.signature!==signature)pending.current={cid,signature,key:requestId()};
   await formalApi('/conversations/'+cid+'/manuscript-review',{method:'POST',body:JSON.stringify({request_key:pending.current.key,expected_revision:review.revision,action:'clarify',comment:draft.trim()})});window.dispatchEvent(new CustomEvent('pathoreason:stage-changed',{detail:cid}));pending.current=null;remember('draft:'+cid,'');setDraft('');await refreshConversation(cid);return;
  }
+  const boundaryIntent=nextStepIntent(draft);
+  if(stage?.conversation_id===cid&&stage.stage_id==='innovation'&&boundaryIntent){
+   const loop=await formalApi<import('./generated').LoopView|null>('/conversations/'+cid+'/innovation-loop');
+   if(loop?.next_step){
+    if(boundaryIntent==='choose'){window.dispatchEvent(new CustomEvent('pathoreason:open-research-next-step',{detail:cid}));return;}
+    const signature='loop_advance:'+JSON.stringify([loop.id,loop.revision,loop.next_step.workflow_revision,loop.next_step.goal_revision]);
+    if(!pending.current||pending.current.cid!==cid||pending.current.signature!==signature)pending.current={cid,signature,key:requestId()};
+    try{const next=await advanceResearch(cid,loop,pending.current.key);pending.current=null;remember('draft:'+cid,'');setDraft('');await navigateConversation(next.conversation_id);}catch(e){const message=e instanceof Error?e.message:String(e);flash(nextStepErrors[message]||message);}
+    return;
+   }
+  }
  const innovationIntent=innovationEntryIntent(draft);
  if((/^(继续|下一阶段|进入下一阶段|继续下一阶段|切换会话|切换并继续)[。！!？?]?$/.test(draft.trim())||innovationIntent&&stage?.stage_id==='baseline')&&stage?.status==='ready'&&stage.conversation_id===cid){
   if(stage.stage_id==='baseline'&&!innovationIntent){window.dispatchEvent(new CustomEvent('pathoreason:choose-innovation-mode',{detail:cid}));return;}

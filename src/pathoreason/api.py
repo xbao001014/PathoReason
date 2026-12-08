@@ -34,7 +34,7 @@ from .task_workspaces import TaskCodeRequest
 from .goals import GoalCheckpoint,GoalControl,GoalView,GoalRecoveryInput
 from .budget_settings import BudgetSettingsUpdate,BudgetSettingsView
 from .training_contracts import TrainingView,TrainingToolInput,TrainingDecision,TrainingAuditQuery
-from .innovation_loop_contracts import LoopStart,LoopControl,LoopView,LoopTool,LoopBaseline
+from .innovation_loop_contracts import LoopStart,LoopControl,LoopView,LoopTool,LoopBaseline,LoopAdvance
 from .research_graph_contracts import GraphSnapshot,GraphChanges
 from .research_map import ResearchMapView,project_map
 from .research_workbench import ResearchWorkbenchView, project_snapshot
@@ -296,6 +296,11 @@ async def innovation_loop_start(cid:str,body:LoopStart):return await service().l
 @app.post('/api/v2/conversations/{cid}/innovation-loop/control',response_model=LoopView)
 async def innovation_loop_control(cid:str,body:LoopControl):return await service().loops.control(cid,body)
 
+@app.post('/api/v2/conversations/{cid}/innovation-loop/advance',response_model=ResearchStageView)
+async def innovation_loop_advance(cid:str,body:LoopAdvance):
+    from .innovation_loop_closeout import advance
+    return await advance(service(),cid,body)
+
 @app.post('/internal/innovation-loop',include_in_schema=False)
 async def innovation_loop_tool(body:LoopTool,request:Request):
     expected='Bearer '+(service().data/'runtime/control/guidance-token').read_text().strip()
@@ -448,7 +453,7 @@ async def manuscript_material(cid:str,review_id:str,artifact_id:str):
     return Response(raw,media_type=safe,headers=headers)
 
 @app.get('/health')
-async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.92-p5-loop-feedback'}
+async def health():return {'status':'ok','name':'PathoReason','phase':'P5-entry','release':'0.6.93-p5-loop-closeout'}
 
 @app.get('/api/v2/platform-maintenance/runtime')
 async def maintenance_runtime():return service().maintenance.runtime()

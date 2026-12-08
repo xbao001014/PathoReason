@@ -106,7 +106,7 @@ def project_outcomes(pid, artifacts, research=None, manuscript=None, visible_con
     projected=[]
     for h in handoffs:
         if h.get('project_id')!=pid:continue
-        report=h.get('agent_report',{});items=[];sid=STAGE.get(h.get('source_stage'))
+        report=h.get('agent_report') or h.get('host_report',{});items=[];sid=STAGE.get(h.get('source_stage'))
         for ref in h.get('verified_evidence',[]):
             if ref.get('kind')!='artifact':continue
             item=material(ref)
