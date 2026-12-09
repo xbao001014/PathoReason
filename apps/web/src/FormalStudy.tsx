@@ -20,5 +20,17 @@ export function NativePermissions({cid,active}:{cid:string;active:boolean}){
  },[cid,active]);
  async function reply(id:string,value:'once'|'always'|'reject'){setBusy(true);setError('');try{const result=await formalApi<{status:string}>('/conversations/'+cid+'/permissions/'+id,{method:'POST',body:JSON.stringify({reply:value})});if(result.status==='queued')setRequests(rows=>rows.map(r=>r.id===id?{...r,decision_state:'waiting_dispatch'}:r));else setRequests(rows=>rows.filter(r=>r.id!==id));}catch(e){setError(String(e));}finally{setBusy(false);}}
  if(!requests.length&&!error)return null;
- return <section className="native-permissions" aria-label="待确认操作">{requests.map(r=><article key={r.id}><header className="native-permission-heading"><h3>确认本次操作</h3><span className="status-badge status-warning">{r.decision_state==='waiting_dispatch'?'已选择 · 等待接口':r.decision_state?'已选择 · 核对回执':'待审核'}</span></header><pre className="native-permission-command" tabIndex={0} aria-label="待审核操作内容">{r.command||r.patterns.join('\n')||r.permission}</pre><p>允许后会执行所列操作，可能读取数据、修改文件、启动训练或产生费用。请核对具体方案和预算。</p>{Boolean(r.always?.length)&&<details className="permission-patterns"><summary>本会话同类操作范围</summary><pre>{r.always!.join('\n')}</pre></details>}{r.decision_state==='waiting_dispatch'&&<p role="status">选择已保存，接口有空位后自动继续。</p>}<div className="native-permission-actions">{Boolean(r.always?.length)&&<button className="outline-button native-permission-always" disabled={busy||Boolean(r.decision_state)} onClick={()=>reply(r.id,'always')}>本会话同类操作</button>}<button className="outline-button" disabled={busy||Boolean(r.decision_state)} onClick={()=>reply(r.id,'reject')}>拒绝</button><button className="primary-button" disabled={busy||Boolean(r.decision_state)} onClick={()=>reply(r.id,'once')}>仅允许本次</button></div></article>)}{error&&<p role="alert" className="status-text status-danger">{error}</p>}</section>;
+ return <section className="native-permissions" aria-label="待确认操作">{requests.map(r=>{
+  const directory=r.permission==='external_directory';
+  const title=directory?'确认访问项目外目录':r.permission==='bash'?'确认执行命令':r.permission==='edit'?'确认修改文件':['webfetch','websearch'].includes(r.permission)?'确认联网读取':'确认本次操作';
+  return <article key={r.id}>
+   <header className="native-permission-heading"><h3>{title}</h3><span className="status-badge status-warning">{r.decision_state==='waiting_dispatch'?'已选择 · 等待接口':r.decision_state?'已选择 · 核对回执':'待审核'}</span></header>
+   <pre className="native-permission-command" tabIndex={0} aria-label={directory?'目录访问范围':'待审核操作内容'}>{directory?r.patterns.join('\n'):r.command||r.patterns.join('\n')||r.permission}</pre>
+   <p>{directory?'允许访问所列目录；命令执行与文件修改仍按各自权限确认。':'允许后执行所列操作。请核对具体读写范围；训练与付费操作仍需各自授权。'}</p>
+   {directory&&r.command&&<details className="permission-patterns"><summary>关联命令</summary><pre>{r.command}</pre></details>}
+   {Boolean(r.always?.length)&&<details className="permission-patterns"><summary>本会话同类操作范围</summary><pre>{r.always!.join('\n')}</pre></details>}
+   {r.decision_state==='waiting_dispatch'&&<p role="status">选择已保存，接口有空位后自动继续。</p>}
+   <div className="native-permission-actions">{Boolean(r.always?.length)&&<button className="outline-button native-permission-always" disabled={busy||Boolean(r.decision_state)} onClick={()=>reply(r.id,'always')}>本会话同类操作</button>}<button className="outline-button" disabled={busy||Boolean(r.decision_state)} onClick={()=>reply(r.id,'reject')}>拒绝</button><button className="primary-button" disabled={busy||Boolean(r.decision_state)} onClick={()=>reply(r.id,'once')}>仅允许本次</button></div>
+  </article>;
+ })}{error&&<p role="alert" className="status-text status-danger">{error}</p>}</section>;
 }
