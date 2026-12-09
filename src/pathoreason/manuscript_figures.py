@@ -60,6 +60,8 @@ def _read(root, ref, name):
 
 
 def check_figures(root, draft_path, draft, manifest, registered=None, semantic_contract=None, review_scope=None):
+    from .manuscript_table_arithmetic import check_table_arithmetic
+    check_table_arithmetic(draft)
     paragraphs = _paragraphs(draft.decode("utf-8-sig"))
     links = {}
     for i, paragraph in enumerate(paragraphs):

@@ -121,6 +121,18 @@ def test_correct_comparison_passes_evaluate(packet):
     assert ok, errors
 
 
+def test_cosmetic_advisories_do_not_waive_scientific_uncertainty(packet):
+    observations,comparison=_obs_and_match(_graph(packet))
+    observations['advisories']=['Decorative region bounding boxes are approximate']
+    comparison['advisories']=['The decorative border is not part of the graph contract']
+    review,nodes,edges=_assemble_review(packet,comparison,observations)
+    assert evaluate_comparison(review,nodes,edges,300,200)[0]
+    observations['uncertain']=['The target label on an arrow is unreadable']
+    review,nodes,edges=_assemble_review(packet,comparison,observations)
+    ok,errors=evaluate_comparison(review,nodes,edges,300,200)
+    assert not ok and 'raster_visual_unresolved_issues' in errors
+
+
 def test_blocked_comparison_is_rejected(packet):
     graph = _graph(packet)
     observations, comparison = _obs_and_match(graph)
