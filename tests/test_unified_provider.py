@@ -47,7 +47,7 @@ def test_model_capabilities_output_aliases_and_reasoning_are_per_model(managed):
     assert p['options']=={'baseURL':'https://ai-api.gzfxyl.cn/v1','apiKey':'{env:PATHOREASON_PROVIDER_API_KEY}'}
     assert {o['model']:o['efforts'] for o in reasoning(cfg)}=={m:spec['efforts'] for m,spec in UNIFIED_MODELS.items()}
     for option in outputs(s.config):
-        assert option.default==32768 and option.choices==[8192,32768,65536]
+        assert option.default==65536 and option.choices==[8192,32768,65536]
         for limit in option.choices:
             name=validate_output(option.model,limit,s.config);item=p['models'][name]
             assert item.get('id',name)==option.model and item['limit']['output']==limit

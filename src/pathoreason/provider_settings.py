@@ -38,6 +38,7 @@ class ProviderSettingsUpdate(BaseModel):
     base_url: str=Field(max_length=300)
     model: str=Field(max_length=100)
     api_key: SecretStr|None=Field(default=None,max_length=512)
+    set_as_default: bool=Field(default=True,strict=True,description="When false, save the shared connection without changing the default provider, model or model preferences.")
 
 
 class ProviderSettings:
@@ -129,8 +130,11 @@ class ProviderSettings:
                     raise ValueError('provider_key_invalid')
                 if not key and not key_for(self.s.config,pid):raise ValueError('provider_key_missing')
                 await self.idle()
-                new=copy.deepcopy(old);new.update(active=pid,revision=old['revision']+1,selection_revision=old.get('selection_revision',0)+1)
-                new['profiles'][pid].update(base_url=endpoint,model=body.model)
+                new=copy.deepcopy(old);new['revision']=old['revision']+1
+                new['profiles'][pid]['base_url']=endpoint
+                if body.set_as_default:
+                    new.update(active=pid,selection_revision=old.get('selection_revision',0)+1)
+                    new['profiles'][pid]['model']=body.model
                 key_path=directory/(pid+'.env');old_key=key_path.read_bytes() if key_path.exists() else None
                 try:
                     if key:atomic_private(key_path,(PROVIDERS[pid]['key_env']+'='+key+'\n').encode())

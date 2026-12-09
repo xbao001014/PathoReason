@@ -108,7 +108,7 @@ def test_dashscope_capabilities_and_request_snapshots_contain_no_key(managed):
     assert p['models']['deepseek-v4-pro']['variants']['none']=={'enable_thinking':False}
     assert {v['model']:v['efforts'] for v in reasoning(config)}=={
         'deepseek-v4-pro':['none','high','max'],'deepseek-v4.1-flash':['none','low','high','max']}
-    assert all(o.default==32768 and o.choices==[8192,32768,65536] for o in outputs(s.config))
+    assert all(o.default==65536 and o.choices==[8192,32768,65536] for o in outputs(s.config))
     assert {m['provider'] for m in s.models()}=={'dashscope-deepseek'}
     assert all(m['availability']=='catalog_only' for m in s.models())
 
@@ -135,3 +135,42 @@ def test_secret_never_echoed_in_api_or_validation_errors(managed,monkeypatch):
     r=client.put('/api/v1/settings/providers',json={'expected_revision':1,'provider_id':'dashscope-deepseek','model':'deepseek-v4-pro',
         'base_url':'https://dashscope.aliyuncs.com/compatible-mode/v1','api_key':'private-fixture-input'},headers={'Origin':'https://evil.invalid'})
     assert r.status_code==403 and state(s.config)['revision']==1
+
+
+@pytest.mark.parametrize('target',['deepseek-direct','dashscope-deepseek'])
+def test_connection_save_preserves_defaults_and_model_preferences(managed,target):
+    s,_,manager,restarts=managed
+    from test_model_selection import change
+    change(s,reasoning_effort='low',output_limit_tokens=8192)
+    before=state(s.config);selected=before['profiles'][before['active']]['model']
+    profile=next(p for p in manager.view().profiles if p.id==target)
+    result=update(manager,provider_id=target,base_url=profile.base_url,model=profile.models[-1],api_key='replacement-fixture-key',set_as_default=False)
+    after=state(s.config)
+    assert result.active==before['active'] and result.selection_revision==before['selection_revision']
+    assert after['profiles'][target]['model']==before['profiles'][target]['model']
+    assert after['profiles'][before['active']]['model_preferences']==before['profiles'][before['active']]['model_preferences']
+    assert s.config['provider']['id']==before['active'] and s.config['provider']['model']==selected
+    assert key_for(s.config,target)=='replacement-fixture-key' and restarts==[before['active']]
+    assert result.revision==before['revision']+1
+
+
+def test_setting_default_is_explicit_and_legacy_clients_remain_compatible(managed):
+    s,_,manager,_=managed
+    update(manager,set_as_default=False)
+    assert manager.view().active=='deepseek-direct'
+    update(manager,model='deepseek-v4.1-flash',api_key=None,set_as_default=True)
+    assert manager.view().active=='dashscope-deepseek'
+    assert s.config['provider']['model']=='deepseek-v4.1-flash'
+    update(manager,provider_id='deepseek-direct',base_url='https://api.deepseek.com/v1',model='deepseek-flash',api_key=None)
+    assert manager.view().active=='deepseek-direct' and s.config['provider']['model']=='deepseek-flash'
+
+
+def test_connection_save_failure_rolls_back_without_switching_default(managed,monkeypatch):
+    s,_,manager,_=managed;before=(private_directory(s.config)/'profiles.json').read_bytes();calls=[]
+    async def restart():
+        calls.append(state(s.config)['active'])
+        if len(calls)==1:raise RuntimeError('fixture reload failure')
+    monkeypatch.setattr(manager,'restart',restart)
+    with pytest.raises(RuntimeError,match='provider_switch_failed'):update(manager,set_as_default=False)
+    assert before==(private_directory(s.config)/'profiles.json').read_bytes()
+    assert not key_for(s.config,'dashscope-deepseek') and calls==['deepseek-direct','deepseek-direct']
