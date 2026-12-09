@@ -58,6 +58,14 @@ def test_free_text_before_colon_is_not_an_error_code():
     assert 'PRIVATE' not in json.dumps(result)
 
 
+def test_delivery_binding_feedback_distinguishes_packet_from_manuscript_bytes():
+    result=http_failure(error({'detail':'manuscript_scientific_basis_changed'}))
+    assert result['error']=='manuscript_scientific_basis_changed'
+    assert 'approved[3].digest' in result['next']
+    assert 'not the manuscript file SHA' in result['next']
+    assert 'do not alter or recreate approvals' in result['next']
+
+
 @pytest.mark.parametrize('code,phrase',[
     ('training_revision_conflict','SAME experiment'),
     ('graph_control_candidate_overlap','disjoint'),

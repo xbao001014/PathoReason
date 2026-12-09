@@ -427,6 +427,11 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             v['next_work']+=' 对模型比较内容显式调用 baseline-comparison-writing，核对 draft 的 baseline_review 与稿件/结果版本，定位基线选择、可比性、选择偏倚、数值及领域定位缺口，纳入现有审稿裁定。缺失记录是待核查事项，不能推断实验未做；不新增作者节点。'
         if v['gate']=='delivery':
             v['next_work']+=presentation_instructions(str(Path(__file__).resolve().parents[2]/'scripts/manuscript_revision.py'))
+            if len(v['approved'])>=4:
+                v['next_work']=('Current scientific_basis_digest='+v['approved'][3]['digest']+
+                    ' is the approved scientific packet digest, not the manuscript file SHA '
+                    '(audited_manuscript_sha256). Use this exact packet digest for delivery; '
+                    'it is navigation metadata, not a new approval. '+v['next_work'])
         if v['gate'] in ('draft','scientific'):
             v['next_work']+=' 显式调用 anti-defensive-writing Skill 并完整读取其 authorial-voice 配套规范。起草时使用；作者裁定后的科学修订在请求冻结前完成全文语义检查，输出与确切稿件 SHA 绑定的 reader_facing_style_review.json 和 reader_facing_voice_report.json，作为 style_review/voice_report 材料登记并纳入 checkpoint evidence。科学冻结前须同时 status=passed、style_status=passed；只读过规范、关键词扫描、一般完整性报告均不等于通过。保留阴性结果、不确定性与实质限制，不把反复自我否定当审慎。'
         elif v['gate'] in ('review','delivery'):

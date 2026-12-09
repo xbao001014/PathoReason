@@ -115,6 +115,14 @@ def test_five_author_gates_then_stage_delivery_preserve_budget_history_and_versi
             assert ('pathology-manuscript-figure-planning' in r.calls[-1][3]) == (
                 gate in ('blueprint','draft','scientific')
             )
+            if gate=='delivery':
+                frozen=s.manuscripts.view(cid)['approved'][3]
+                manuscript_sha=next(m['sha256'] for m in frozen['materials'] if m['role']=='manuscript')
+                assert frozen['digest']!=manuscript_sha
+                assert 'scientific_basis_digest='+frozen['digest'] in prompt
+                assert 'not the manuscript file SHA' in prompt
+                with pytest.raises(Conflict,match='manuscript_scientific_basis_changed'):
+                    request_review(s,v,cid,tid,scientific_basis_digest=manuscript_sha)
             request_review(s,v,cid,tid);await finish(s,r,tid)
             w=s.manuscripts.view(cid);assert w['status']=='awaiting_review'
             assert s.goals.view(cid).reason=='manuscript_review_pending'
