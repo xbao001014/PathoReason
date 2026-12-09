@@ -59,9 +59,10 @@ def _read(root, ref, name):
         raise ValueError(f"figure_{name}_changed_or_missing: {ref['path']}") from exc
 
 
-def check_figures(root, draft_path, draft, manifest, registered=None, semantic_contract=None, review_scope=None):
-    from .manuscript_table_arithmetic import check_table_arithmetic
-    check_table_arithmetic(draft)
+def check_figures(root, draft_path, draft, manifest, registered=None, semantic_contract=None, review_scope=None, *, check_arithmetic=True):
+    if check_arithmetic:
+        from .manuscript_table_arithmetic import check_table_arithmetic
+        check_table_arithmetic(draft)
     paragraphs = _paragraphs(draft.decode("utf-8-sig"))
     links = {}
     for i, paragraph in enumerate(paragraphs):

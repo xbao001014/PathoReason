@@ -78,6 +78,28 @@ def test_review_does_not_require_invented_limitations_but_keeps_real_blockers(fi
     asyncio.run(case())
 
 
+def test_packet_verification_preserves_history_without_weakening_new_admission(tmp_path):
+    from pathoreason.manuscript import Manuscripts
+    from pathoreason.contracts import canonical_digest
+
+    owner = Manuscripts.__new__(Manuscripts)
+    owner.root = tmp_path
+    owner.checked = lambda pid, request: []
+    calls = []
+    report = {'status': 'passed', 'figures': []}
+    def validate(pid, request, materials, scope, *, check_arithmetic=True):
+        calls.append(check_arithmetic)
+        return report
+    owner.figure_validation = validate
+    packet = {'id': 'mrv_old', 'request': {}, 'materials': [],
+              'figure_validation': report}
+    packet['digest'] = canonical_digest(packet)
+    owner.verify('prj_fixture', packet)
+    assert calls == [False]
+    assert validate('prj_fixture', {}, [], {}) == report
+    assert calls[-1] is True
+
+
 def test_five_author_gates_then_stage_delivery_preserve_budget_history_and_versions(fixture):
     async def case():
         s,r,v,cid,tid,body=await setup(fixture);gid=s.goals.view(cid).id;limits=s.formal.view(v.project_id).budget.model_dump()

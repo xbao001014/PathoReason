@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
             if m['role']=='pdf' and not data.startswith(b'%PDF-'):raise ValueError('manuscript_pdf_invalid')
             out.append({**m,'sha256':hashlib.sha256(data).hexdigest(),'media_type':art['media_type'],'size':len(data)})
         return out
-    def figure_validation(self,pid,request,materials,review_scope=None):
+    def figure_validation(self,pid,request,materials,review_scope=None,*,check_arithmetic=True):
         if request['gate'] not in ('draft','scientific') or request['audit_status']!='passed':
             return None
         from .study_io import workspace
@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
         scope=dict(review_scope or {})
         scope.setdefault("data_root",self.s.config["data_root"])
         scope.setdefault("project_id",pid)
-        return check_figures(root,draft_path,draft,json.loads(manifest),registered,contract_ref(self.s,pid),scope)
+        return check_figures(root,draft_path,draft,json.loads(manifest),registered,contract_ref(self.s,pid),scope,check_arithmetic=check_arithmetic)
     def verify(self,pid,packet):
         if canonical_digest({k:v for k,v in packet.items() if k!='digest'})!=packet['digest']:raise Conflict('manuscript_review_changed')
         try:current=self.checked(pid,packet['request'])
@@ -157,7 +157,10 @@ CREATE TABLE IF NOT EXISTS manuscript_review_commands(project_id TEXT NOT NULL,r
         if current!=packet['materials']:raise Conflict('manuscript_evidence_changed')
         if packet.get('figure_validation'):
             try:
-                report=self.figure_validation(pid,packet['request'],current,{'conversation':packet.get('source_conversation'),'turn':packet.get('source_turn')})
+                # Verify the historical byte/provenance receipt. Newly added
+                # arithmetic rules apply when preparing a new packet, not as a
+                # retroactive claim that unchanged approved evidence drifted.
+                report=self.figure_validation(pid,packet['request'],current,{'conversation':packet.get('source_conversation'),'turn':packet.get('source_turn')},check_arithmetic=False)
             except (ValueError,OSError,Missing) as exc:
                 raise Conflict('manuscript_figure_evidence_changed') from exc
             if report!=packet['figure_validation']:raise Conflict('manuscript_figure_evidence_changed')

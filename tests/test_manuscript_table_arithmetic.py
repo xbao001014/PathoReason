@@ -37,3 +37,13 @@ def test_does_not_overrule_rounded_ambiguous_or_undeclared_results(body):
 def test_unrelated_hyphens_and_missing_cells_are_not_formulas():
     assert difference_findings('| AUC | Cross-seed SD |\n|---|---|\n| .7 | .02 |') == []
     assert difference_findings(table('NA')) == []
+
+
+def test_legacy_receipt_verification_does_not_reaudit_unchanged_content(tmp_path):
+    # This opt-out is for receipt verification, not for new draft admission.
+    manifest = {'artifact_ids': [], 'no_figures_reason': 'Text-only fixture.'}
+    report = check_figures(tmp_path, 'manuscript/draft.md', table().encode(), manifest,
+                           check_arithmetic=False)
+    assert report['status'] == 'passed'
+    with pytest.raises(ValueError, match='manuscript_table_arithmetic_mismatch'):
+        check_figures(tmp_path, 'manuscript/new.md', table().encode(), manifest)
