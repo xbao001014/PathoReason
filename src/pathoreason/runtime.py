@@ -1,6 +1,6 @@
 from __future__ import annotations
 from .provider_errors import provider_error_code
-import httpx,json
+import asyncio,httpx,json,time
 from pathlib import Path
 
 class RuntimePermissionsUnavailable(Exception):
@@ -138,7 +138,40 @@ class OpenCode:
         raise TimeoutError('compaction_outcome_unknown')
     async def messages(self,session,directory):return await self.call("GET",f"/session/{session}/message",directory)
     async def status(self,directory):return await self.call("GET","/session/status",directory)
-    async def abort(self,session,directory):return await self.call("POST",f"/session/{session}/abort",directory,{})
+    async def cancel_pending_permissions(self,session,directory,reason):
+        """Deny stopped work before another prompt can use the same native session."""
+        cancelled=[];attempted=set()
+        for _ in range(4):
+            pending=[p for p in await permission_requests(self,directory) if p['sessionID']==session]
+            if not pending:
+                if cancelled:
+                    from .provider_config import atomic_private
+                    receipt={'session_id':session,'reason':reason,'action':'reject','request_ids':cancelled}
+                    path=self.root/'runtime/control'/('permission-cancel-'+str(time.time_ns())+'.json')
+                    path.parent.mkdir(parents=True,exist_ok=True)
+                    atomic_private(path,(json.dumps(receipt)+'\n').encode())
+                return
+            for request in pending:
+                rid=request['id']
+                if rid in attempted:raise RuntimePermissionsUnavailable()
+                attempted.add(rid)
+                try:await self.call('POST','/permission/'+rid+'/reply',directory,{'reply':'reject'})
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code!=404:raise
+                cancelled.append(rid)
+        raise RuntimePermissionsUnavailable()
+    async def ensure_session_ready(self,session,directory):
+        from .persistence import Conflict
+        if (await self.status(directory)).get(session,{}).get('type','idle')!='idle':raise Conflict('runtime_busy')
+        await self.cancel_pending_permissions(session,directory,'before_new_prompt')
+        if (await self.status(directory)).get(session,{}).get('type','idle')!='idle':raise Conflict('runtime_busy')
+    async def abort(self,session,directory):
+        result=await self.call('POST',f'/session/{session}/abort',directory,{})
+        await self.cancel_pending_permissions(session,directory,'stopped_session')
+        for _ in range(20):
+            if (await self.status(directory)).get(session,{}).get('type','idle')=='idle':return result
+            await asyncio.sleep(.1)
+        raise RuntimeError('native_stop_unconfirmed')
 
     async def public_text_updates(self,session,directory,ready):
         """Consume only explicit public text events; never persist reasoning/tool arguments."""

@@ -181,6 +181,9 @@ class Service:
                 raise NotReady('runtime_credentials_reload_required')
             if route and not health.get('project_routing_enabled'):raise NotReady('runtime_credentials_reload_required')
             await self.context.ensure_other_operations_idle(pid)
+            if self.active_for(pid):raise Conflict('runtime_busy')
+            if conv['native_session'] and hasattr(self.runtime,'ensure_session_ready'):
+                await self.runtime.ensure_session_ready(conv['native_session'],conv['directory'])
             models={m['model']:m for m in self.models(provider)}
             if request['model'] not in models:raise ValueError('model_not_configured')
             if models[request['model']]['availability']=='unavailable':raise NotReady('model_not_available')
@@ -397,6 +400,9 @@ class Service:
             while not self.stopping:
                 row=self.store.turn(tid)
                 if row['status'] not in ACTIVE:return
+                if row['status']=='interrupt_requested':
+                    await self.runtime.abort(sid,directory)
+                    self.state(tid,'interrupted');return
                 try:self.loops.guard_turn(tid)
                 except Conflict:
                     await self.runtime.abort(sid,directory)
@@ -417,6 +423,7 @@ class Service:
                 text=self.business.redact(text,cid)
                 if self.formal.record(row['project_id']):text=text.replace(self.guidance.grant(tid),'[redacted]')
                 self.store.update(tid,text=text,tools=encoded(visible['tools']),usage=encoded(usage))
+                row=self.store.turn(tid)
                 # A healthy/busy engine can still have a broken approval channel.
                 # Observe only: never approve, abort or redispatch on a read failure.
                 if (row['status']!='interrupt_requested' and status['type']=='busy'
@@ -434,8 +441,8 @@ class Service:
                             self.goals.process(tid)
                             return
                 if row['status']=='interrupt_requested':
-                    if status['type']=='idle':self.state(tid,'interrupted');return
                     await self.runtime.abort(sid,directory)
+                    self.state(tid,'interrupted');return
                 elif status['type']=='retry':
                     await self.runtime.abort(sid,directory);self.state(tid,'failed',provider_error_code(status) or (visible['error'] if visible['error'] in ('runtime_provider_quota_exceeded','runtime_provider_rate_limited','runtime_provider_dns_failed','runtime_provider_connection_failed') else 'runtime_retry_blocked'));return
                 elif visible['error'] and (visible['error'] not in ('runtime_output_limit','runtime_empty_response') or status['type']=='idle'):
@@ -466,6 +473,8 @@ class Service:
         except asyncio.CancelledError:
             # Native OpenCode is independent and continues; startup reconciles this persisted turn.
             raise
+        except RuntimePermissionsUnavailable:
+            self.state(tid,'recovery_required','runtime_permissions_unavailable')
         except Exception as exc:
             row=self.store.turn(tid)
             if row['dispatch_state']=='dispatching':self.state(tid,'recovery_required','dispatch_outcome_unknown')
@@ -491,7 +500,7 @@ class Service:
         self.goals.pause_for_turn(tid)
         if row['status'] not in ACTIVE:return self.view(row)
         self.state(tid,'interrupt_requested')
-        conv=self.store.conversation(row['conversation_id'])
-        if conv['native_session'] and row['dispatch_state']!='pending':await self.runtime.abort(conv['native_session'],conv['directory'])
+        # The turn watcher owns native cancellation and permission reconciliation.
+        # A second abort racing a subsequent prompt can stop the wrong turn.
         self.schedule(tid)
         return self.view(self.store.turn(tid))
