@@ -50,6 +50,16 @@ artifact ID in checkpoint evidence, including reused artifacts. Rebind manifests
 and audits to the new manuscript/image bytes; partial outputs do not constitute
 a complete replacement packet.
 
+## Source-to-display review
+
+For quantitative drafting, substantive revision and manuscript/figure review on
+PathoReason, read `skills/baseline-comparison-writing/references/source-to-display-review.md`
+from the host checkout. Reconcile actual source fields with the revised prose,
+tables and rendered figures, including denominators, aggregation order, contrast
+and interval direction and numerical axes. Document locators and observed checks
+in existing comparison/figure/integrity records; a new SHA or preflight pass is
+not a fresh semantic review. Preserve existing author gates and frozen sources.
+
 ## Introduction and research rationale
 
 For result synthesis, manuscript planning, substantive drafting and review on

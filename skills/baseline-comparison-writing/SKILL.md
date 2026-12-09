@@ -33,6 +33,13 @@ scientific question with readable method names. Choose main text, supplements or
 internal provenance by scientific role and relevance, never by favorable direction
 or significance; retain claim-affecting negative results and replications.
 
+Before drafting or assessing quantitative results and figures, read
+[source-to-display review](references/source-to-display-review.md). Check the
+actual source fields, estimator/aggregation, cohort denominators, contrast and
+interval direction, numerical axes and prose against the rendered version.
+Record concrete source/manuscript locations in existing review checks; file,
+layout or preflight success alone cannot establish scientific consistency.
+
 ## When and how to apply
 
 - **Blueprint / synthesis:** identify the comparison question, comparator roles,

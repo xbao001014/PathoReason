@@ -35,6 +35,12 @@ python scripts/manuscript_figures.py check --project PROJECT --manuscript manusc
 
 ## 数据图布局
 
+定量图先按 [源结果到正文与成图的复核](../../baseline-comparison-writing/references/source-to-display-review.md)
+检查源定位、实际估计量、分区/分母、对照及差值/区间方向，再核对绘图输入、代码、
+实际点位和轴变换。不等距数值不能按数组位置等距画成连续线性轴；对数/断轴/分类轴
+按其声明的变换检查。图注说明已有误差条和重复单位。低维点表、绘图过程及科学
+内容核查记录沿用当前 figure_audit；几何、文件预检和科学核查的覆盖范围分别说明。
+
 在实际输出尺寸用渲染器测量文字边界。曲线配在险表时，让图表共享时间轴、范围与刻度，按真实时间定位计数。逐列检查计数中心与刻度的像素位置，给首末列留空。为标题、全局图例和分面标题分配独立高度，测量它们的边界是否相交。把布局检查结果和对应图件 SHA-256 纳入 `figure_audit`，再检查实际成图。Matplotlib 图可调用 `pathoreason.figure_layout.check_at_risk` 与 `check_text_clearance`，用实际渲染对象得到检查记录。来源核验与布局核验各自记录。
 
 模型计算图与结果条件自动核验见 [执行证据语义核验](semantic-validation.md)。在已有版本、链接和几何核验基础上，按宿主固定的语义契约核对主候选、必要输入、任务头、结果主键和估计量。

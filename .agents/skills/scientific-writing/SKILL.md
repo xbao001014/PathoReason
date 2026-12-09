@@ -29,6 +29,11 @@ For hosted result synthesis and substantive writing/review, read its
 main-text/supplement/provenance selection guidance. Group related comparisons and
 replications by scientific question; preserve opposing evidence and a mapping
 from readable method names to source runs in the existing evidence records.
+Read its `references/source-to-display-review.md` for quantitative drafting or
+review. Verify source values and definitions against each affected prose/table/
+figure location; distinguish estimator, denominator and contrast direction.
+Use existing consistency tools within their actual coverage and inspect rendered
+axes and captions; do not turn source-hash or layout success into a science pass.
 
 The accountable human authors control scientific decisions and final approval. AI is
 not an author, and generated fluency is never evidence [SW-S01, SW-S03].

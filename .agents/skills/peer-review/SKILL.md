@@ -52,6 +52,13 @@ renewing downstream approval; preserve previous files, hashes and decisions.
 
 ## Mandatory safety boundary
 
+For an authorized PathoReason-hosted manuscript/figure assessment, read the current
+checkout's `skills/baseline-comparison-writing/references/source-to-display-review.md`.
+Check actual source results and rendered displays; qualify prior integrity or
+preflight records by their coverage. Record demonstrated contradictions separately
+from missing information or optional presentation advice. This reference neither
+authorizes access outside the current review nor replaces the host author gates.
+
 Before reading or analyzing unpublished content:
 
 1. Confirm the user is authorized by the publisher, editor, author, or other material owner.
