@@ -21,6 +21,17 @@ def project_context(prompt):
     return json.loads(prompt.split('<project_context_json>\n',1)[1].split('\n</project_context_json>',1)[0])
 
 
+def test_current_deployment_reaches_prompt_without_rewriting_creation_snapshot(fixture):
+    s,_,_,_=fixture;s.config['api_port']=8631
+    study=create(s);path=Path(study.workspace)/'AGENTS.md';before=path.read_bytes()
+    s.config['api_port']=8641
+    prompt=s.formal.instructions(study.project_id,s.formal.record(study.project_id))
+    deployment=json.loads(prompt.split('<deployment_context_json>\n',1)[1].split('\n</deployment_context_json>',1)[0])
+    assert deployment['api_base']=='http://127.0.0.1:8641'
+    assert deployment['data_root']==str(s.data)
+    assert 'do not guess ports' in prompt and path.read_bytes()==before
+
+
 def test_creation_preserves_project_file_and_workspace_instructions(fixture):
     s,_,_,runtime=fixture
     study=create(s)

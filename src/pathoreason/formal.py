@@ -195,6 +195,8 @@ class Formal:
     def instructions(self,pid,record,project=None):
         project=project if project is not None else self.s.store.project(pid)
         project_context={k:project[k] for k in ['id','title','objective','revision']}
+        deployment_context={'repository':str(ROOT),'data_root':str(self.s.data),
+            'api_base':f"http://127.0.0.1:{self.s.config['api_port']}" if self.s.config.get('api_port') else None}
         source_display_ref=ROOT/'skills/baseline-comparison-writing/references/source-to-display-review.md'
         source_display_version=hashlib.sha256(source_display_ref.read_bytes()).hexdigest()
         research_scope_ref=ROOT/'skills/baseline-comparison-writing/references/research-to-paper-scope.md'
@@ -202,6 +204,13 @@ class Formal:
         return f'''# PathoReason real study workspace
 
 Project: {pid}. Workspace: {record['workspace']}.
+
+## Current deployment
+
+<deployment_context_json>
+{json.dumps(deployment_context,ensure_ascii=False)}
+</deployment_context_json>
+Use this deployment for platform HTTP calls and artifact registration. Addresses in historical documentation may belong to another deployment. scripts/study_io.py already reads the current checkout's settings; do not guess ports or copy a stable deployment's address. Use read/glob/grep for ordinary file inspection; combine necessary tabular checks into a small number of reviewable scripts.
 
 ## Project context
 
