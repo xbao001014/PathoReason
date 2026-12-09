@@ -24,6 +24,11 @@ reference and execute its comparator/protocol/quantitative-reporting review.
 Integrate the exact-version `baseline_review` into the manuscript integrity
 materials; merely naming comparison methods is insufficient. This hosted
 dependency does not apply to formatting-only work or authorize new experiments.
+For hosted result synthesis and substantive writing/review, read its
+`references/outcome-reporting.md` and apply its evidence interpretation and
+main-text/supplement/provenance selection guidance. Group related comparisons and
+replications by scientific question; preserve opposing evidence and a mapping
+from readable method names to source runs in the existing evidence records.
 
 The accountable human authors control scientific decisions and final approval. AI is
 not an author, and generated fluency is never evidence [SW-S01, SW-S03].

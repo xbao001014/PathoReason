@@ -184,6 +184,14 @@ Do not imply statistical significance without an appropriate paired analysis and
   and include it in the current integrity review. This applies to negative-result
   papers too; it does not require a new method or authorize additional experiments.
 - Structure Results around question → number → contrast → implication, not execution chronology.
+- For result synthesis, planning and substantive writing/review, read
+  `skills/baseline-comparison-writing/references/outcome-reporting.md` from the
+  PathoReason checkout (outside this host use the available evidence/reporting
+  guidance). Classify interpretation separately from execution status, group
+  related variants and replications by scientific question, and use readable
+  method names with an internal source mapping. Select manuscript locations by
+  scientific role, preserving unfavorable and claim-changing evidence; record
+  dispositions in the existing argument and exact-version comparison review.
 - State what the study implemented and observed before discussing limitations. Avoid apologetic repetition, but never strengthen a claim beyond its evidence.
 - Unless the work is explicitly a third-party reanalysis, review, replication,
   or commentary, narrate the current method and experiments as the authors'

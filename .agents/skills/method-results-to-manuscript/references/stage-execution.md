@@ -52,6 +52,13 @@ a complete replacement packet.
 
 ## Introduction and research rationale
 
+For result synthesis, manuscript planning, substantive drafting and review on
+PathoReason, read `skills/baseline-comparison-writing/references/outcome-reporting.md`.
+Apply its interpretation, placement and readable-name guidance in the existing
+argument, figure plan and comparison review. A technical failure is not a negative
+scientific result; null or contrary results are not automatically supplementary.
+Review the actual disposition and version, not just whether the file was loaded.
+
 For predictive/model-comparison manuscripts explicitly execute
 `baseline-comparison-writing`, including negative-result studies. Integrate its
 comparison inventory with the literature and argument materials below, rather

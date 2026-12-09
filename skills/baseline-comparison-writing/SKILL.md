@@ -25,6 +25,14 @@ screening/reference tables, innovation controls and final validation have distin
 purposes. Follow the author's intended use while checking actual selection
 provenance; an execution exposure counter alone is not a scientific verdict.
 
+For result synthesis, planning, drafting and scientific review, also read
+[outcome interpretation and reporting](references/outcome-reporting.md). Distinguish
+observed benefit, no detected gain, evidence bounding meaningful gain, inconclusive
+or conflicting findings, and uninterpretable/failed comparisons. Organize by
+scientific question with readable method names. Choose main text, supplements or
+internal provenance by scientific role and relevance, never by favorable direction
+or significance; retain claim-affecting negative results and replications.
+
 ## When and how to apply
 
 - **Blueprint / synthesis:** identify the comparison question, comparator roles,
@@ -158,7 +166,10 @@ Include:
 
 Required check IDs: `comparator_rationale`, `protocol_comparability`,
 `selection_provenance`, `quantitative_reporting`, `literature_positioning`,
-`ablation_distinction`, `claim_calibration`. Assess applicability by manuscript
+`ablation_distinction`, `claim_calibration`, `outcome_interpretation`,
+`reporting_selection`, `reader_facing_organization`. Use the outcome-reporting
+reference for the last three checks; reuse the existing inventory and report.
+Assess applicability by manuscript
 content, not by whether the author has used the word baseline. A method claim
 without comparison evidence is a gap, not a not-applicable pass.
 
