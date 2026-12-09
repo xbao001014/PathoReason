@@ -48,8 +48,9 @@ def launch_command(command,config,control,root,python):
     if not sys.platform.startswith('linux') or not unshare:raise RuntimeError('native_dns_namespace_unavailable')
     path=Path(control)/'opencode-resolv.conf'
     atomic_private(path,resolver_document(Path('/etc/resolv.conf').read_text(),fallback).encode())
+    # Receive later host NAS mounts without propagating the private resolver outward.
     # Keep the host UID/GID. Mount capability exists only until the resolver is bound.
-    return [unshare,'--user','--map-current-user','--keep-caps','--mount','--propagation','private',str(python),str(Path(root)/'scripts/native_dns_exec.py'),'--resolv-file',str(path),'--parent-user-ns',str(Path('/proc/self/ns/user').readlink()),'--parent-mount-ns',str(Path('/proc/self/ns/mnt').readlink()),'--',*command]
+    return [unshare,'--user','--map-current-user','--keep-caps','--mount','--propagation','slave',str(python),str(Path(root)/'scripts/native_dns_exec.py'),'--resolv-file',str(path),'--parent-user-ns',str(Path('/proc/self/ns/user').readlink()),'--parent-mount-ns',str(Path('/proc/self/ns/mnt').readlink()),'--',*command]
 
 
 def private_namespaces(parent_user,parent_mount):
