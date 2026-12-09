@@ -7,12 +7,19 @@ def http_failure(exc,fallback='bridge_request_failed'):
     try:detail=json.loads(exc.read(65536)).get('detail')
     except (ValueError,AttributeError):return result
     if isinstance(detail,str) and re.fullmatch(r'[a-zA-Z0-9_.:-]{1,300}',detail):result['error']=detail
+    elif isinstance(detail,str):
+        # Located business failures append paths or values after the code. Keep
+        # the actionable code without echoing that potentially sensitive suffix.
+        prefix=re.match(r'^([a-z][a-z0-9]*(?:_[a-z0-9]+)+):(?:\s|$)',detail)
+        if prefix and len(prefix[1])<=100:result['error']=prefix[1]
     elif isinstance(detail,list):
         result['error']='invalid_request_fields'
         result['issues']=[{'loc':e.get('loc',[]),'type':e.get('type','invalid')} for e in detail[:10] if isinstance(e,dict)]
     if result['error']=='publish_result_area_required':
         result['next']='Publish a non-sensitive result or summary under outputs/, figures/ or manuscript/. The registered training plan remains available in Training; do not move or overwrite its source to hide this failure.'
     hints={
+        'figure_registered_file_mismatch':'The figure artifact and manifest must bind the same project-relative path and SHA. Identical bytes copied to a new path do not inherit the old artifact identity. Reuse the registered original path and ID, or register the new copy and update its manifest binding; preserve the prior version.',
+        'manuscript_table_arithmetic_mismatch':'An explicitly labelled table difference contradicts its source columns beyond display rounding. Run the typed manuscript preflight check to locate the cell, then correct the formula label or the displayed difference from the original results. Do not change source measurements.',
         'training_revision_conflict':'Inspect the SAME experiment and use its latest revision, including changes made by pilot_prepare, pilot_freeze or execute. Distinguish experiment revision, graph revision and loop revision. Reconcile a dispatched run before retrying; do not replace experiments, repeat training or request new approval merely for a stale revision.',
         'graph_control_candidate_overlap':'A control cannot include any candidate comparison unit from the same experiment. Use exact, disjoint experiment/unit identities with completed hash-bound receipts and matched seed/split slots. A different unit name alone does not prove a valid scientific control.',
         'graph_control_experiment_required':'matched_controls.experiment must reference an actual experiment; put its exact control unit IDs in unit_ids. Controls may share an experiment with the candidate only when their units do not overlap.',

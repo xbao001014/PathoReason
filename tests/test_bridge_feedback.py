@@ -42,6 +42,22 @@ def test_turn_authority_feedback_corrects_credentials_without_replacing_research
     assert 'without creating replacement experiments' in result['next']
 
 
+@pytest.mark.parametrize('code', ['figure_registered_file_mismatch',
+                                  'manuscript_table_arithmetic_mismatch'])
+def test_located_manuscript_failure_keeps_code_without_sensitive_suffix(code):
+    result=http_failure(error({'detail':code+': 1 /private/PRIVATE_GRANT/figure.png'}),
+                        'guidance_failed')
+    assert result['error']==code and result['http_status']==422
+    assert result['next']
+    assert 'PRIVATE_GRANT' not in json.dumps(result)
+
+
+def test_free_text_before_colon_is_not_an_error_code():
+    result=http_failure(error({'detail':'private grant: PRIVATE_GRANT'}),'guidance_failed')
+    assert result['error']=='guidance_failed'
+    assert 'PRIVATE' not in json.dumps(result)
+
+
 @pytest.mark.parametrize('code,phrase',[
     ('training_revision_conflict','SAME experiment'),
     ('graph_control_candidate_overlap','disjoint'),

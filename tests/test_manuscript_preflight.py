@@ -93,3 +93,25 @@ def test_numeric_uses_manifest_captions_without_reading_incidental_files(
         assert 'abstract' in places and 'caption' in places
         await s.close()
     asyncio.run(case())
+
+
+def test_preflight_checks_published_figure_path_binding(fixture, monkeypatch):
+    from test_manuscript_figures import candidate
+
+    async def case():
+        s, _r, v, cid, tid, _body = await setup(fixture)
+        root = Path(v.workspace)
+        _, manifest, body = candidate(root)
+        (root / 'manuscript').mkdir(exist_ok=True)
+        (root / 'manuscript/draft.md').write_bytes(body)
+        (root / 'manuscript/manifest.json').write_text(json.dumps(manifest))
+        monkeypatch.setattr(s.store, 'artifact', lambda aid, pid: {
+            'sha256': manifest['figures'][0]['sha256'],
+            'source_ref': {'resource_id': 'previous-version/figure.svg'}})
+        result = s.manuscript_preflight.call(_input(
+            s, tid, operation='check', manuscript='manuscript/draft.md',
+            manifest='manuscript/manifest.json'))
+        assert result['status'] == 'blocked'
+        assert 'figure_registered_file_mismatch' in result['error']
+        await s.close()
+    asyncio.run(case())

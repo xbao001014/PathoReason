@@ -23,7 +23,7 @@ from .manuscript_figures import check_figures
 from .manuscript_panel_render import panel_render_status
 from .manuscript_semantics import _raw_round_values, contract_ref, expected
 from .permission_settings import PermissionSettings, formal_rules
-from .persistence import Conflict
+from .persistence import Conflict, Missing
 from .study_io import workspace
 
 Operation = Literal['check', 'numeric', 'status']
@@ -151,8 +151,25 @@ class ManuscriptPreflight:
             manifest = json.loads(manifest_path.read_bytes())
             reference = contract_ref(self.s, pid)
             try:
+                # Early drafts may not have published figures yet. Once all
+                # declared IDs exist, use the same path/hash binding as the
+                # author gate instead of reporting a misleading file-only pass.
+                registered = {}
+                ids = manifest.get('artifact_ids', []) if isinstance(manifest, dict) else []
+                for ident in ids if isinstance(ids, list) else []:
+                    if not isinstance(ident, str):
+                        registered = None
+                        break
+                    try:
+                        art = self.s.store.artifact(ident, pid)
+                    except Missing:
+                        registered = None
+                        break
+                    registered[ident] = (
+                        (art.get('source_ref') or {}).get('resource_id'), art['sha256'])
                 report = check_figures(
                     root, body.manuscript, draft, manifest,
+                    registered=registered,
                     semantic_contract=reference,
                     review_scope={'data_root': self.s.config['data_root'],
                                   'project_id': pid})
@@ -165,7 +182,8 @@ class ManuscriptPreflight:
                     result['next'] = hint
                 return result
             return {'status': report.get('status', 'passed'), 'operation': 'check',
-                    'project_id': pid, 'report': report}
+                    'project_id': pid, 'report': report,
+                    'artifact_bindings_checked': registered is not None}
         if body.operation == 'numeric':
             if not body.manuscript:
                 raise ValueError('manuscript_preflight_numeric_path_required')
