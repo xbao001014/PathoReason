@@ -72,6 +72,14 @@ research ownership, not pronoun frequency.
 
 ## Missing information and limitations
 
+Scale the account to the actual research question. For an applied improvement
+study, make the baseline, implemented changes, experiments and measured findings
+easy to identify. A complete explanation of every gain, biological mechanism or
+clinical application is necessary only if the manuscript makes that claim.
+Judge factual errors separately from uncertainty and optional extensions.
+Do not transform an observed strategy comparison into a list of everything the
+study did not establish. Preserve the uncertainty that changes its interpretation.
+
 Do not expose a file gap as manuscript prose. Put the exact missing field,
 source conflict, requested answer, and workflow impact in
 `unresolved_author_inputs.md` or the relevant integrity report.
@@ -139,6 +147,14 @@ Reference: [Adkid-Zephyr/anti-defensive-writing-Skill](https://github.com/Adkid-
 - **Review:** distinguish a factual correction from a request for clearer prose. A reviewer caveat belongs at the claim it qualifies, not automatically in every section.
 - **Revision:** perform a whole-manuscript semantic pass after scientific revisions. Consolidate repeated denials of novelty, superiority, validity or clinical utility. Keep concise exploratory status in standalone abstract/conclusion when needed, and the full methodological limitations in their appropriate section. No ban or quota on words such as exploratory, not, only or limitation.
 - **Final integrity:** check that style edits retained all material disclosures, adverse results, numbers and claim boundaries. Do not reintroduce redundant disclaimers to demonstrate that the audit ran.
+
+Read the Abstract, opening Results, Discussion and Conclusion together. The
+reader should be able to state what was implemented, what was found and why it
+is useful within the examined setting. If all that survives is a collection of
+denials, revise the narrative while retaining the relevant evidence and limits.
+There is no requirement to repeat the same test-use count or lack of independent
+confirmation in every paragraph/caption. Record detailed accounting in sidecars
+and the actual scientific use history in Methods.
 
 Examples (illustrative, never replacement scientific evidence):
 - Prefer “The full model yielded AUROC X versus Y for the control” to apologizing for the comparison or asserting that it invalidates the entire method.

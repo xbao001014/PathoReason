@@ -56,3 +56,5 @@
 研究项目新建入口与论文起点模式：见 [创建体验](p5/PROJECT_SPACE_EXPERIENCE.md#2026-11-30统一新建研究项目) 和 [论文驱动研究设计与 P0 实施](p5/PAPER_GUIDED_RESEARCH.md)。
 
 平台公共修复、应用受控重载与原目标自动接续：见 [平台维护闭环](p5/PLATFORM_MAINTENANCE.md)。
+
+阶段成果消化、有限创新论文的适度论证与内部评议：见 [交接与写作范围审计](p5/RESEARCH_SYNTHESIS_SCOPE.md)。

@@ -59,6 +59,25 @@ def decision(s,cid,action='approve',**kw):
     value.update(kw);return ReviewDecision(**value)
 
 
+def test_review_does_not_require_invented_limitations_but_keeps_real_blockers(fixture):
+    async def case():
+        s,r,v,cid,tid,body=await setup(fixture)
+        request_review(s,v,cid,tid);await finish(s,r,tid)
+        await s.manuscripts.decide(cid,decision(s,cid))
+        await s.goals.tick();tid=s.store.turns(cid)[-1]['id'];await accepted(s,tid)
+        request_review(s,v,cid,tid,key_limitations=[],audit_status='blocked',
+                       issues=[{'id':'numeric_conflict','finding':'Two current tables disagree',
+                                'blocking':True,'resolved':False}])
+        await finish(s,r,tid)
+        view=s.manuscripts.view(cid)
+        assert view['pending']['request']['key_limitations']==[]
+        with pytest.raises((Conflict,ValueError)):
+            await s.manuscripts.decide(cid,decision(s,cid))
+        assert s.manuscripts.view(cid)['gate']=='draft'
+        await s.close()
+    asyncio.run(case())
+
+
 def test_five_author_gates_then_stage_delivery_preserve_budget_history_and_versions(fixture):
     async def case():
         s,r,v,cid,tid,body=await setup(fixture);gid=s.goals.view(cid).id;limits=s.formal.view(v.project_id).budget.model_dump()

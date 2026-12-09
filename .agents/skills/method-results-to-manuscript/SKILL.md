@@ -47,6 +47,15 @@ renewing downstream approval; preserve previous files, hashes and decisions.
 
 Convert author-controlled methodology and experiment artifacts into a publication-oriented manuscript without changing the underlying scientific record. This skill is a mid-entry workflow: the research object or model and at least some results already exist.
 
+On PathoReason, read the checkout's
+`skills/baseline-comparison-writing/references/research-to-paper-scope.md`.
+Match the paper to the author's intended depth: a baseline with a small number
+of implemented improvements and empirical comparisons can be a complete applied
+or exploratory contribution. Full mechanism attribution, a new theory, external
+validation and clinical deployment are not universal drafting prerequisites.
+Describe the implemented contribution and observed findings directly, including
+unfavorable results; require stronger evidence only for claims that need it.
+
 If the user has only a broad topic or interest, stop and route to `academic-research-suite` deep-research `socratic` mode. Do not invent a method, dataset, or result merely to satisfy a manuscript request.
 
 ## First actions
@@ -120,11 +129,16 @@ use its explicit kind, question, models and claim boundaries. For pathology figu
 prognosis and model-comparison studies do not require promoting a new method;
 their primary figure explains the study design and evaluation. Exploratory-method
 studies require an implemented mechanism figure. Keep negative results. The
-method-only rules below continue to govern legacy `paper_subject.json` inputs;
+method-only rules below continue to govern explicit legacy `paper_subject.json` inputs;
 do not reinterpret or rewrite an existing contract. Use the host's
 `pathology-figures` skill for evidence-bound figures and actual image insertion.
 
-When the inputs come from an automated method search, baseline sweep, or
+The following legacy promotion gate applies only when an explicit method-only
+source contract is in force. In the hosted workflow, use the author-approved
+blueprint and current research subject; do not demand a second promotion contract
+or convert an applied improvement study into a full mechanism proof.
+
+When those legacy method-only inputs come from an automated method search, baseline sweep, or
 innovation workflow, require an explicit author-controlled paper-subject
 contract before planning or drafting the manuscript. The contract must name
 the promoted method and its stable identifier, define the final component
@@ -170,7 +184,13 @@ Classify every reported performance result before writing:
 - `external_locked`: independent external evaluation untouched during development.
 - `unknown`: provenance insufficient; do not promote the result to confirmatory language.
 
-A fixed epoch does not restore an unbiased test set if the test set was previously inspected. Preserve the strongest applicable limitation in the Abstract, Methods, Results, Limitations, Conclusion, and table/figure captions where the result is central.
+A fixed epoch does not restore an untouched test set after prior inspection.
+Describe actual test use and selection provenance accurately. Give the full
+account in Methods and the relevant limitation in Discussion; keep the concise
+qualification needed for standalone Abstract/Conclusion claims. Repeat it in a
+result or caption only when needed to interpret that particular comparison.
+Do not require the same strongest disclaimer in every section or infer adaptive
+selection from dispatch counts alone. See the host's evidence-roles guidance.
 
 Do not imply statistical significance without an appropriate paired analysis and uncertainty estimate. Do not compare only point estimates when the project record contains seed, fold, bootstrap, or interval information.
 
@@ -223,7 +243,11 @@ Do not imply statistical significance without an appropriate paired analysis and
   before the fresh final-integrity check. Save
   `05_review_revision/reader_facing_voice_report.json`; a failed report blocks
   M7 freeze until each hit is corrected or contextually adjudicated.
-- Formatting, DOCX/PDF conversion, and journal adaptation happen only after the scientific content and target venue are confirmed.
+- Final typesetting uses the author-approved scientific content. A general
+  internal manuscript/PDF can use a stated neutral format while the target venue
+  is undecided; journal adaptation and submission-specific declarations wait for
+  the actual venue and author facts. Missing venue information does not block an
+  internal final paper or authorize invented declarations.
 
 ## Skill coordination
 

@@ -52,6 +52,27 @@ renewing downstream approval; preserve previous files, hashes and decisions.
 
 ## Mandatory safety boundary
 
+### Author-requested internal assessment on PathoReason
+
+When the material is the current user's own project and the host requests an
+internal model-assisted assessment, that author request establishes the review
+scope. Use the host's integrity, claim/evidence and author-decision records;
+do not invent a journal invitation, editor approval or a human reviewer identity.
+An undecided target venue does not block this internal review. The editorial
+intake/venue-policy workflow below applies to an assigned confidential external
+review, not as an additional gate for the author's own working manuscript.
+Confidentiality, truthful attribution and the actual host author gates still apply.
+
+Read the checkout's
+`skills/baseline-comparison-writing/references/research-to-paper-scope.md`.
+Assess the claims actually made at the intended research depth. Separate factual
+corrections, claim-specific limitations and optional strengthening suggestions.
+Do not demand exhaustive mechanism attribution, a universal-best method or new
+experiments for a bounded baseline-improvement paper. Point to a concrete claim
+and evidence when an omission would mislead; otherwise mark the extension as
+non-blocking. A direct quantitative account of completed research is part of
+quality, including when some comparisons show no gain.
+
 For an authorized PathoReason-hosted manuscript/figure assessment, read the current
 checkout's `skills/baseline-comparison-writing/references/source-to-display-review.md`.
 Check actual source results and rendered displays; qualify prior integrity or

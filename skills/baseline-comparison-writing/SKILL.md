@@ -12,6 +12,14 @@ do not require a novel winning model. This skill writes and checks evidence; it
 does not authorize experiments, additional computation, author approval or a
 change of research subject.
 
+Read [research-to-paper scope](references/research-to-paper-scope.md) for
+substantive synthesis, writing and internal assessment. Match attribution and
+review depth to the author's research aim. An applied baseline improvement can
+be reported as an implemented strategy and empirical finding without a complete
+causal account; scope limits affect the corresponding claim, not the existence
+or value of the whole study. Digest relevant upstream findings and corrections
+in existing facts/argument records before reusing an inherited interpretation.
+
 Read [references/paper-patterns.md](references/paper-patterns.md) before first
 use. These primary-paper examples motivate writing choices, not a mandatory list
 of models or citations for every disease. Reuse the guidance while it remains in

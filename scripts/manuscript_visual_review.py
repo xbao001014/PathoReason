@@ -52,7 +52,7 @@ from pathoreason.manuscript_visual_review import (
     REVIEW_SCHEMA, STATE_SCHEMA, FAILURE_SCHEMA, HOST, PROTOCOL_VERSION,
     attest, build_request_binding, check_review, check_request_binding,
     review_prompt_sha256, blind_read_instruction, comparison_instruction, host_key,
-    default_vision_model, unpack_comparison, native_attachment_summary,
+    default_vision_model, project_vision_settings, unpack_comparison, native_attachment_summary,
     resolve_preview_size, state_attestation, verify_state, verify_attestation,
     caption_sha256,
 )
@@ -215,6 +215,7 @@ def _state_for(bind, phase, **extra):
         "prompt_sha256": bind["prompt_sha"],
         "protocol": PROTOCOL_VERSION,
         "model": bind["model"],
+        "provider_id": bind.get("provider_id"),
         "source_conversation": bind["source_conversation"],
         "source_turn": bind["source_turn"],
         "caption_sha256": bind.get("caption_sha256"),
@@ -258,6 +259,7 @@ def _state_matches(state, bind):
             and state.get("prompt_sha256") == bind["prompt_sha"]
             and state.get("protocol") == PROTOCOL_VERSION
             and state.get("model") == bind["model"]
+            and state.get("provider_id") == bind.get("provider_id")
             and state.get("source_conversation") == bind["source_conversation"]
             and state.get("source_turn") == bind["source_turn"]
             and state.get("caption_sha256") == bind.get("caption_sha256"))
@@ -324,18 +326,21 @@ async def _reconciled(result, runtime, state):
 
 async def run_review(cfg, root, figure, image, mime, graph, image_digest, prompt_sha,
                      dimensions, destination, data_root, source_conversation, source_turn,
-                     caption=None):
+                     caption=None, graph_digest=None):
     from pathoreason.service import Service
     service = Service()
     runtime = service.runtime
+    if cfg.get('_provider_id'):
+        runtime.config=cfg
     model = default_vision_model(cfg)
     if not model:
         raise ValueError("visual_review_text_only_model: no image-capable model configured")
 
     bind = {
-        "image_digest": image_digest, "graph_digest": hashlib.sha256(
+        "image_digest": image_digest, "graph_digest": graph_digest or hashlib.sha256(
             json.dumps(graph, sort_keys=True).encode()).hexdigest(),
         "prompt_sha": prompt_sha, "model": model,
+        "provider_id":cfg.get('_provider_id'),
         "source_conversation": source_conversation, "source_turn": source_turn,
         "caption_sha256": caption_sha256(caption) if caption is not None else None,
     }
@@ -393,7 +398,7 @@ async def run_review(cfg, root, figure, image, mime, graph, image_digest, prompt
                     break
                 if any(m.get("info", {}).get("error") and m["info"].get("parentID") == blind_id
                        for m in messages):
-                    raise RuntimeError("visual_review_stage_failed")
+                    raise _native_stage_error(messages,blind_id)
                 await asyncio.sleep(0.5)
             if text is None:
                 raise TimeoutError("visual_review_stage_timeout")
@@ -489,8 +494,16 @@ async def _run_stage(runtime, session, directory, message_id, model, bind, parts
             return text, messages
         if any(m.get("info", {}).get("error") and m["info"].get("parentID") == message_id
                for m in messages):
-            raise RuntimeError("visual_review_stage_failed")
+            raise _native_stage_error(messages,message_id)
     raise TimeoutError("visual_review_stage_timeout")
+
+
+def _native_stage_error(messages,message_id):
+    from pathoreason.provider_errors import provider_error_code
+    errors=[m['info']['error'] for m in messages if m.get('info',{}).get('parentID')==message_id
+            and m['info'].get('error')]
+    code=next((provider_error_code(error) for error in errors if provider_error_code(error)),None)
+    return RuntimeError('visual_review_'+code if code else 'visual_review_stage_failed')
 
 
 def _summarize_attachments(messages):
@@ -580,6 +593,8 @@ def _rebuild_cached_request(destination, review, bind, data_root):
         review["prompt_sha256"], review["model"], "multimodal",
         review.get("context_version", "isolated-fresh-session/1"),
         drafting_conversation=bind["source_conversation"], drafting_turn=bind["source_turn"])
+    if review.get('provider_id'):
+        request['provider_id']=review['provider_id']
     # The rebuilt request must satisfy the same check the gate runs.
     check_request_binding(request, review)
     _write(destination, "review-request.json", request)
@@ -587,7 +602,7 @@ def _rebuild_cached_request(destination, review, bind, data_root):
 
 
 def _validate_cached(destination, existing_review, image_digest, graph_digest, prompt_sha,
-                     model, data_root, source_conversation, source_turn, caption=None):
+                     model, data_root, source_conversation, source_turn, caption=None,provider_id=None):
     """Verify a cached final report before short-circuiting; returns (ok, status).
 
     A cached report is only reused when it also binds the same caption (caption_sha256).
@@ -607,6 +622,8 @@ def _validate_cached(destination, existing_review, image_digest, graph_digest, p
         return False, "blocked"
     if existing_review.get("model") != model:
         return False, "blocked"
+    if provider_id is not None and existing_review.get('provider_id')!=provider_id:
+        return False,'blocked'
     caption_digest = caption_sha256(caption) if caption is not None else None
     if existing_review.get("caption_sha256") != caption_digest:
         return False, "blocked"
@@ -615,7 +632,7 @@ def _validate_cached(destination, existing_review, image_digest, graph_digest, p
 
 
 async def _main(args):
-    cfg = settings()
+    cfg = project_vision_settings(settings(),args.project,args.source_turn)
     data_root = cfg["data_root"]
     root = workspace(args.project, cfg)
     image, mime, dimensions, image_digest, graph, graph_digest, generation, prompt_sha = \
@@ -642,12 +659,14 @@ async def _main(args):
         nonce, "pending", image_digest, graph_digest, prompt_sha,
         model, "multimodal", "isolated-fresh-session/1",
         drafting_conversation=args.source_conversation, drafting_turn=args.source_turn)
+    if cfg.get('_provider_id'):
+        request_binding['provider_id']=cfg['_provider_id']
 
     existing_review = _load_review(destination)
     if existing_review is not None:
         valid, status = _validate_cached(
             destination, existing_review, image_digest, graph_digest, prompt_sha,
-            model, data_root, args.source_conversation, args.source_turn, caption)
+            model, data_root, args.source_conversation, args.source_turn, caption,cfg.get('_provider_id'))
         if valid:
             # Cache reuse must preserve the request the signed review was issued
             # against. Never overwrite it with a fresh nonce/`pending` session.
@@ -660,6 +679,7 @@ async def _main(args):
                 bind = {
                     "image_digest": image_digest, "graph_digest": graph_digest,
                     "prompt_sha": prompt_sha, "model": model,
+                    "provider_id":cfg.get('_provider_id'),
                     "source_conversation": args.source_conversation,
                     "source_turn": args.source_turn,
                     "caption_sha256": caption_sha256(caption) if caption is not None else None,
@@ -685,7 +705,7 @@ async def _main(args):
     try:
         result = await run_review(cfg, root, args.figure, image, mime, graph,
                                   image_digest, prompt_sha, dimensions, destination,
-                                  data_root, args.source_conversation, args.source_turn, caption)
+                                  data_root, args.source_conversation, args.source_turn, caption,graph_digest=graph_digest)
     except Exception as exc:
         _write(destination, "review-request.json", request_binding)
         _write(destination, "failure-receipt.json", {
@@ -709,12 +729,16 @@ async def _main(args):
         nonce, native_session, image_digest, graph_digest, prompt_sha,
         model, "multimodal", "isolated-fresh-session/1",
         drafting_conversation=args.source_conversation, drafting_turn=args.source_turn)
+    if cfg.get('_provider_id'):
+        request_binding['provider_id']=cfg['_provider_id']
 
     review = _build_review(
         nonce, model, native_session, image_digest, graph_digest, prompt_sha,
         dimensions, result["message_id_observation"], result["message_id_comparison"],
         result["observations"], result["comparison"], result["native_attachments"],
         result["usage"], caption)
+    if cfg.get('_provider_id'):
+        review['provider_id']=cfg['_provider_id']
 
     nodes, edges = graph_parts(graph)
     ok, errors = evaluate_comparison(review, nodes, edges, dimensions[0], dimensions[1])
@@ -729,6 +753,7 @@ async def _main(args):
     done_state = _sign_state(_state_for(
         {"image_digest": image_digest, "graph_digest": graph_digest,
          "prompt_sha": prompt_sha, "model": model,
+         "provider_id":cfg.get('_provider_id'),
          "source_conversation": args.source_conversation, "source_turn": args.source_turn,
          "caption_sha256": caption_sha256(caption) if caption is not None else None},
         "done", native_session=native_session, directory=result["directory"],

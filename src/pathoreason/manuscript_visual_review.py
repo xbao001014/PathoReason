@@ -96,10 +96,41 @@ def vision_models(config):
 
 def default_vision_model(config):
     models = vision_models(config)
+    preferred = config.get('provider', {}).get('model')
+    if preferred in models:
+        return preferred
     for candidate in ("deepseek-flash", "deepseek-v4.1-flash"):
         if candidate in models:
             return candidate
     return models[0] if models else None
+
+
+def project_vision_settings(config, project_id, source_turn=None):
+    """Honor the originating project's route without changing any selection.
+
+    A source turn binds the already-selected provider/model. Without one, use the
+    current project selection. Never silently fall back to a different account.
+    """
+    if not (config.get('project_routing_enabled') and config.get('provider_profiles_enabled')):
+        return config
+    import sqlite3
+    from pathlib import Path
+    from .provider_config import scoped_settings
+    database=Path(config['data_root'])/'state/pathoreason.sqlite3'
+    with sqlite3.connect(database.resolve().as_uri()+'?mode=ro',uri=True) as db:
+        if source_turn:
+            row=db.execute('SELECT project_id,document FROM turns WHERE id=?',(source_turn,)).fetchone()
+            if not row or row[0]!=project_id:
+                raise ValueError('visual_review_source_project_mismatch')
+            selected=json.loads(row[1])['model']
+            provider,model=selected['provider'],selected['model']
+        else:
+            row=db.execute('SELECT document FROM project_model_selections WHERE project_id=?',(project_id,)).fetchone()
+            selected=json.loads(row[0]) if row else {}
+            provider=selected.get('provider_id',config['provider']['id'])
+            model=selected.get('model',config['provider']['model'])
+    scoped=scoped_settings(config,provider)
+    return {**scoped,'provider':{**scoped['provider'],'model':model}}
 
 
 def build_request_binding(nonce, review_session_id, image_sha256, graph_sha256,
@@ -135,6 +166,8 @@ def check_request_binding(request, receipt, drafting_identity=None):
         raise ValueError("visual_review_request_identity_missing")
     if request.get("vision_capability") != "multimodal":
         raise ValueError("visual_review_text_only_model")
+    if request.get('provider_id') is not None and request['provider_id']!=receipt.get('provider_id'):
+        raise ValueError('visual_review_receipt_provider_mismatch')
     if (receipt.get("nonce") != nonce or receipt.get("review_session_id") != session):
         raise ValueError("visual_review_receipt_request_mismatch")
     bound = request.get("bound")

@@ -3,6 +3,16 @@
 The host's current author gate remains authoritative. These are work dependencies,
 not new author approvals. Execute inline using the configured research Agent.
 
+For hosted work read the checkout's
+`skills/baseline-comparison-writing/references/research-to-paper-scope.md`.
+The dependency table is conditional on the work actually performed. A narrow
+prose/label correction does not restart literature discovery, all statistical
+checks or conceptual image generation. Reuse exact-version verified unchanged
+materials and record that reuse; recheck changed claims, sources and displays.
+An applicable dependency must be completed, but an unrelated checklist item is
+not a blocker. Internal author-requested assessment uses the host's evidence and
+author gates, not an invented editorial invitation or target-journal intake.
+
 ## Required dependencies by work
 
 | Work | Explicitly load | Read and execute | Observable output |

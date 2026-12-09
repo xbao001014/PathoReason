@@ -4,7 +4,7 @@ import json
 
 def provider_error_code(error):
     text=(error if isinstance(error,str) else json.dumps(error,ensure_ascii=False,default=str))[:32768].lower()
-    if any(term in text for term in ('insufficient_quota','exceeded your current quota','quota_exceeded','quota exceeded','allocationquota','arrearage')):
+    if any(term in text for term in ('insufficient_quota','insufficient balance','exceeded your current quota','quota_exceeded','quota exceeded','allocationquota','arrearage')):
         return 'runtime_provider_quota_exceeded'
     if any(term in text for term in ('rate_limit_exceeded','rate limit','too many requests','throttling','requests per minute','tokens per minute')):
         return 'runtime_provider_rate_limited'
