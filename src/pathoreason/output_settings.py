@@ -22,7 +22,7 @@ class TurnOutputView(BaseModel):
     source: str = 'unavailable'
 
 
-def configured_options(config=None):
+def _configured_profiles(config=None):
     configured=json.loads((ROOT/'config/output-limits.json').read_text())
     from .provider_config import native_config
     native=native_config(config)['provider']
@@ -44,8 +44,12 @@ def configured_options(config=None):
             p=models.get(profile_name(model,limit),{})
             if limit!=default and p.get('id')==model and p.get('limit',{}).get('output')==limit:
                 choices.append(limit)
-        result.append(OutputOptions(model=model,default=default,choices=sorted(set(choices)),capability_max_tokens=entry['capability_max_tokens']))
+        result.append((OutputOptions(model=model,default=max(choices),choices=sorted(set(choices)),capability_max_tokens=entry['capability_max_tokens']),default))
     return result
+
+
+def configured_options(config=None):
+    return [option for option,_ in _configured_profiles(config)]
 
 
 def profile_name(model,limit):
@@ -53,10 +57,11 @@ def profile_name(model,limit):
 
 
 def validate_output(model,limit,config=None):
-    option=next((o for o in configured_options(config) if o.model==model),None)
+    matched=next(((o,base) for o,base in _configured_profiles(config) if o.model==model),None)
+    option,base=matched if matched else (None,None)
     if type(limit) is not int or not option or limit not in option.choices:
         raise ValueError('output_limit_not_supported')
-    return model if limit==option.default else profile_name(model,limit)
+    return model if limit==base else profile_name(model,limit)
 
 
 async def turn_output(service,tid):

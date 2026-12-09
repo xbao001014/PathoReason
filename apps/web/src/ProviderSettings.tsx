@@ -3,7 +3,7 @@ import {modelDisplayName} from './modelNames';
 import {useEffect,useRef,useState} from 'react';
 import {ComposerSelect} from './ComposerSelect';
 import {statusTone} from './status';
-import type {PoolView,ProviderSettingsView,RuntimeStatus} from './generated';
+import type {PoolView,ProviderSettingsView,RuntimeStatus,OutputOptions} from './generated';
 import './provider-settings.css';
 
 const messages:Record<string,string>={provider_switch_busy:'有正在执行的任务或未处理的工具审批，请先完成或暂停任务、处理审批后再切换。',
@@ -47,7 +47,7 @@ export function ProviderPanel({runtime,onApplied,selection}:{selection:ModelSele
    <h3>当前项目</h3><p className="provider-hint">选择用于后续回合，已提交回合保留原接口与参数。</p>
    <div className="provider-field"><span>接口与模型</span><ComposerSelect label="当前项目接口与模型" variant="form" includeGroupInValue value={synced.provider_id+'/'+synced.model} disabled={selection.busy||busy} options={synced.provider_profiles!.flatMap(p=>p.models.map(m=>({value:p.id+'/'+m,label:modelDisplayName(m),group:p.title,disabled:!p.credential_present,description:p.credential_present?undefined:'尚未配置 Key'})))} onChange={v=>{const [provider,...parts]=v.split('/');void selection.change({provider_id:provider,model:parts.join('/')}).catch(e=>setError(e.message));}}/></div>
    <div className="provider-field"><span>思考强度</span><ComposerSelect label="项目思考强度" variant="form" value={synced.reasoning_effort} disabled={selection.busy||busy} options={(effortOption?.efforts||[]).map(v=>({value:v,label:({none:'关闭思考',low:'低',high:'高',max:'最高'})[v]}))} onChange={v=>void selection.change({model:synced.model,reasoning_effort:v as 'none'|'low'|'high'|'max'}).catch(e=>setError(e.message))}/></div>
-   <div className="provider-field"><span>单次输出上限</span><ComposerSelect label="项目输出上限" variant="form" value={String(synced.output_limit_tokens)} disabled={selection.busy||busy} options={(outputOption?.choices||[]).map(v=>({value:String(v),label:(v/1024)+'K tokens'}))} onChange={v=>void selection.change({model:synced.model,output_limit_tokens:Number(v)}).catch(e=>setError(e.message))}/></div>
+   {outputOption&&<OutputLimitSettings option={outputOption} value={synced.output_limit_tokens} busy={busy||selection.busy} onChange={v=>void selection.change({model:synced.model,output_limit_tokens:v}).catch(e=>setError(e.message))}/>}
   </section>}
   <div className="settings-heading"><div><h3>{runtime.project_routing_enabled?'共享接口连接':'模型接入'}</h3><p>{runtime.project_routing_enabled?'部署默认：':'当前：'}{active?.title||runtime.provider_title||'正在读取…'}</p></div>
    <span className={'tag status-badge status-'+statusTone(runtime.connected?'ready':'failed')}>{runtime.connected?'引擎已连接':'引擎未连接'}</span></div>
@@ -57,7 +57,7 @@ export function ProviderPanel({runtime,onApplied,selection}:{selection:ModelSele
    <div className="provider-field"><span>{runtime.project_routing_enabled?'部署默认模型':'当前模型'}</span><ComposerSelect label="连接默认模型" value={activeModel} options={profile.models.map(m=>({value:m,label:modelDisplayName(m)}))} onChange={v=>void changeModel(v)} variant="form" disabled={busy||selection.busy}/></div>
    {activeSelected&&synced&&<>
     <div className="provider-field"><span>思考强度</span><ComposerSelect label="设置思考强度" variant="form" value={synced.reasoning_effort} disabled={busy||selection.busy} options={(effortOption?.efforts||[]).map(v=>({value:v,label:({none:'关闭思考',low:'低',high:'高',max:'最高'})[v]}))} onChange={v=>void selection.change({model:synced.model,reasoning_effort:v as 'none'|'low'|'high'|'max'}).catch(e=>setError(e.message))}/></div>
-    <div className="provider-field"><span>单次输出上限</span><ComposerSelect label="设置输出上限" variant="form" value={String(synced.output_limit_tokens)} disabled={busy||selection.busy} options={(outputOption?.choices||[]).map(v=>({value:String(v),label:(v/1024)+'K tokens'}))} onChange={v=>void selection.change({model:synced.model,output_limit_tokens:Number(v)}).catch(e=>setError(e.message))}/></div>
+   {outputOption&&<OutputLimitSettings option={outputOption} value={synced.output_limit_tokens} busy={busy||selection.busy} onChange={v=>void selection.change({model:synced.model,output_limit_tokens:v}).catch(e=>setError(e.message))}/>}
    </>}
    <label>API Key<input type="password" value={key} onChange={e=>{setKey(e.target.value);setSaved(false);}} autoComplete="new-password" maxLength={512} spellCheck={false} placeholder={profile.credential_present?'已保存；留空保留原 Key':'填写此接入方式的 Key'} aria-describedby="provider-key-note"/></label>
    <p id="provider-key-note" className="provider-hint">{profile.credential_present?'已保存的 Key 不会显示或回传。':'此接入方式尚未配置 Key。'}</p>
@@ -73,4 +73,8 @@ export function ProviderPanel({runtime,onApplied,selection}:{selection:ModelSele
   {error&&<p role="alert" className={'status-text status-'+statusTone('failed')}>{error}</p>}
   {saved&&<p role="status" className={'status-text status-'+statusTone('ready')}>配置已加载。实际模型调用结果以对话回执为准。</p>}
  </section>;
+}
+
+export function OutputLimitSettings({option,value,busy,onChange}:{option:OutputOptions;value:number;busy:boolean;onChange:(value:number)=>void}){
+ return <div className="provider-field"><span>单次输出上限</span><ComposerSelect label="设置输出上限" variant="form" value={String(value)} disabled={busy} options={option.choices.map(v=>({value:String(v),label:(v/1024)+'K tokens'+(v===option.default?'（默认最大）':'')}))} onChange={v=>onChange(Number(v))}/><p className="provider-hint">默认使用当前模型已接通的最大档位（{option.default/1024}K）。思考与正文共用此上限；手动设置按模型记忆，作用于后续请求。</p></div>;
 }

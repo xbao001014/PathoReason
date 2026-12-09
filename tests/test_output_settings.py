@@ -4,6 +4,7 @@ from pydantic import ValidationError
 from test_p1_service import fixture,settled
 from test_goals import start,accepted
 from test_output_recovery import message
+from test_provider_profiles import managed
 from pathoreason.api import TurnInput
 from pathoreason.goals import GoalControl
 from pathoreason.persistence import Conflict
@@ -43,7 +44,7 @@ def test_output_choice_freezes_dispatches_and_does_not_raise_budget(fixture,limi
 
 def test_defaults_and_invalid_request_do_not_raise_limits(fixture):
     s,c,request,r=fixture;capture(r)
-    assert all(o.default==32768 and o.choices==[8192,32768,65536] for o in configured_options())
+    assert all(o.default==65536 and o.choices==[8192,32768,65536] for o in configured_options(s.config))
     for value in [True,'32768',0,65537,1.5]:
         with pytest.raises(ValidationError):TurnInput(**request,output_limit_tokens=value)
     with pytest.raises(ValueError,match='output_limit_not_supported'):
@@ -137,12 +138,35 @@ def test_http_output_options_and_diagnostics_are_read_only(fixture,monkeypatch):
     async def setup():
         result=await s.submit(c['id'],request);await settled(s,result['turn']['id']);return result['turn']['id']
     tid=asyncio.run(setup());before=dict(s.store.turn(tid))
-    monkeypatch.setattr(api,'Service',lambda:s)
-    original=api.settings();monkeypatch.setattr(api,'settings',lambda:{**original,'data_root':str(s.data)})
-    with TestClient(api.app) as client:
-        options=client.get('/api/v2/models/output');assert options.status_code==200
-        assert all(v['default']==32768 for v in options.json())
-        result=client.get('/api/v2/turns/'+tid+'/output');assert result.status_code==200
-        assert result.json()['reasoning_tokens']==4 and result.json()['output_tokens']==20
-        assert client.get('/api/v2/turns/turn_missing/output').status_code==404
+    monkeypatch.setattr(api.app.state,'service',s,raising=False)
+    client=TestClient(api.app)
+    options=client.get('/api/v2/models/output');assert options.status_code==200
+    assert all(v['default']==65536 for v in options.json())
+    result=client.get('/api/v2/turns/'+tid+'/output');assert result.status_code==200
+    assert result.json()['reasoning_tokens']==4 and result.json()['output_tokens']==20
+    assert client.get('/api/v2/turns/turn_missing/output').status_code==404
     assert dict(s.store.turn(tid))==before and len(r.calls)==1
+
+
+@pytest.mark.parametrize('provider',['deepseek-direct','dashscope-deepseek','gzfxyl-unified'])
+def test_maximum_default_resolves_to_matching_native_profile(provider,managed):
+    from pathoreason.output_settings import validate_output,profile_name
+    from pathoreason.provider_config import native_config,scoped_settings
+    cfg=scoped_settings(managed[0].config,provider)
+    native=native_config(cfg)['provider'][provider]['models']
+    options=configured_options(cfg)
+    assert options
+    for option in options:
+        assert option.default==max(option.choices)==65536
+        for limit in option.choices:
+            profile=validate_output(option.model,limit,cfg)
+            assert native[profile]['limit']['output']==limit
+            assert profile==(option.model if limit==native[option.model]['limit']['output'] else profile_name(option.model,limit))
+
+
+def test_default_falls_back_to_loaded_profiles_instead_of_theoretical_cap(monkeypatch):
+    import pathoreason.provider_config as providers
+    native={'provider':{'deepseek-direct':{'models':{'deepseek-v4-pro':{'limit':{'output':8192}}}}}}
+    monkeypatch.setattr(providers,'native_config',lambda config:native)
+    option=configured_options({})[0]
+    assert option.default==8192 and option.choices==[8192]

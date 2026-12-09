@@ -16,9 +16,9 @@ def change(s,**patch):
     return asyncio.run(manager.update(ModelSelectionUpdate(expected_revision=v.revision,provider_revision=v.provider_revision,provider_id=v.provider_id,model=patch.pop('model',v.model),**patch)))
 
 
-def test_read_is_nonmutating_and_defaults_32k(managed):
+def test_read_is_nonmutating_and_defaults_maximum(managed):
     s,_,manager,_=managed;path=private_directory(s.config)/'profiles.json';before=path.read_bytes()
-    v=ModelSelection(s).view();assert (v.model,v.reasoning_effort,v.output_limit_tokens,v.revision)==('deepseek-v4-pro','high',32768,0)
+    v=ModelSelection(s).view();assert (v.model,v.reasoning_effort,v.output_limit_tokens,v.revision)==('deepseek-v4-pro','high',65536,0)
     assert before==path.read_bytes() and 'fixture-key' not in v.model_dump_json()
 
 
@@ -26,7 +26,7 @@ def test_read_is_nonmutating_and_defaults_32k(managed):
 def test_both_pages_share_selection_with_per_model_preferences_no_reload(managed,alternative):
     s,_,manager,restarts=managed;switch(manager);restarts.clear();revision=state(s.config)['revision']
     change(s,reasoning_effort='none',output_limit_tokens=65536)
-    glm=change(s,model=alternative);assert (glm.reasoning_effort,glm.output_limit_tokens)==('high',32768)
+    glm=change(s,model=alternative);assert (glm.reasoning_effort,glm.output_limit_tokens)==('high',65536)
     assert manager.view().profiles[-1].model==glm.model==s.config['provider']['model']
     change(s,reasoning_effort='low',output_limit_tokens=8192)
     ds=change(s,model='deepseek-v4.1-flash-1017');assert (ds.reasoning_effort,ds.output_limit_tokens)==('none',65536)
@@ -96,7 +96,7 @@ def test_legacy_resume_including_budget_action_uses_current_glm_selection(fixtur
         assert s.goals.view(cid).revision==goal.revision
         await s.goals.control(cid,GoalControl(expected_revision=goal.revision,action='resume'))
         with s.store.connect() as db:g=json.loads(db.execute('select document from research_goals where id=?',(goal.id,)).fetchone()[0])
-        assert g['request_template']['model']=='glm-5.3-flashx' and g['request_template']['reasoning_effort']=='high' and g['request_template']['output_limit_tokens']==32768
+        assert g['request_template']['model']=='glm-5.3-flashx' and g['request_template']['reasoning_effort']=='high' and g['request_template']['output_limit_tokens']==65536
         assert s.store.turn(tid)['document']==before and s.formal.view(v.project_id).used_turns==used
         await s.close()
     asyncio.run(case())

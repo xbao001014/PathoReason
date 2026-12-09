@@ -83,7 +83,7 @@ def test_invalid_resume_effort_is_rejected_without_goal_mutation(fixture,monkeyp
         s,r,v,cid,tid,body=await start(fixture)
         s.state(tid,'failed','runtime_output_limit');s.goals.process(tid)
         before=s.goals.view(cid)
-        monkeypatch.setattr(s,'reasoning_options',lambda:[])
+        monkeypatch.setattr(s,'reasoning_options',lambda provider_id=None:[])
         with pytest.raises(ValueError,match='not_supported'):
             await s.goals.control(cid,GoalControl(expected_revision=before.revision,action='resume',reasoning_effort='low'))
         assert s.goals.view(cid).revision==before.revision and len(r.calls)==1

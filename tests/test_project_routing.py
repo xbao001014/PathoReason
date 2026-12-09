@@ -256,3 +256,17 @@ def test_legacy_loop_payload_keeps_its_original_idempotency_digest():
     assert 'provider_id' not in raw and 'selection_revision' not in raw
     body=body.model_copy(update={'provider_id':'dashscope-deepseek','selection_revision':0})
     assert request_payload(body)['selection_revision']==0
+
+
+def test_maximum_default_and_explicit_output_choice_survive_switching(routed):
+    s,r,request,create=routed;pid,cid=create('output-default')
+    first=s.routing.view(pid)
+    assert first.output_limit_tokens==max(next(o for o in first.output_options if o.model==first.model).choices)==65536
+    async def case():
+        await choose(s,pid,'deepseek-direct',output_limit_tokens=32768)
+        await choose(s,pid,'deepseek-direct','deepseek-flash')
+        assert s.routing.view(pid).output_limit_tokens==65536
+        await choose(s,pid,'deepseek-direct')
+        assert s.routing.view(pid).output_limit_tokens==32768
+        await s.close()
+    asyncio.run(case())
