@@ -10,7 +10,7 @@ export function guideActionReason(action:GuideAction,c:GuideContext,skills:Skill
  if(action.kind==='workbench')return null;
  if(!c.conversation)return '请先选择一条对话';
  if(action.kind==='chat'||action.kind==='conversation')return null;
- if(action.kind==='focus'&&['stage','goal','training','review','gpu','permission','mode'].includes(action.target)&&!c.formal&&action.target!=='mode')return '仅正式试验项目提供此入口';
+ if(action.kind==='focus'&&['stage','goal','training','review','gpu','permission'].includes(action.target)&&!c.formal)return '仅正式试验项目提供此入口';
  if(action.kind==='focus'&&['goal','training','review'].includes(action.target)&&c.moduleState){
   if(c.moduleState==='loading')return '正在核对当前对话状态';
   if(c.moduleState==='error')return '状态读取失败，请先刷新状态';
@@ -19,7 +19,7 @@ export function guideActionReason(action:GuideAction,c:GuideContext,skills:Skill
   if(action.target==='training'&&!c.hasTraining)return '当前对话暂无训练模块，可在工作台核对已有实验';
  }
  if(action.kind==='budget'&&!c.formal)return '仅正式试验项目提供额度设置';
- if(action.kind==='context'||action.kind==='prompt'||(action.kind==='focus'&&['permission','gpu','output','mode'].includes(action.target))){
+ if(action.kind==='context'||action.kind==='prompt'||(action.kind==='focus'&&['permission','gpu','output'].includes(action.target))){
   if(c.readOnly)return '当前内容只读，请先恢复项目或对话';
   if(c.busy&&action.kind==='prompt')return '当前任务运行中，请稍后填写';
  }

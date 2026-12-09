@@ -15,7 +15,7 @@ export function skillOptions(skills:SkillDefinition[],context:SkillContext):Skil
    if(!context.hasArtifacts)reason='当前项目尚无可引用成果';
   }else if(skill.capability_refs.some(ref=>ref.startsWith('pathoreason.synthetic_mil:'))){
    if(context.legacy)reason='已有研究项目只读';
-   else if(!context.synthetic)reason='请先将本轮执行权限切换为合成验证';
+   else if(!context.synthetic)reason='请从项目工作台进入合成验证任务';
   }
   return {skill,reason};
  });
