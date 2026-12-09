@@ -64,6 +64,13 @@ def test_five_author_gates_then_stage_delivery_preserve_budget_history_and_versi
         s,r,v,cid,tid,body=await setup(fixture);gid=s.goals.view(cid).id;limits=s.formal.view(v.project_id).budget.model_dump()
         for index,(gate,_,_,_) in enumerate(GATES):
             assert s.manuscripts.view(cid)['gate']==gate
+            # The native model must receive claim-scoped evidence guidance even
+            # after an author handoff; a cached old Skill is not sufficient.
+            prompt=r.calls[-1][3]
+            assert 'EVIDENCE ROLES AND CLAIM SCOPE' in prompt
+            assert 'baseline-comparison-writing/references/evidence-roles.md' in prompt
+            assert 'A predeclared frozen model/seed comparison matrix' in prompt
+            assert 'a stated table-only purpose cannot erase documented test-informed decisions' in prompt
             assert ('pathology-manuscript-figure-planning' in r.calls[-1][3]) == (
                 gate in ('blueprint','draft','scientific')
             )

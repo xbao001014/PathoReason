@@ -13,6 +13,8 @@ description: Propose literature-grounded, falsifiable model innovations around s
 
 ## 恢复研究起点
 
+先区分初期基线筛选/论文参照表与后续创新的匹配对照，按 [证据角色与主张范围](../baseline-comparison-writing/references/evidence-roles.md) 使用已有成果。参照表不自动承担机制验证或最终创新确认，也不因测试已运行而整体作废；实际参与选型的数据来源仍须保留。
+
 先读 [上下文与成果协议](references/context-and-output.md)，形成简短的证据索引：用户目标与已选基线 → 冻结任务/协议/代码 → 已完成训练与原始结果 → 已有候选和失败 → 可用预算与当前授权。缺失的信息标为未知，摘要不等于完整证据。
 
 - 以训练/验证证据诊断、选择和迭代。测试指标不用于新一轮自适应选模型、阈值、种子或机制；既有报告已经曝光的测试信息仍保留来源和限制。如果当前基线曾由测试成绩选出，明确记录这个选择偏倚，不能将其包装成未曝光选择。

@@ -19,6 +19,12 @@ context; a directory listing is not a read. Read the manuscript, authoritative
 results and latest synthesis/adjudication; preserve superseded findings as
 history rather than importing their stronger interpretations into the revision.
 
+Before assigning evidence strength, read
+[evidence roles and claim scope](references/evidence-roles.md). Initial baseline
+screening/reference tables, innovation controls and final validation have distinct
+purposes. Follow the author's intended use while checking actual selection
+provenance; an execution exposure counter alone is not a scientific verdict.
+
 ## When and how to apply
 
 - **Blueprint / synthesis:** identify the comparison question, comparator roles,
