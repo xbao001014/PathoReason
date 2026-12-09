@@ -22,3 +22,21 @@
 .manuscript-adjudication-actions button{padding:10px 14px;max-width:100%;white-space:normal;}
 .manuscript-optional-note summary{cursor:pointer;color:var(--color-text-secondary);font-size:var(--text-caption);}
 .manuscript-optional-note[open] summary{margin-bottom:var(--spacing-12);}
+
+.manuscript-decision{display:grid;gap:var(--spacing-8);padding-bottom:var(--spacing-20);border-bottom:1px solid var(--line);min-width:0}
+.manuscript-decision-eyebrow{font-size:var(--text-body);color:var(--color-text-secondary)}
+.manuscript-decision h4{font-size:var(--text-body-lg);font-weight:var(--weight-primary);line-height:1.6}
+.manuscript-decision .manuscript-next-action{margin-top:var(--spacing-8)}
+.manuscript-proposal,.manuscript-feedback-editor{display:grid;gap:var(--spacing-12);min-width:0}
+.manuscript-review p,.manuscript-question>span{overflow-wrap:anywhere}
+.manuscript-question-heading{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:var(--spacing-8)}
+.manuscript-question-heading>span{font-size:var(--text-caption);color:var(--color-text-secondary);flex-shrink:0}
+.manuscript-review .manuscript-question{gap:var(--spacing-12)}
+.manuscript-question+.manuscript-question{padding-top:var(--spacing-16);border-top:1px solid var(--line)}
+.manuscript-question-help{font-size:var(--text-body);color:var(--color-text-secondary)}
+.manuscript-question textarea{min-height:80px}
+.manuscript-feedback-editor>.text-link{text-align:left;justify-self:start}
+.manuscript-review .manuscript-overview{border:0;padding:0;background:transparent}
+.manuscript-review .manuscript-submit-hint{font-size:var(--text-body)}
+
+.manuscript-question-jump{justify-self:start;text-align:left;margin-top:var(--spacing-8)}
