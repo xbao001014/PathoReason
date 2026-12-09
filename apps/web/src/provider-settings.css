@@ -33,3 +33,12 @@
 .connection-model-dialog .settings-body dl{font-size:var(--settings-field);font-weight:var(--weight-body);line-height:1.6;margin:0}
 .connection-model-dialog .settings-body dt{font-weight:var(--weight-support)}
 @media(max-width:420px){.connection-model-dialog .settings-body .settings-card{padding:var(--spacing-16)}.connection-model-dialog .settings-section-heading{flex-wrap:wrap}.connection-model-dialog .provider-actions>button{width:100%}}
+
+/* Short settings use a compact value on the right; model names keep their own row. */
+.connection-model-dialog .settings-body .provider-field{display:grid;grid-template-columns:minmax(84px,1fr) minmax(0,2fr);column-gap:var(--spacing-12);row-gap:var(--spacing-4);align-items:center;--select-menu-min-width:180px}
+.connection-model-dialog .settings-body .provider-field>span{grid-column:1}
+.connection-model-dialog .settings-body .provider-field>.composer-select{grid-column:2;justify-self:end;width:fit-content;min-width:64px;min-height:36px;padding:6px var(--spacing-12);border-radius:12px;background:var(--color-paper);border-color:var(--color-hairline)}
+.connection-model-dialog .settings-body .provider-field>.provider-hint{grid-column:1/-1}
+.connection-model-dialog .settings-body .provider-field-model{grid-template-columns:minmax(0,1fr);row-gap:var(--spacing-8)}
+.connection-model-dialog .settings-body .provider-field-model>.composer-select{grid-column:1;justify-self:start;max-width:100%}
+@media(max-width:760px),(pointer:coarse){.connection-model-dialog .settings-body .provider-field>.composer-select{min-height:40px}}

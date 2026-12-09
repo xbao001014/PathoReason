@@ -44,7 +44,8 @@ export function ComposerSelect({label,value,options,onChange,variant,icon,trigge
       const rect=trigger.current!.getBoundingClientRect(),tokens=getComputedStyle(trigger.current!);
       const gutter=parseFloat(tokens.getPropertyValue('--select-viewport-inset')),gap=parseFloat(tokens.getPropertyValue('--select-popup-gap'));
       const maxMenuHeight=parseFloat(tokens.getPropertyValue('--select-menu-max-height'));
-      const width=Math.min(Math.max(variant==='form'?rect.width:240,rect.width),window.innerWidth-gutter*2);
+      const minMenuWidth=parseFloat(tokens.getPropertyValue('--select-menu-min-width'))||0;
+      const width=Math.min(Math.max(variant==='form'?rect.width:240,rect.width,minMenuWidth),window.innerWidth-gutter*2);
       const below=window.innerHeight-rect.bottom-gap-gutter,above=rect.top-gap-gutter;
       const natural=Math.min(menu.current?.scrollHeight||maxMenuHeight,maxMenuHeight);
       const useAbove=below<natural&&above>below;
