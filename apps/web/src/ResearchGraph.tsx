@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useId,useMemo,useRef,useState} from 'react';
+import {useEffect,useLayoutEffect,useId,useMemo,useRef,useState,type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {ReadState} from './ReadState';
 import {ComposerSelect} from './ComposerSelect';
@@ -28,11 +28,12 @@ function NodeFacts({node}:{node:GraphNode}){const f=node.facts as {metric?:{mean
  {f.current?.last_epoch!=null&&<p>已上报 Epoch {f.current.last_epoch}</p>}{f.needs_review&&<p>待复盘</p>}
  </>;}
 
-export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:string;loopId?:string;onConversation:(cid:string)=>void;onArtifact:(id:string)=>void}){
- const viewport=useRef<HTMLDivElement>(null),detailFocus=useRef<HTMLElement>(null),selectionFocus=useRef<HTMLElement|null>(null),titleId=useId();
+type ResearchGraphProps={cid:string;loopId?:string;onConversation:(cid:string)=>void;onArtifact:(id:string)=>void;embedded?:boolean;selectedNodeId?:string|null;onSelectNode?:(id:string|null)=>void;onSnapshot?:(snapshot:GraphSnapshot|null)=>void;renderRelated?:(node:GraphNode)=>ReactNode};
+export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact,embedded=false,selectedNodeId,onSelectNode,onSnapshot,renderRelated}:ResearchGraphProps){
+ const viewport=useRef<HTMLDivElement>(null),listViewport=useRef<HTMLDivElement>(null),detailFocus=useRef<HTMLElement>(null),selectionFocus=useRef<HTMLElement|null>(null),selectionNeedsFocus=useRef(false),titleId=useId();
  const [snapshot,setSnapshot]=useState<GraphSnapshot|null>(null),[error,setError]=useState(''),[selected,setSelected]=useState(''),[detail,setDetail]=useState<{node:GraphNode;versions:GraphNode[];has_more?:boolean;next_before?:number|null}|null>(null),[detailError,setDetailError]=useState('');
  const [refreshing,setRefreshing]=useState(false),[historyOpen,setHistoryOpen]=useState(false),[historyRefresh,setHistoryRefresh]=useState(0);
- const [query,setQuery]=useState(''),[type,setType]=useState(''),[state,setState]=useState(''),[assessment,setAssessment]=useState(''),[semantic,setSemantic]=useState(false),[list,setList]=useState(()=>matchMedia('(max-width:700px)').matches),[follow,setFollow]=useState(false),[zoom,setZoom]=useState(1),[collapsed,setCollapsed]=useState<Set<string>>(new Set()),[limit,setLimit]=useState(100),[acknowledged,setAcknowledged]=useState<Set<string>>(new Set());
+ const [query,setQuery]=useState(''),[type,setType]=useState(''),[state,setState]=useState(''),[assessment,setAssessment]=useState(''),[semantic,setSemantic]=useState(false),[list,setList]=useState(()=>embedded||matchMedia('(max-width:700px)').matches),[follow,setFollow]=useState(false),[zoom,setZoom]=useState(1),[collapsed,setCollapsed]=useState<Set<string>>(new Set()),[limit,setLimit]=useState(100),[acknowledged,setAcknowledged]=useState<Set<string>>(new Set());
  const [preview,setPreview]=useState(''),[branchOnly,setBranchOnly]=useState(false),[motion,setMotion]=useState(false),[pageVisible,setPageVisible]=useState(()=>!document.hidden),[cameraTarget,setCameraTarget]=useState<{id:string}|null>(null);
  const [fullscreen,setFullscreen]=useState(false),[fullscreenFilters,setFullscreenFilters]=useState(false),[panning,setPanning]=useState(false),[canvasSize,setCanvasSize]=useState({width:640,height:440});
  const [mount]=useState(()=>document.createElement('div'));
@@ -59,6 +60,7 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
  useEffect(()=>subscribeResearchGraph(cid,result=>{setError(result.error);setRefreshing(result.refreshing);if(!result.snapshot){setSnapshot(null);return;}if(result.snapshot){const next=result.snapshot;setSnapshot(old=>old?.loop_id===next.loop_id&&old.graph_revision>next.graph_revision?old:next);
   if(first.current){first.current=false;setAcknowledged(new Set(next.nodes.map(n=>n.id)));if(next.nodes.length>80)setCollapsed(new Set(next.nodes.filter(n=>n.type==='hypothesis').map(n=>n.id)));}
  }} ,loopId),[cid,loopId]);
+ useEffect(()=>{onSnapshot?.(snapshot);},[snapshot,onSnapshot]);
  useEffect(()=>{setLimit(100);},[query,type,state,assessment]);
  useEffect(()=>{setSelected('');setPreview('');setBranchOnly(false);setCameraTarget(null);setDetail(null);if(snapshot){setAcknowledged(new Set(snapshot.nodes.map(n=>n.id)));if(snapshot.nodes.length>80)setCollapsed(new Set(snapshot.nodes.filter(n=>n.type==='hypothesis').map(n=>n.id)));}},[snapshot?.loop_id]);
  const nodes=snapshot?.nodes||[],nodeMap=useMemo(()=>new Map(nodes.map(n=>[n.id,n])),[nodes]);
@@ -76,14 +78,19 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
  const width=Math.max(640,...visible.map(n=>(positions.current.get(n.id)?.x||0)+NODE_WIDTH+32)),height=Math.max(440,...visible.map(n=>(positions.current.get(n.id)?.y||0)+NODE_HEIGHT+32));
  const chosen=selected?nodeMap.get(selected):undefined,shown=detail?.node.id===selected&&detail.node.revision>=(chosen?.revision||0)?detail.node:chosen;
  const newlyAdded=nodes.filter(n=>!acknowledged.has(n.id));
- function choose(id:string){if(!nodeMap.has(id))return;selectionFocus.current=document.activeElement as HTMLElement;setSelected(id);setPreview('');setCameraTarget({id});}
- function clearFocus(){setSelected('');setPreview('');setBranchOnly(false);setCameraTarget(null);const view=viewport.current;if(view)view.scrollTo({left:view.scrollLeft,top:view.scrollTop,behavior:'instant'});restoringFocus.current=true;selectionFocus.current?.focus({preventScroll:true});restoringFocus.current=false;}
- const locate=(id:string|null|undefined)=>{if(!id||!nodeMap.has(id))return;setQuery('');setType('');setState('');setAssessment('');setLimit(Math.max(100,nodes.findIndex(n=>n.id===id)+1));choose(id);const node=nodeMap.get(id)!;setCollapsed(old=>{const next=new Set(old);let p=node.parent_id;const seen=new Set<string>();while(p&&!seen.has(p)){seen.add(p);next.delete(p);p=nodeMap.get(p)?.parent_id||null;}return next;});};
- useEffect(()=>{if(!cameraTarget)return;let frame=0;const firstFrame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{const p=positions.current.get(cameraTarget.id),view=viewport.current;if(!p||!view)return;view.scrollTo({left:(p.x+NODE_WIDTH/2)*zoom,top:(p.y+NODE_HEIGHT/2)*zoom,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});});});return()=>{cancelAnimationFrame(firstFrame);cancelAnimationFrame(frame);};},[cameraTarget,list]);
+ function choose(id:string,notify=true){if(!nodeMap.has(id))return;selectionFocus.current=document.activeElement as HTMLElement;selectionNeedsFocus.current=notify;setSelected(id);setPreview('');setCameraTarget({id});if(notify)onSelectNode?.(id);}
+ function clearFocus(notify=true){setSelected('');setPreview('');setBranchOnly(false);setCameraTarget(null);const view=viewport.current;if(view)view.scrollTo({left:view.scrollLeft,top:view.scrollTop,behavior:'instant'});if(notify){onSelectNode?.(null);restoringFocus.current=true;selectionFocus.current?.focus({preventScroll:true});restoringFocus.current=false;}}
+ const locate=(id:string|null|undefined,notify=true)=>{if(!id||!nodeMap.has(id))return;setQuery('');setType('');setState('');setAssessment('');setLimit(Math.max(100,nodes.findIndex(n=>n.id===id)+1));choose(id,notify);const node=nodeMap.get(id)!;setCollapsed(old=>{const next=new Set(old);let p=node.parent_id;const seen=new Set<string>();while(p&&!seen.has(p)){seen.add(p);next.delete(p);p=nodeMap.get(p)?.parent_id||null;}return next;});};
+ useEffect(()=>{if(selectedNodeId===undefined)return;if(selectedNodeId===null){if(selected)clearFocus(false);}else if(nodeMap.has(selectedNodeId)&&selected!==selectedNodeId)locate(selectedNodeId,false);},[selectedNodeId,nodes]);
+ useEffect(()=>{if(!cameraTarget)return;let frame=0;const firstFrame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{
+  const behavior=matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth';
+  if(list){const view=listViewport.current,row=view&&[...view.querySelectorAll<HTMLElement>('[data-node-id]')].find(n=>n.dataset.nodeId===cameraTarget.id);if(view&&row)view.scrollTo({top:view.scrollTop+row.getBoundingClientRect().top-view.getBoundingClientRect().top-12,behavior});return;}
+  const p=positions.current.get(cameraTarget.id),view=viewport.current;if(!p||!view)return;view.scrollTo({left:(p.x+NODE_WIDTH/2)*zoom,top:(p.y+NODE_HEIGHT/2)*zoom,behavior});
+ });});return()=>{cancelAnimationFrame(firstFrame);cancelAnimationFrame(frame);};},[cameraTarget,list]);
  function previewNode(id:string){if(!selected&&!restoringFocus.current)setPreview(id);}
  function focusBranch(){setBranchOnly(v=>!v);setQuery('');setType('');setState('');setAssessment('');setCollapsed(old=>new Set([...old].filter(id=>!focus.related.has(id))));setCameraTarget({id:selected});}
  useEffect(()=>{if(follow&&snapshot?.current_node_id)locate(snapshot.current_node_id);},[snapshot?.current_node_id,follow]);
- useEffect(()=>{if(selected)detailFocus.current?.focus({preventScroll:window.innerWidth>900});},[selected]);
+ useEffect(()=>{if(!selected||embedded&&!selectionNeedsFocus.current)return;const stacked=embedded&&!fullscreen?(inlineHost.current?.clientWidth||window.innerWidth)<950:window.innerWidth<=900;detailFocus.current?.focus({preventScroll:!stacked});if(embedded&&stacked&&!fullscreen)detailFocus.current?.scrollIntoView({block:'start'});},[selected]);
  useEffect(()=>{setHistoryOpen(false);setDetail(null);setDetailError('');},[selected]);
  useEffect(()=>{if(!selected||!historyOpen)return;let live=true;const controller=new AbortController();setDetail(null);setDetailError('');
   fetch('/api/v2/conversations/'+encodeURIComponent(cid)+'/innovation-loop/graph/nodes/'+encodeURIComponent(selected)+(loopId?'?loop_id='+encodeURIComponent(loopId):''),{signal:controller.signal,cache:'no-store'}).then(async r=>{if(!r.ok)throw new Error('节点详情读取失败，请重新选择节点。');return r.json();}).then(value=>{if(live&&value.node.id===selected)setDetail(value);}).catch(e=>{if(live&&e.name!=='AbortError')setDetailError(e.message);});
@@ -92,8 +99,8 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
  function toggle(id:string){setCollapsed(old=>{const next=new Set(old);next.has(id)?next.delete(id):next.add(id);return next;});}
  function fit(){if(viewport.current){setZoom(Math.max(.25,Math.min(1,viewport.current.clientWidth/width)));viewport.current.scrollTo({left:padX,top:padY});}}
  const visibleIds=new Set(visible.map(n=>n.id));
- const graph=<section className={'research-graph'+(fullscreen?' is-fullscreen':'')+(fullscreenFilters?' show-fullscreen-filters':'')+(motion&&pageVisible?' has-flow-motion':'')} data-focus-node={focusId||undefined} aria-labelledby={titleId} onKeyDown={e=>{if(!e.defaultPrevented&&e.key==='Escape'){if(selected){e.preventDefault();e.stopPropagation();clearFocus();}else if(fullscreen){e.preventDefault();e.stopPropagation();toggleFullscreen();}}}}>
-  <header className="research-graph-heading"><div><span className="map-eyebrow">02 · 自主研究</span><h2 id={titleId}>研究图谱</h2></div></header>
+ const graph=<section className={'research-graph'+(embedded?' is-embedded':'')+(fullscreen?' is-fullscreen':'')+(fullscreenFilters?' show-fullscreen-filters':'')+(motion&&pageVisible?' has-flow-motion':'')} data-focus-node={focusId||undefined} aria-labelledby={titleId} onKeyDown={e=>{if(!e.defaultPrevented&&e.key==='Escape'){if(selected){e.preventDefault();e.stopPropagation();clearFocus();}else if(fullscreen){e.preventDefault();e.stopPropagation();toggleFullscreen();}}}}>
+  <header className="research-graph-heading"><div><span className="map-eyebrow">{embedded?'方向、实验与复盘':'02 · 自主研究'}</span><h2 id={titleId}>研究图谱</h2></div></header>
   {error&&<ReadState state="error" label="暂时无法读取研究图谱" detail={error} busy={refreshing} onRetry={()=>refreshResearchGraph(cid,loopId)} retryLabel="重试" compact/>}
   {!snapshot&&!error&&<ReadState label="正在读取研究图谱…"/>}
   {snapshot&&refreshing&&!error&&<ReadState state="refreshing" label="正在核对最新状态…" compact/>}
@@ -116,7 +123,7 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
      <button type="button" onClick={()=>locate(snapshot.best_node_id)}>最好可比结果</button>
      {selected&&<button type="button" onClick={()=>locate(selected)}>定位选中节点</button>}
      {newlyAdded.length>0&&<button type="button" onClick={()=>{setAcknowledged(new Set(nodes.map(n=>n.id)));locate(newlyAdded.at(-1)?.id);}}>新增 {newlyAdded.length} 个节点</button>}
-     {selected&&<><button type="button" aria-pressed={branchOnly} onClick={focusBranch}>{branchOnly?'恢复全图':'只看此分支'}</button><button type="button" onClick={clearFocus}>取消聚焦</button></>}
+     {selected&&<><button type="button" aria-pressed={branchOnly} onClick={focusBranch}>{branchOnly?'恢复全图':'只看此分支'}</button><button type="button" onClick={()=>clearFocus()}>取消聚焦</button></>}
      <label><input type="checkbox" checked={semantic} onChange={e=>setSemantic(e.target.checked)}/>证据关系</label>
     </div>
     <div className="research-view-actions" role="group" aria-label="图谱功能设置">
@@ -131,7 +138,7 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
    <div className="research-flow-guide"><span><i aria-hidden="true">↓</i> 派生方向</span><span><i aria-hidden="true">◎</i> 选中查看上下游</span>{semantic&&<span className="research-history-key">┄ 证据 / 历史关系</span>}</div>
    {selected&&chosen&&<div className="research-focus-bar" aria-label="选中分支" role="status"><div><span className="research-focus-label">当前焦点</span><strong>{chosen.title}</strong><span className="research-focus-count">已记录上游 {focus.upstream.size} · 后续 {focus.downstream.size}</span></div></div>}
    <div className={'research-graph-body'+(shown?' has-detail':'')}>
-    {list?<div className="research-list-frame"><div className="research-graph-list research-graph-scroll"><ol aria-label="研究图谱节点列表">{visible.slice(0,limit).map(n=><li key={n.id} data-node-id={n.id} data-focus-role={nodeRole(n.id)}>
+    {list?<div className="research-list-frame"><div ref={listViewport} className="research-graph-list research-graph-scroll"><ol aria-label="研究图谱节点列表">{visible.slice(0,limit).map(n=><li key={n.id} data-node-id={n.id} data-focus-role={nodeRole(n.id)}>
       <button type="button" className="research-node-select" aria-pressed={selected===n.id} onFocus={()=>previewNode(n.id)} onBlur={()=>setPreview('')} onClick={()=>choose(n.id)}><span>{kinds[n.type]} · {n.title}</span>{roleName(n.id)&&<span className="research-focus-role">{roleName(n.id)}</span>}</button>
       <NodeFacts node={n}/><p>{n.public_summary}</p>{!n.parent_known&&<p>历史父方向未记录</p>}{n.parent_id&&<p>上级：{nodeMap.get(n.parent_id)?.title||'来源未记录'}</p>}
       {!!children.get(n.id)?.length&&<button type="button" aria-expanded={!collapsed.has(n.id)} onClick={()=>toggle(n.id)}>{collapsed.has(n.id)?'展开分支':'折叠分支'}</button>}
@@ -153,7 +160,8 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact}:{cid:s
        </article>;})}
       </div></div>
      </div></div>}
-    {shown&&<div className="research-detail-frame"><aside ref={detailFocus} tabIndex={-1} className="research-graph-detail research-graph-scroll" aria-label="节点详情"><div className="research-detail-heading"><h3>{shown.title}</h3><button type="button" onClick={clearFocus}>收起详情</button></div><NodeFacts node={shown}/><p>{shown.public_summary}</p>{!shown.parent_known&&<p>历史父方向未记录</p>}
+    {shown&&<div className="research-detail-frame"><aside ref={detailFocus} tabIndex={-1} className="research-graph-detail research-graph-scroll" aria-label="节点详情"><div className="research-detail-heading"><h3>{shown.title}</h3><button type="button" onClick={()=>clearFocus()}>收起详情</button></div><NodeFacts node={shown}/><p>{shown.public_summary}</p>{!shown.parent_known&&<p>历史父方向未记录</p>}
+     {renderRelated?.(shown)}
      <dl>{Object.entries(shown.content).filter(([k])=>k!=='kind'&&k!=='parent_ref').map(([k,v])=><div key={k}><dt>{contentNames[k]||k}</dt><dd>{k==='expected_seconds'?seconds(v):describe(v)}</dd></div>)}</dl>
      {shown.limitations.length>0&&<><h4>限制与未排除的解释</h4><ul>{shown.limitations.map((v,i)=><li key={i}>{v}</li>)}</ul></>}
      <h4>来源与版本</h4><p>{shown.origin==='agent'?'研究 Agent 记录':'宿主事实投影'} · 节点版本 {shown.revision} · {shown.assessment_by?'科研评价来自研究 Agent':'未新增科研评价'}</p>

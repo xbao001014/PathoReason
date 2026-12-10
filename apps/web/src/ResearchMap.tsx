@@ -13,8 +13,8 @@ import './research-map.css';
 const loopLabels:Record<string,string>={active:'研究中',paused:'已暂停',pausing:'正在暂停',finishing:'正在完成当前实验',completed:'已结束',target_met:'目标已达到',time_exhausted:'预算已用完',cancelled:'已取消',blocked:'遇到阻塞',waiting_input:'待回复'};
 const stageLabels:Record<string,string>={active:'进行中',ready:'待交接',completed:'阶段已交付',unknown:'尚无阶段回执',source_changed:'来源已变化',source_needed:'待补充来源',preparing:'准备中',awaiting_adoption:'待采用方案',adopted:'已采用方案',revision_requested:'待修订',received:'已接收来源'};
 const stageQuestions:Record<string,string>={data:'研究什么，证据来自哪里？',baseline:'以什么模型和协议作为起点？',innovation:'哪些假设值得验证与深入？',analysis:'证据支持什么，还有哪些限制？',manuscript:'如何组织结论与研究交付？'};
-type Props={paperGuided?:boolean;structuredWorkbench?:boolean;pid:string;projectTitle:string;onConversation:(cid:string,turnId?:string)=>void;onArtifact:(id:string)=>void};
-export function ResearchMap({pid,projectTitle,onConversation,onArtifact,structuredWorkbench=false,paperGuided=false}:Props){
+type Props={onInnovation?:(loopId:string,nodeId:string)=>void;paperGuided?:boolean;structuredWorkbench?:boolean;pid:string;projectTitle:string;onConversation:(cid:string,turnId?:string)=>void;onArtifact:(id:string)=>void};
+export function ResearchMap({pid,projectTitle,onConversation,onArtifact,onInnovation,structuredWorkbench=false,paperGuided=false}:Props){
  const key='research-map:'+pid;
  const [snapshot,setSnapshot]=useState<ResearchMapView|null>(()=>readSnapshots.get<ResearchMapView>(key)||null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[refresh,setRefresh]=useState(0);
  const [section,setSection]=useState<'flow'|'graph'>('flow'),[selectedStage,setSelectedStage]=useState(''),[selectedLoop,setSelectedLoop]=useState(''),[materialLimit,setMaterialLimit]=useState(20);
@@ -48,7 +48,7 @@ export function ResearchMap({pid,projectTitle,onConversation,onArtifact,structur
   </section>}
   {data&&section==='graph'&&<section role="tabpanel" id="research-map-section-graph" aria-labelledby="research-map-tab-graph" tabIndex={0}>
    {loops.length>0&&<div className="map-loop-picker"><ComposerSelect variant="form" label="自主研究记录" value={loop?.id||''} options={loops.map((l,i)=>({value:l.id,label:`第 ${loops.length-i} 次 · ${l.title} · ${loopLabels[l.state]||l.state}`}))} onChange={setSelectedLoop}/>{loop&&<span className={'status-text status-'+statusTone(loop.state)}>{loopLabels[loop.state]||loop.state}</span>}</div>}
-   {loop?<ResearchGraphPanel key={pid+':'+loop.id} cid={loop.conversation_id} loopId={loop.id} onConversation={onConversation} onArtifact={onArtifact}/>:<div className="map-no-graph"><h2>自主研究图谱</h2><p>当前项目还没有自主研究记录。</p></div>}
+   {loop?<ResearchGraphPanel key={pid+':'+loop.id} cid={loop.conversation_id} loopId={loop.id} onConversation={onConversation} onArtifact={onArtifact} renderRelated={onInnovation?node=><div className="rw-buttons"><button className="outline-button" onClick={()=>onInnovation(loop.id,node.id)}>在创新方案中查看关联证据</button></div>:undefined}/>:<div className="map-no-graph"><h2>自主研究图谱</h2><p>当前项目还没有自主研究记录。</p></div>}
   </section>}
   {data&&data.notices.length>0&&<details className="map-notices"><summary>来源核对提示（{data.notices.length}）</summary><ul>{data.notices.map((n,i)=><li key={i}>{n}</li>)}</ul></details>}
  </div></section>;
