@@ -346,7 +346,7 @@ def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=
                      'plan':None,'order':order[aid],'association':'Agent 显式关联' if aid in explicit else '文件系列；版本关系待核对'}
             family['versions'].append(version)
         version['artifacts'].append({'id':aid,'title':a['title'],'media_type':a['media_type'],'path':paths[aid],
-                                     'sha256':a['sha256'],'size_bytes':a['size_bytes'],
+                                     'sha256':a['sha256'],'size_bytes':a['size_bytes'],'registered_order':order[aid],
                                      'research_links':a.get('research_links',[])})
         if doc:
             version['summary']=short(doc.get('change_summary') or doc.get('conclusion') or doc.get('note') or doc.get('caveat'),1800)

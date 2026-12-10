@@ -95,6 +95,13 @@ test('duplicate unclassified material does not erase recorded proposal revision 
  assert.equal(group.latest.artifact_id,'new');assert.equal(group.latest.decision,'selected');assert.equal(group.rows.length,2);
 });
 
+test('regrouping an old candidate with a new file does not make it the latest proposal revision',()=>{
+ const selected=family('selected',{versions:[{label:'2',summary:'',order:20,artifacts:[{id:'selected',title:'selected',sha256:'good',media_type:'application/json',registered_order:20}]}]});
+ const regrouped=family('regrouped',{versions:[{label:'1',summary:'',order:300,artifacts:[{id:'old',title:'old',sha256:'good',media_type:'application/json',registered_order:1},{id:'unrelated',title:'unrelated',sha256:'other',media_type:'application/json',registered_order:300}]}]});
+ const group=proposalGroups([report({artifact_id:'selected',decision:'selected'}),report({artifact_id:'old'})],[regrouped,selected])[0];
+ assert.equal(group.latest.artifact_id,'selected');assert.equal(group.latest.decision,'selected');
+});
+
 test('analysis may cite the exact candidate pinned by this branch without joining shared evidence or sibling candidates',()=>{
  const snapshot=graph([node('plan','plan',null,{source_refs:[{kind:'artifact',id:'shared',sha256:'shared-sha'}],facts:{proposal_refs:[{artifact_id:'proposal',sha256:'proposal-sha'}]}}),node('sibling','plan',null,{facts:{proposal_refs:[{artifact_id:'other',sha256:'other-sha'}]}})]);
  const analysis=(id:string,source:string,sha256:string,relation='analyses',subject='good')=>{

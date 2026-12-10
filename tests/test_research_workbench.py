@@ -42,6 +42,18 @@ def test_projection_is_derived_not_authorization_and_preserves_sources():
     assert (arts,docs)==before
 
 
+def test_material_regrouping_preserves_individual_artifact_registration_order():
+    arts=[artifact('old','outputs/proposal-v1.json'),artifact('selected','outputs/proposal-v2.json'),artifact('new','outputs/new.json'),artifact('manifest','outputs/manifest.json')]
+    docs={'manifest':{'schema_version':'pathoreason.workbench-manifest/1','task_id':'shared','links':[
+        {'artifact_id':aid,'stage_id':'innovation','family_id':'candidates','revision':revision}
+        for aid,revision in [('old','1'),('selected','2'),('new','1')]]}}
+    original=copy.deepcopy((arts,docs))
+    out=build_projection('p',arts,docs,[])
+    refs={a['id']:a for f in out['families'] for v in f['versions'] for a in v['artifacts']}
+    assert {key:refs[key]['registered_order'] for key in ('old','selected','new')}=={'old':0,'selected':1,'new':2}
+    assert (arts,docs)==original
+
+
 def test_episodes_never_cross_conversations_or_ambiguous_plan_citations():
     arts=[artifact('a','outputs/first-v1.json'),artifact('b','outputs/second-v1.json'),artifact('x','outputs/other.json'),artifact('y','outputs/ambiguous.json')]
     out=build_projection('p',arts,{'a':plan(),'b':plan()},[turn('t01',['a']),turn('t02',['x'],'different'),turn('t03',['a','b']),turn('t04',['y'])])

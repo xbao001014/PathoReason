@@ -3,7 +3,7 @@ import {graphFocus} from './researchGraphFocus';
 
 export type InnovationProposal={proposal_id:string;task_id?:string;revision:string;title:string;hypothesis:string;gap:string;mechanism:string;baseline:string;selection_reason:string;decision:string;falsification:string;implementation:string;source_refs:string[];evidence_artifact_ids:string[];parent_proposal_ids:string[];conditions:Record<string,unknown>[];artifact_id:string};
 export type RecordedResearchLink={id:string;source_sha256:string;relation:string;reason:string;recorded_at:string;actor:{kind:string;turn_id?:string};sources:{kind:string;id:string;loop_id?:string|null;revision?:number|null;sha256?:string|null}[]};
-export type ResearchFamily={id:string;title:string;stage_id:string;versions:{label:string;summary:string;order?:number;artifacts:{id:string;title:string;sha256:string;media_type:string;path?:string;research_links?:RecordedResearchLink[]}[]}[]};
+export type ResearchFamily={id:string;title:string;stage_id:string;versions:{label:string;summary:string;order?:number;artifacts:{id:string;title:string;sha256:string;media_type:string;path?:string;registered_order?:number;research_links?:RecordedResearchLink[]}[]}[]};
 export type ProposalGroup={key:string;latest:InnovationProposal;rows:InnovationProposal[]};
 export type InnovationFocus={loopId:string;nodeId:string;requestId:number};
 export type ProposalLink={nodeId:string;reportArtifactId:string;reason:'proposal_artifact'|'experiment_reference'|'registered_provenance'};
@@ -15,7 +15,7 @@ export function recordedProposalLinks(group:ProposalGroup,families:ResearchFamil
 
 export function proposalGroups(reports:InnovationProposal[],families:ResearchFamily[]):ProposalGroup[]{
  const order=new Map<string,number>();
- for(const family of families)for(const version of family.versions)if(version.order!=null)for(const artifact of version.artifacts)order.set(artifact.id,Math.max(order.get(artifact.id)??-Infinity,version.order));
+ for(const family of families)for(const version of family.versions)for(const artifact of version.artifacts){const rank=artifact.registered_order??version.order;if(rank!=null)order.set(artifact.id,Math.max(order.get(artifact.id)??-Infinity,rank));}
  const groups=new Map<string,InnovationProposal[]>();
  for(const report of reports){const key=JSON.stringify([report.task_id||'',report.proposal_id]);const rows=groups.get(key)||[];if(!rows.some(p=>p.artifact_id===report.artifact_id))rows.push(report);groups.set(key,rows);}
  return [...groups].map(([key,rows])=>{rows.sort((a,b)=>{const x=order.get(a.artifact_id),y=order.get(b.artifact_id);return x!=null&&y!=null?x-y:0;});return {key,rows,latest:rows[rows.length-1]};});
