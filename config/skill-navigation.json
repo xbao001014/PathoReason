@@ -1,8 +1,8 @@
 [
   {
     "id": "pathology_mil",
-    "title": "病理 MIL 研究",
-    "description": "围绕全切片图像的多实例学习研究，从任务定义到论文交付。",
+    "title": "病理图像研究",
+    "description": "从分类与组织分割的任务定义到成果交付，按研究目标选用适合的模块。",
     "stages": [
       {
         "id": "intake",

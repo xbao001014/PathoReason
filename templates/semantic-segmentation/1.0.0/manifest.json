@@ -1,0 +1,49 @@
+{
+  "schema_version": "pathoreason.task-template/1",
+  "template_id": "semantic-segmentation",
+  "version": "1.0.0",
+  "entrypoints": [
+    "runner.py"
+  ],
+  "supported_tasks": [
+    "semantic_segmentation"
+  ],
+  "supported_models": [
+    "UNET_SMALL"
+  ],
+  "input_contract": "registered RGB/WSI tiles, semantic masks or polygons, declared geometry and patient groups",
+  "output_contract": "synthetic preflight; controlled fit/evaluation metrics and checkpoints",
+  "validation_scope": "engineering baseline; whole-slide stitching and scientific validation are separate",
+  "files": [
+    {
+      "source": "payload/AGENTS.md",
+      "destination": "AGENTS.md",
+      "sha256": "614c2e6b248fa53564e84b93a1a2e0c1c6239e461543e1f016e15f58ec058dd9"
+    },
+    {
+      "source": "payload/config.example.json",
+      "destination": "config.example.json",
+      "sha256": "00dcd227c21fe75ed92c109688d630cd545a89d466c2021445cb863f0200f59c"
+    },
+    {
+      "source": "payload/requirements.lock",
+      "destination": "requirements.lock",
+      "sha256": "bacbc35add32da14cecb55721e7c6fd4f348a75e7b495b3b887bbf449a8fd241"
+    },
+    {
+      "source": "payload/runner.py",
+      "destination": "runner.py",
+      "sha256": "eb61d4ee0b6893775e059ef862edf59a994a913e4c489555a264cc9ef3a4dc8e"
+    },
+    {
+      "source": "payload/segmentation_data.py",
+      "destination": "segmentation_data.py",
+      "sha256": "7ed90f1894f9606f325bc3c0d05a54e39a624ffd07e76c8e0908da7d0064619c"
+    },
+    {
+      "source": "payload/segmentation_execution.py",
+      "destination": "segmentation_execution.py",
+      "sha256": "074c3ea0383dc774e1a70d60ab05e00c5b6bbc0ba75afb6f53c1971dc3d53aef"
+    }
+  ]
+}

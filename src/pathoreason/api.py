@@ -43,6 +43,7 @@ from .research_workbench import ResearchWorkbenchView, project_snapshot
 from .workbench_outcomes import review_material
 from .training_progress import TrainingProgressView,TrainingTelemetryView,project_progress,telemetry
 from .provider_settings import ProviderSettings,ProviderSettingsView,ProviderSettingsUpdate
+from .research_tasks import ResearchTaskIntent,ResearchTaskRoute,route_catalog,resolve_research_task
 
 class ProjectInput(BaseModel):
     model_config=ConfigDict(extra='forbid',str_strip_whitespace=True)
@@ -162,6 +163,14 @@ from .read_transport import ReadTransportMiddleware
 from .platform_maintenance import MaintenanceTool, MaintenanceRecovery
 app.add_middleware(ReadTransportMiddleware)
 def service():return app.state.service
+
+@app.get('/api/v2/research-task-catalog')
+async def research_task_catalog():
+    return {**route_catalog(),'published_templates':service().task_code.workspaces.catalog()}
+
+@app.post('/api/v2/research-task-routing/preview',response_model=ResearchTaskRoute)
+async def research_task_preview(body:ResearchTaskIntent):
+    return resolve_research_task(body)
 
 @app.middleware('http')
 async def security(request,call_next):

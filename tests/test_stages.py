@@ -16,8 +16,16 @@ def deliver(s,cid,tid,workspace,run=None):
     s.goals.checkpoint(body)
     return body
 
-def test_five_stages_switch_explicitly_preserving_goal_budget_and_evidence(fixture,environment):
+@pytest.mark.parametrize('route',['legacy','method_comparison'])
+def test_five_stages_switch_explicitly_preserving_goal_budget_and_evidence(fixture,environment,route):
     s,r,v,cid,request,task,p,body,op=setup_plan(fixture,environment,units=1)
+    workflow_stages=STAGES
+    if route!='legacy':
+        from pathoreason.research_tasks import resolve_research_task,profile_stages
+        from test_research_task_routing import intent
+        profile=resolve_research_task(intent('mil_classification',[],route))
+        assert s.stages.bind_task_profile(v.project_id,profile)['applied']
+        workflow_stages=profile_stages({'research_profile':profile},STAGES)
     approve(s,cid,p);done=wait(s,p.id,v.project_id);assert done.status=='completed'
     async def case():
         s.goals.start=lambda:None;r.hold=True
@@ -28,9 +36,9 @@ def test_five_stages_switch_explicitly_preserving_goal_budget_and_evidence(fixtu
         first=await s.submit(cid,{**request,'request_key':'stage_first','skill_id':None,'artifact_ids':[],'goal_mode':'continuous','text':'Complete the synthetic research workflow, including negative findings; no new training.'})
         current=cid;tid=first['turn']['id'];await accepted(s,tid);gid=s.goals.view(cid).id
         initial_limits=s.formal.view(v.project_id).budget.model_dump();counts=[]
-        for index,(stage,label) in enumerate(STAGES):
+        for index,(stage,label) in enumerate(workflow_stages):
             assert s.stages.view(current).stage_id==stage
-            if index==4:
+            if stage=='manuscript':
                 with pytest.raises(Conflict,match='manuscript_author_review_required'):deliver(s,current,tid,v.workspace,done.run_id)
                 assert s.stages.view(current).status=='active'
                 break
@@ -39,13 +47,13 @@ def test_five_stages_switch_explicitly_preserving_goal_budget_and_evidence(fixtu
             assert not view.scientific_approval and not goal.scientific_approval
             assert view.handoff['agent_report']['limitations']==['Exploratory and non-blinded']
             assert len(s.store.conversations(v.project_id))==index+1
-            if index==4:
+            if stage=='manuscript':
                 assert goal.state=='completed' and view.status=='completed';break
             assert goal.state=='waiting_input' and goal.reason=='stage_handoff_ready'
             await s.goals.tick();assert len(s.store.turns(current))==1  # No automatic stage crossing.
             r.hold=False;before=s.formal.view(v.project_id).used_turns
-            next_view=await s.stages.switch(current,StageSwitch(expected_revision=view.revision,innovation_mode='guided' if stage=='baseline' else None))
-            again=await s.stages.switch(current,StageSwitch(expected_revision=view.revision,innovation_mode='guided' if stage=='baseline' else None))
+            next_view=await s.stages.switch(current,StageSwitch(expected_revision=view.revision,innovation_mode='guided' if stage=='baseline' and route=='legacy' else None))
+            again=await s.stages.switch(current,StageSwitch(expected_revision=view.revision,innovation_mode='guided' if stage=='baseline' and route=='legacy' else None))
             assert again.conversation_id==next_view.conversation_id
             assert s.formal.view(v.project_id).used_turns==before
             assert s.goals.view(current).continued_in==next_view.conversation_id
@@ -58,9 +66,9 @@ def test_five_stages_switch_explicitly_preserving_goal_budget_and_evidence(fixtu
             assert '不批准新训练' in instruction['text']
             assert s.formal.view(v.project_id).budget.model_dump()==initial_limits
             r.hold=True;await s.goals.tick();tid=s.store.turns(current)[-1]['id'];await accepted(s,tid)
-            assert 'FIVE-STAGE WORKFLOW' in r.calls[-1][3] and 'Exploratory and non-blinded' in r.calls[-1][3]
+            assert ('FIVE-STAGE WORKFLOW' if route=='legacy' else 'CURRENT RESEARCH WORKFLOW') in r.calls[-1][3] and 'Exploratory and non-blinded' in r.calls[-1][3]
             assert s.stages.view(current).incoming_handoff['source_stage']==stage
-        assert len(r.calls)==5 and s.goals.view(current).turns_used==5
+        assert len(r.calls)==len(workflow_stages) and s.goals.view(current).turns_used==len(workflow_stages)
         await s.close()
     asyncio.run(case())
 

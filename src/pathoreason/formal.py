@@ -25,6 +25,7 @@ class StudyCreate(BaseModel):
     objective:str=Field(min_length=1,max_length=4000)
     budget:StudyBudget
     origin:PaperOrigin|None=None
+    task_routing:bool=True
 class FormalPolicy(InvocationPolicy):
     execution_mode:Literal['research']='research'
 class FormalConfiguration(RuntimeConfiguration):
@@ -158,6 +159,7 @@ class Formal:
         if not self.enabled():raise Conflict('formal_server_only')
         payload=body.model_dump(mode='json')
         if body.origin is None:payload.pop('origin',None)  # Preserve existing idempotency digests.
+        if 'task_routing' not in body.model_fields_set:payload.pop('task_routing',None)
         if 'max_turn_wall_seconds' not in body.budget.model_fields_set:payload['budget'].pop('max_turn_wall_seconds',None)
         digest=c.canonical_digest(payload)
         with self.s.store.connect() as db:old=db.execute('SELECT project_id,input_digest FROM formal_studies WHERE request_key=?',(body.request_key,)).fetchone()
@@ -168,6 +170,7 @@ class Formal:
         p=c.ResearchProject(id=pid,title=body.title,objective=body.objective,revision=1,status='active',resources=[],created_at=now())
         conv=c.Conversation(id=uid('conv'),project_id=pid,title='正式研究对话',status='open',active_runtime_binding_id=uid('bind'),created_at=now())
         record={'schema_version':'pathoreason.study/1','project_id':pid,'workspace':str(workspace),'budget':body.budget.model_dump(),'created_at':now(),'training_authorized':False,'image_authorized':False}
+        if body.task_routing:record['research_task_routing']=1
         record['revision']=c.canonical_digest(record)
         try:
             workspace.mkdir();artifact_dir.mkdir()

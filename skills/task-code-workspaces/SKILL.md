@@ -1,21 +1,25 @@
 ---
 name: task-code-workspaces
-description: Create independent MIL task code repositories, register Agent revisions, check and freeze source snapshots, or inspect public template updates in a PathoReason formal study.
+description: Route pathology classification or semantic segmentation to an independent task repository, register Agent revisions, check and freeze source snapshots, or inspect public template updates in a PathoReason formal study.
 ---
 
 # Task code workspaces
 
 Resolve the current research task from the conversation and attached plan. A task can span conversations. For an existing task, inspect its registered revision before editing. A changed scientific target usually creates a child task; a repair or a training seed change normally stays in the task. Clarify only a material ambiguity. Preserve unchanged settings and prior evidence.
 
-Call `/home/bxn/projects/PathoReason/.venv/bin/python /home/bxn/projects/PathoReason/scripts/task_code.py` with one JSON object on stdin. The CLI works from the current workspace; changing directories is unnecessary. Copy `turn_id` and `grant` from the **current** trusted dialogue capability; never print or save the grant. Responses are authoritative receipts. No project argument is accepted: the service binds the current project and conversation.
+Use `scripts/task_code.py` from the repository named in the current trusted deployment context, with one JSON object on stdin and an available registered Python runtime. The CLI works from the current workspace; changing directories is unnecessary. Do not copy a stable deployment's path or port into a development study. Copy `turn_id` and `grant` from the **current** trusted dialogue capability; never print or save the grant. Responses are authoritative receipts. No project argument is accepted: the service binds the current project and conversation.
+
+For a new task, distinguish task type (patient/slide classification, tissue semantic segmentation, instances/detection, survival), research route (baseline improvement, method comparison, clinical association, paper adaptation), and model. Inspect actual input and label granularity. `scripts/research_route.py --catalog` describes capabilities; `--schema` provides the accepted intent fields; the same script accepts a `ResearchTaskIntent` JSON on stdin for a read-only preview. Pass that intent as `research_intent` to `create` so the host selects and checks the template family. Reported/unknown assets do not become verified inputs. A route preview does not execute a model or confer training authority. Detection, instances and survival currently remain planning-only; retain their correct task type instead of substituting a MIL classifier.
+
+For semantic segmentation, use the image/mask or WSI/polygon dataset contract and the task-local instructions. Check pixel coordinates, physical scale, patient grouping, class overlap and annotation coverage. Unannotated pixels remain ignored unless exhaustive coverage and background are explicitly defined. Existing patch embeddings are not a replacement for pixel-level image/mask inputs. The initial template supports tile fitting/evaluation; whole-slide stitching remains a separate implementation step.
 
 Fields: `operation`, `turn_id`, `grant`; mutations also require a unique stable `idempotency_key`. Existing-task mutations require `task_id` and `expected_revision` from the last receipt.
 
 - `list`: find current task identities. `inspect` with `task_id`: inspect provenance, revisions, checks and snapshots.
-- `create`: include `objective`, `template: "mil-classification/1.0.3"`, and optional `parent_task_id`. The returned `code_path` is a new independent Git repository. Do not copy/move an old research directory.
+- `create`: include `objective`, `research_intent`, optional compatible `template`, and optional `parent_task_id`. Read the live catalog for the available version. The returned `code_path` is a new independent Git repository. New studies may also return an updated workflow revision after intake routing; use it for stage handoff. Do not copy/move an old research directory.
 - Adapt files only in that task repository. Commit code and task instructions with a meaningful message, without credentials, data, results or checkpoints. `revise` registers the new clean commit; include `reason`. A conflict requires inspecting the latest revision and preserving the other change; do not reset history or force-register.
 - `check`: syntax, exact dependency declarations and clean-byte checks. It does **not** execute model code or validate training. `freeze` takes the returned `check_id` and captures a source snapshot. Any change requires a new commit, revision and check.
-- The catalog recommends `mil-classification/1.0.3`. It retains memory mapping and single-bag views and adds a bounded performance preflight for compatible CUDA fit entrypoints. Apply a public update to an existing task through a registered revision and source snapshot.
+- The live catalog identifies the recommended MIL version and available task families. Existing tasks retain their imported version; apply a useful public update through a registered revision and source snapshot. A template being available does not mean its environment, all data inputs or execution are ready.
 - `inspect_update`: first read the published `catalog` in `list` or current trusted context, then include `task_id` and target `template`. Comparing the imported version with itself does not establish that no newer version exists. It returns source differences without editing the task. Review compatibility, apply useful changes yourself, then commit/register/check a new revision.
 - Source `launch` does not grant execution. Use the public `training-execution` Skill to bind this snapshot, a frozen Python environment, controlled inputs, a full matrix and a user-reviewed independent training budget. Never start the task runner outside that executor.
 

@@ -7,6 +7,7 @@ from .persistence import Conflict
 from .contracts import canonical_digest
 from .settings import ROOT
 from .task_workspaces import TaskWorkspaces
+from .research_tasks import route_catalog
 
 
 class TaskCodeService:
@@ -45,10 +46,17 @@ class TaskCodeService:
         actor={'kind':'agent','turn_id':body.turn_id,'conversation_id':row['conversation_id'],
                'runtime_binding_id':turn['runtime_binding_id'],'runtime_config_digest':turn['config_digest'],
                'model':turn.get('model'),'skill_sha256':hashlib.sha256((ROOT/'skills/task-code-workspaces/SKILL.md').read_bytes()).hexdigest()}
-        return self.workspaces.act(row['project_id'],body.model_dump(mode='json'),actor)
+        result=self.workspaces.act(row['project_id'],body.model_dump(mode='json'),actor)
+        if body.operation=='create' and result.get('research_profile'):
+            study=self.s.formal.record(row['project_id'])
+            if study.get('research_task_routing')==1:
+                result={**result,'workflow_binding':self.s.stages.bind_task_profile(row['project_id'],result['research_profile'],result['id'])}
+        return result
 
     def prompt(self):
-        return ('\nAuthoritative training execution readiness: '+json.dumps(self.execution_readiness())+
+        return ('\nResearch task routing catalog: '+json.dumps(route_catalog(),ensure_ascii=False)+
+                '\nBefore creating a new research task, identify the requested output and observed assets. Pass research_intent to task_code.py create; task type, research route and model are separate choices. Use '+str(ROOT/'scripts/research_route.py')+' for a read-only typed route preview. A patient label uses mil_classification; a tissue pixel mask uses semantic_segmentation; cell instances, detection and survival must retain their own task types even while their execution adapters are unavailable. Never substitute a MIL classifier to satisfy another task. Confirm data geometry and annotation coverage before segmentation; unannotated regions are not automatically background. Route selection is not execution authorization. Existing tasks keep their frozen template and protocol.\n'+
+                '\nAuthoritative training execution readiness: '+json.dumps(self.execution_readiness())+
                 '\nUnavailable execution blocks training launch only. Independent adaptation, synthetic checks and source freezing do not require the training backend. If the backend is unavailable and the goal currently requires launch, report blocked with blocker={kind:platform,capability:training_execution,required_action:...}. For preparation-only goals, report a denied preparation tool as a permission blocker, and mention later training readiness separately; do not make the training backend a condition for resuming preparation. '
                 'Do not ask the user to toggle compute.json, supply Git hashes, approve each source freeze or repeat a launch confirmation while the backend remains unavailable. '
                 '\nCurrent published task template catalog: '+json.dumps(self.workspaces.catalog(),ensure_ascii=False)+'\nIndependent task code repositories are available through '+str(ROOT/'scripts/task_code.py')+

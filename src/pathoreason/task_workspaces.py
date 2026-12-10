@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from .contracts import canonical_digest, Identifier
 from .persistence import Conflict, Missing, encoded, now, uid
 from .settings import ROOT
+from .research_tasks import ResearchTaskIntent, resolve_research_task
 
 SCHEMA = 'pathoreason.task-code/1'
 MAX_FILE = 4 * 1024 * 1024
@@ -45,6 +46,7 @@ class TaskCodeRequest(BaseModel):
     reason: str | None = Field(default=None, min_length=1, max_length=2000)
     check_id: Identifier | None = None
     snapshot_id: str | None = Field(default=None, pattern=r'^[a-f0-9]{64}$')
+    research_intent: ResearchTaskIntent | None = None
 
 
 def sha(content):
@@ -264,6 +266,8 @@ class TaskWorkspaces:
 
     def act(self, pid, request, actor):
         """Serializes platform mutations; filesystem CAS detects Agent edits too."""
+        if request.get('research_intent') is None:
+            request={k:v for k,v in request.items() if k!='research_intent'}
         op = request['operation']; tid=request.get('task_id')
         if op=='list':return {'tasks': self.list(pid),'catalog':self.catalog()}
         if op=='inspect':return self.inspect(pid,tid)
@@ -317,11 +321,25 @@ class TaskWorkspaces:
             return template
         return self.catalog()['recommended_template'] or LEGACY_DEFAULT_TEMPLATE
 
+    def routed_template(self, request):
+        if not request.get('research_intent'):
+            return self.resolve_template(request.get('template')), None
+        profile = resolve_research_task(request['research_intent'])
+        if profile['status'] in ('needs_task_choice', 'adapter_not_implemented'):
+            raise ValueError('research_task_adapter_unavailable:' + profile['status'])
+        family = profile['adapter']['template_family']
+        candidates = [e['template'] for e in self.catalog()['templates']
+                      if e['template'].split('/')[0] == family]
+        template = request.get('template') or (candidates[-1] if candidates else None)
+        if template not in candidates:
+            raise ValueError('research_task_template_mismatch')
+        return template, profile
+
     def create(self,pid,request,actor):
         if not request.get('objective'):raise ValueError('objective_required')
         parent=request.get('parent_task_id')
         if parent:self.get(pid,parent)
-        template=self.resolve_template(request.get('template'))
+        template,profile=self.routed_template(request)
         manifest,files=self.template(template)
         tid=uid('task'); directory,storage=self.paths(pid,tid)
         directory.parent.mkdir(parents=True,exist_ok=True)
@@ -343,6 +361,7 @@ class TaskWorkspaces:
                     'template_digest':canonical_digest(manifest),'origin':origin,
                     'code_path':str(directory/'code'),'storage_path':str(storage),
                     'code':rev,'created_at':now(),'actor':actor,'execution_ready':False}
+            if profile:record['research_profile']=profile
             write_new(staging/'task.json',(encoded(record)+'\n').encode())
             os.rename(staging,directory)
             with self.store.connect(True) as db:

@@ -107,6 +107,18 @@
       "changes": [
         "Select FP32 CPU/GPU prefetch profiles; initialization-only agreement does not qualify BF16 scientific training."
       ]
+    },
+    {
+      "template": "semantic-segmentation/1.0.0",
+      "manifest_sha256": "d841e1382c6433d5fd031cc31449d57fd6f1eecc8250066d68bf56cc32fae824",
+      "supported_models": [
+        "UNET_SMALL"
+      ],
+      "task_type": "semantic_segmentation",
+      "execution_ready": false,
+      "changes": [
+        "Explicit semantic segmentation task adapter with partial-label masking and patient grouping."
+      ]
     }
   ]
 }

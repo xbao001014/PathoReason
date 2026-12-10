@@ -1,0 +1,8 @@
+{
+  "dataset_manifest": "/absolute/project/path/dataset-trainval.json",
+  "seed": 0,
+  "channels": 16,
+  "epochs": 1,
+  "lr": 0.001,
+  "device": "cpu"
+}

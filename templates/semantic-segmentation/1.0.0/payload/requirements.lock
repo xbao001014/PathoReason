@@ -1,0 +1,5 @@
+# Explicit adapter dependencies for a prepared task environment, not an installed-runtime claim.
+torch==2.14.1+cu126
+numpy==2.5.4
+pillow==13.0.0
+shapely==2.2.0
