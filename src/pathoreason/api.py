@@ -37,6 +37,7 @@ from .budget_settings import BudgetSettingsUpdate,BudgetSettingsView
 from .training_contracts import TrainingView,TrainingToolInput,TrainingDecision,TrainingAuditQuery
 from .innovation_loop_contracts import LoopStart,LoopControl,LoopView,LoopTool,LoopBaseline,LoopAdvance
 from .research_graph_contracts import GraphSnapshot,GraphChanges
+from .research_link_contracts import ResearchContext
 from .research_map import ResearchMapView,project_map
 from .research_workbench import ResearchWorkbenchView, project_snapshot
 from .workbench_outcomes import review_material
@@ -741,13 +742,15 @@ class PublishInput(BaseModel):
     project_id:c.Identifier
     relative_path:str=Field(min_length=1,max_length=1000)
     title:str=Field(min_length=1,max_length=200)
+    research_context:ResearchContext|None=None
+    turn_id:c.Identifier|None=None
 @app.post('/internal/formal/artifacts',response_model=FormalArtifact,include_in_schema=False)
 async def publish_study_artifact(body:PublishInput,request:Request):
     expected='Bearer '+service().business.token()
     if not hmac.compare_digest(request.headers.get('authorization',''),expected):raise HTTPException(403,'business_bridge_auth_required')
     from .study_io import publish_artifact
     async with service().lock:
-        return await asyncio.to_thread(publish_artifact,service(),body.project_id,body.relative_path,body.title)
+        return await asyncio.to_thread(publish_artifact,service(),body.project_id,body.relative_path,body.title,body.research_context,body.turn_id)
 
 static=ROOT/'apps/web/dist'
 if static.exists():

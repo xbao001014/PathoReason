@@ -40,6 +40,8 @@
 
 保留同一候选所有修订、被拒或无效方案、失败回执及历史报告。候选卡、实验报告与科学审核是不同对象；文字 selected/complete/pass 不可替代对应门禁。
 
+关联信息走发布入口的 `--research-context <JSON文件>`，不塞入 proposal/1 的额外顶层字段。上下文包含 relation、sources 和 reason；节点来源使用 kind=node、loop_id、id、revision，实验使用 kind=experiment、id，报告使用 kind=artifact、id，宿主补齐并核对摘要。候选描述已存在节点时用 describes，原候选启发后续节点时用 informs，分析使用 analyses。尚无可确认关系时以 independent、空 sources 和具体原因登记，随后可追加核实记录。已有研究树的项目发布新候选/分析文件时必须提供其来源或独立原因；原文件和旧登记均保留。
+
 ## 证据附件（2026-11-27）
 
 后续新交付按 [可核查契约](evidence-contract.md) 补齐四格来源综合、竞争假设、六维优先级、判别实验与公平性，并用独立 innovation-evidence/1 附件链接现有卡片。Schema 本身仍兼容旧 proposal/1；旧卡片缺新附件是补证事项，不回写原件。已有选定候选仅复核已选方向，保留选择和运行；完成回执后更新假设，不把失败或未胜出直接解释为机制已被证实或否定。

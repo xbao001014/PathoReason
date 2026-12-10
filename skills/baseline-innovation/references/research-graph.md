@@ -6,7 +6,7 @@
 
 先调用 innovation `graph_inspect`，读取主基线、全部分支概览、相关终态和累计记忆。全局摘要是有界导航，缺失部分回到原始记录。只读取有助于当前问题的证据，不重复整项 benchmark。区分训练失败、机制读数失效、比较不匹配及可信负结果。
 
-用 innovation `graph_update` 保存公开记录：提供当前 turn_id/grant、稳定 idempotency_key 和 `graph.expected_graph_revision`；`graph.node` 包含 title、public_summary、source_refs、content，可选 parent、assessment、limitations、disposition。宿主生成新节点 ID；修订旧节点需 id 与 expected_revision，旧版保留。节点引用为 `{kind:node,id,revision}`；experiment/run/attempt/round 引用只接受本 loop（用户基线除外）。artifact 需已有本目标检查点的真实成果绑定；缺少绑定时使用原始 experiment/attempt 回执，不能伪造来源。
+用 innovation `graph_update` 保存公开记录：提供当前 turn_id/grant、稳定 idempotency_key 和 `graph.expected_graph_revision`；`graph.node` 包含 title、public_summary、source_refs、content，可选 parent、assessment、limitations、disposition。宿主生成新节点 ID；修订旧节点需 id 与 expected_revision，旧版保留。节点引用为 `{kind:node,id,revision}`；experiment/run/attempt/round 引用只接受本 loop（用户基线除外）。一般 artifact 需已有本目标检查点或确切节点来源登记；创建计划时显式引用的本项目 proposal/1 可按下述候选绑定入口直接核验，避免新旧阶段交接成为关联障碍。
 
 构思保留少量互补候选，数量服务于判别价值，不把不同温度或种子包装成不同机制：
 
@@ -18,7 +18,11 @@
 
 ## 绑定与执行
 
+已有独立候选报告时，在创建 `plan` 节点的 `proposal_artifact_ids` 填入确切报告 artifact ID，或在该节点 source_refs 中显式引用该报告。宿主核验项目、文件字节和 proposal/1 身份后，同时保存节点来源与报告上的版本化 `informs` 关联；不必等待下轮 checkpoint 才能绑定。后续修订保留原来源并追加新版本记录。未有对应报告的树内想法可直接保存为候选节点，不为凑齐展示而另造一份报告。
+
 按 innovation-experiments 自行实现、检查和冻结任务源码；通过 training 准备真实计划。innovation propose 另带 `graph_plan` 和 `graph_decision` 的节点引用及版本，再使用已有 execute / pilot / waiting 流程。图谱候选及其语义边不能替代冻结训练依赖或批准；技术修复不制造新机制方向。
+
+propose 回执对应的 round 会保存所选节点/决策版本及已核对的 proposal artifact/SHA；实验投影沿用该绑定。分析发布时用 study_io publish 的 `--research-context` 传递 `analyses` 和实际实验/节点版本；分析交付的 stage_handoff 也可提供同一 research_context，宿主会固定来源摘要并附到交付报告。正文可用易读方法名，编号与版本保存在登记信息中。
 
 宿主记录的是明确的已选版本。科学改变、新假设或改变已绑定候选时保存新候选和新决策；不要编辑旧记录后继续派发旧计划。图谱状态、节点位置及“所有分支暂缓”不会修改原委托结束条件。
 

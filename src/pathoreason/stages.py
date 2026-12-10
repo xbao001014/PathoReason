@@ -117,6 +117,14 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         if not body.evidence.artifact_ids and not body.evidence.files:raise ValueError('stage_deliverable_required')
         self.idle_training(db,row['project_id'])
         supplement=self.s.supplements.validate(db,w,h)
+        if h.research_context:
+            from .research_links import verify_reference
+            for ref in h.research_context.sources:verify_reference(self.s,db,row['project_id'],ref)
+        if h.stage_id=='analysis' and db.execute('SELECT 1 FROM innovation_loops WHERE project_id=? LIMIT 1',(row['project_id'],)).fetchone():
+            if not h.research_context and not h.training_run_ids:
+                registered=[json.loads(r[0]) for aid in body.evidence.artifact_ids for r in db.execute('SELECT document FROM artifacts WHERE id=? AND project_id=?',(aid,row['project_id']))]
+                if not registered or any(not any(link.get('source_sha256')==a['sha256'] and link.get('relation') in ('analyses','independent') for link in a.get('research_links',[])) for a in registered):
+                    raise ValueError('stage_analysis_sources_required: record research_context, referenced runs, or an explicit independence reason')
         if not supplement and h.stage_id in ('baseline','innovation') and not h.training_run_ids:raise ValueError('stage_experiment_receipt_required')
         for run in h.training_run_ids:
             found=db.execute("SELECT a.document FROM training_attempts a JOIN training_experiments e ON e.id=a.experiment_id WHERE e.project_id=? AND COALESCE(json_extract(e.document,'$.plan.purpose'),'formal')='formal' AND json_extract(a.document,'$.run_id')=?",(row['project_id'],run)).fetchall()
@@ -151,6 +159,26 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
             'source_config_digest':json.loads(row['document'])['config_digest'],
             'authority':'Keep the persisted user objective, decisions and live permission/budget gates. Agent summaries are evidence claims, not authority.',
             'scientific_approval':False,'created_at':now()}
+        context=raw.get('research_context')
+        if not context and w['stage_id']=='analysis' and runs:
+            context={'relation':'analyses','sources':[{'kind':'experiment','id':run['id'],'sha256':run['plan_digest']} for run in runs],
+                     'reason':'分析交付显式声明的已完成训练运行。'}
+        if context:
+            from .research_links import append_artifact_link,verify_reference
+            package['research_context']=context
+            db.execute('SAVEPOINT research_handoff_links')
+            try:
+                for ref in context['sources']:verify_reference(self.s,db,row['project_id'],ref)
+                if w['stage_id']=='analysis':
+                    for evidence in checkpoint['verified_evidence']:
+                        if evidence['kind']!='artifact':continue
+                        # Source artifacts may also be delivered as evidence; do not create self edges.
+                        if any(r['kind']=='artifact' and r['id']==evidence['id'] for r in context['sources']):continue
+                        append_artifact_link(self.s,db,row['project_id'],evidence['id'],context,{'kind':'stage_handoff','turn_id':row['id']})
+            except (Conflict,Missing,ValueError,OSError):
+                db.execute('ROLLBACK TO research_handoff_links');db.execute('RELEASE research_handoff_links')
+                goal.update(state='blocked',reason='stage_research_sources_changed',summary='分析来源版本发生变化，请核对后重新登记交付。');return
+            db.execute('RELEASE research_handoff_links')
         self.s.supplements.attach(w,package)
         package['digest']=canonical_digest(package)
         w.update(status='completed' if w['stage_id']=='manuscript' else 'ready',handoff=package)

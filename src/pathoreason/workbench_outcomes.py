@@ -57,7 +57,8 @@ def project_outcomes(pid, artifacts, research=None, manuscript=None, visible_con
             url='/api/v2/research-projects/'+quote(pid,safe='')+'/research-workbench/reviews/'+quote(packet['id'],safe='')+'/materials/'+quote(aid,safe='')
         return {'id':aid,'title':text(ref.get('label') or a.get('title'),240),
                 'role':text(ref.get('role'),80),'media_type':a.get('media_type',''),
-                'size_bytes':a.get('size_bytes',0),'sha256':a['sha256'],'url':url}
+                'size_bytes':a.get('size_bytes',0),'sha256':a['sha256'],'url':url,
+                **({'research_links':a['research_links']} if a.get('research_links') else {})}
     approved={p['id']:p for p in m.get('approved',[]) if isinstance(p,dict) and p.get('project_id')==pid and visible(p.get('source_conversation'))}
     pending=m.get('pending')
     if not isinstance(pending,dict) or pending.get('project_id')!=pid or not visible(pending.get('source_conversation')):pending=None

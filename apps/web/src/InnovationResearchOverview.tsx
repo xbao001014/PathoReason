@@ -8,7 +8,7 @@ import type {GraphNode,GraphSnapshot} from './researchGraphFeed';
 import type {MapLoop,ResearchMapView} from './generated';
 import type {Outcomes} from './WorkbenchOutcomes';
 import {useAnalysisReferences} from './useAnalysisReferences';
-import {branchContext,nodeExperimentId,proposalExperimentIds,proposalLinks,reportsForNode,type ProposalGroup,type ResearchFamily,type InnovationFocus} from './innovationResearchLinks';
+import {branchContext,nodeExperimentId,proposalExperimentIds,proposalLinks,reportsForNode,recordedProposalLinks,type ProposalGroup,type ResearchFamily,type InnovationFocus} from './innovationResearchLinks';
 import './innovationResearch.css';
 
 type Props={pid:string;focus?:InnovationFocus;groups:ProposalGroup[];selectedReportKey:string;onSelectReport:(key:string)=>void;report:ReactNode;families:ResearchFamily[];outcomes?:Outcomes|null;onArtifact:(id:string)=>void;onConversation:(id:string)=>void;onExperiment:(id:string)=>void;onAnalysis:()=>void;onCompare?:()=>void};
@@ -48,7 +48,8 @@ export function InnovationResearchOverview({pid,focus,groups,selectedReportKey,o
  const receiveGraph=useCallback((value:GraphSnapshot|null)=>setGraph(value?.project_id===pid&&value.loop_id===loop?.id?value:null),[pid,loop?.id]);
  useEffect(()=>{setGraph(null);setSelection({kind:'auto'});setReportOpen(false);},[pid,loop?.id]);
  const selectedGroup=selection.kind==='report'?groups.find(g=>g.key===selection.key):undefined;
- const reportExperimentIds=selectedGroup?proposalExperimentIds(selectedGroup,graph):new Set<string>();
+ const reportExperimentIds=selectedGroup?proposalExperimentIds(selectedGroup,graph,families):new Set<string>();
+ const reportLinks=useMemo(()=>selectedGroup?recordedProposalLinks(selectedGroup,families):[],[selectedGroup,families]);
  const reportExperimentKey=[...reportExperimentIds].sort().join(',');
  useEffect(()=>{
   setReportRuns([]);setRunsError('');if(!reportExperimentKey){setRunsReading(false);return;}
@@ -94,8 +95,9 @@ export function InnovationResearchOverview({pid,focus,groups,selectedReportKey,o
    {groups.length?<div className="ir-report-grid">{groups.map(g=>{const matches=graph?proposalLinks(g,graph,families):[];return <button key={g.key} className={'ir-report-card'+(selectedGroup?.key===g.key?' is-selected':'')} aria-pressed={selectedGroup?.key===g.key} onClick={()=>chooseReport(g)}><strong>{g.latest.title}</strong><span>{g.rows.length} 版 · 报告状态：{decisions[g.latest.decision]||g.latest.decision}</span><small>{!graph?'来源与修订已保留':matches.length?'有明确的研究节点引用':'独立保留的早期方案'}</small></button>;})}</div>:<p className="rw-caption">尚无独立登记的方案报告；自主研究中的方向仍可在下方查看。</p>}
   </section>
   {selectedGroup&&<section className="rw-card ir-report-context" ref={reportHost} aria-label="所选方案报告与研究树的关联"><header><div><p className="rw-caption">方案报告 · {selectedGroup.rows.length} 个保留版本</p><h3>{selectedGroup.latest.title}</h3></div><button className="text-link" onClick={()=>setSelection({kind:'auto'})}>收起报告</button></header><p>{selectedGroup.latest.hypothesis}</p>{selectedGroup.latest.selection_reason&&<div className="ir-reason"><h4>报告中的选择理由</h4><p>{selectedGroup.latest.selection_reason}</p></div>}
-   {linkedNodes.length?<div className="ir-bridge"><h4>报告明确引用的研究节点</h4><div className="rw-buttons">{linkedNodes.map(n=><button className="outline-button" key={n.id} onClick={()=>locateNode(n.id)}>在研究树定位 · {n.title}</button>)}</div></div>:<p className="rw-caption">尚无可核对的树节点引用，作为独立方案保留。</p>}
+   {linkedNodes.length?<div className="ir-bridge"><h4>已登记的研究节点关联</h4><div className="rw-buttons">{linkedNodes.map(n=><button className="outline-button" key={n.id} onClick={()=>locateNode(n.id)}>在研究树定位 · {n.title}</button>)}</div></div>:<p className="rw-caption">尚无可核对的树节点引用，作为独立方案保留。</p>}
    {reportExperimentIds.size>0&&<div className="ir-bridge"><h4>报告引用的实验 · 当前执行记录</h4>{runsReading&&!reportRuns.length&&<ReadState label="正在核对报告中的实验编号…" compact/>}{runsError&&<p className="rw-caption" role="status">{runsError}，可打开实验窗口重试。</p>}<ul className="ir-linked-list">{[...reportExperimentIds].map(id=>{const run=reportRuns.find(r=>r.id===id);return <li key={id}><div><strong>{run?.plan.title||id}</strong>{run&&<span className={'status-text status-'+statusTone(run.status)}>{execution[run.status]||run.status}</span>}</div><button className="outline-button" onClick={()=>onExperiment(id)}>查看此实验运行</button></li>;})}</ul></div>}
+   {reportLinks.length>0&&<details className="ir-latest-review"><summary>关联登记记录 · {reportLinks.length}</summary>{reportLinks.map(link=><article className="ir-conclusion" key={link.id}><strong>{link.actor.kind==='manual_reconciliation'?'人工核实补关联':link.actor.kind==='stage_handoff'?'分析交付登记':link.actor.kind==='host_revision'?'来源随节点修订保留':'生成与发布登记'}</strong><p>{link.reason}</p><p className="rw-caption">{new Date(link.recorded_at).toLocaleString()} · {link.relation==='independent'?'独立保留':link.relation==='informs'?'方向来源':`${link.sources.length} 个确切来源`}</p></article>)}</details>}
    {selectedGroup.latest.parent_proposal_ids.length>0&&<div className="rw-buttons">{selectedGroup.latest.parent_proposal_ids.map(id=>{const parents=groups.filter(g=>g.latest.proposal_id===id&&g.latest.task_id===selectedGroup.latest.task_id);return parents.length===1?<button className="text-link" key={id} onClick={()=>chooseReport(parents[0])}>父方案：{parents[0].latest.title}</button>:<span className="rw-caption" key={id}>父方案引用：{id}</span>;})}</div>}
    <div className="rw-buttons"><button className="outline-button" onClick={()=>onArtifact(selectedGroup.latest.artifact_id)}>查看方案源文件</button><button className="text-link" onClick={()=>reveal(graphHost.current)}>浏览自主研究树</button></div>
    {selectedReportKey===selectedGroup.key&&<details open={reportOpen} onToggle={e=>setReportOpen(e.currentTarget.open)}><summary>方案全文、来源与历次修订</summary><div className="ir-original-report">{report}</div></details>}

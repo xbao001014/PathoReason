@@ -461,9 +461,17 @@ class Goals:
         row = self.s.store.turn(body.turn_id)
         if not hmac.compare_digest(body.grant,self.s.guidance.grant(body.turn_id)):
             raise Conflict('goal_grant_invalid')
+        if body.stage_handoff and body.stage_handoff.research_context:
+            from .research_links import verify_reference
+            from .research_link_contracts import ResearchContext
+            with self.s.store.connect() as db:
+                context=body.stage_handoff.research_context
+                body.stage_handoff.research_context=ResearchContext(**{**context.model_dump(mode='json'),
+                    'sources':[verify_reference(self.s,db,row['project_id'],ref) for ref in context.sources]})
         payload = body.model_dump(mode='json', exclude={'grant'})
         if payload.get('stage_handoff') is None:payload.pop('stage_handoff',None)
         elif payload['stage_handoff'].get('supplement_findings') is None:payload['stage_handoff'].pop('supplement_findings',None)
+        if payload.get('stage_handoff') and payload['stage_handoff'].get('research_context') is None:payload['stage_handoff'].pop('research_context',None)
         if payload.get('manuscript_review') is None:payload.pop('manuscript_review',None)
         # Check authority before touching evidence, then recheck in the transaction.
         with self.s.store.connect() as db:

@@ -178,6 +178,10 @@ class ResearchGraph:
             for checkpoint in db.execute('SELECT checkpoint FROM goal_turns WHERE goal_id=? AND checkpoint IS NOT NULL',(loop.get('goal_id'),)):
                 refs=json.loads(checkpoint[0]).get('verified_evidence',[])
                 if any(e.get('kind')=='artifact' and e['id']==ref.id for e in refs):bound=True;break
+            if value and not bound:
+                bound=any(link.get('source_sha256')==value['sha256'] and link.get('relation') in ('describes','informs','adapted_from') and
+                    any(r['kind']=='node' and r['loop_id']==lid and db.execute("SELECT 1 FROM research_graph_versions WHERE loop_id=? AND kind='node' AND id=? AND revision=?",(lid,r['id'],r['revision'])).fetchone() for r in link['sources'])
+                    for link in value.get('research_links',[]))
             if not bound:raise Conflict('graph_artifact_loop_binding_required')
             if value:
                 self.s.artifact_bytes(value)
@@ -221,9 +225,35 @@ class ResearchGraph:
 
     def write_node(self,db,loop,tid,body):
         from .research_graph_sources import source_reference
-        lid=loop['id'];refs=[source_reference(self,db,loop,r) for r in body.source_refs]
+        lid=loop['id'];proposals=[]
         old=self.store.node(db,lid,body.id) if body.id else None
         if old and (old['origin']!='agent' or old['revision']!=body.expected_revision):raise Conflict('graph_node_revision_conflict')
+        inherited=[r['artifact_id'] for r in (old or {}).get('facts',{}).get('proposal_refs',[])]
+        explicit=set(body.proposal_artifact_ids)|{r.id for r in body.source_refs if r.kind=='artifact'}
+        artifact_ids=list(dict.fromkeys([*body.proposal_artifact_ids,*[r.id for r in body.source_refs if r.kind=='artifact'],*inherited])) if isinstance(body.content,Candidate) else []
+        for aid in artifact_ids:
+            row=db.execute('SELECT document FROM artifacts WHERE id=? AND project_id=?',(aid,loop['project_id'])).fetchone()
+            if not row:raise Missing('graph_proposal_artifact_not_found')
+            artifact=json.loads(row[0])
+            try:raw=json.loads(self.s.artifact_bytes(artifact))
+            except ValueError:
+                if aid in body.proposal_artifact_ids:raise ValueError('graph_proposal_artifact_invalid')
+                continue
+            if (not isinstance(raw,dict) or raw.get('schema_version')!='pathoreason.innovation-proposal/1') and aid not in body.proposal_artifact_ids:continue
+            from .research_workbench import InnovationProposal
+            proposal=InnovationProposal.model_validate(raw)
+            proposals.append((artifact,proposal))
+        known={a['id']:a for a,p in proposals}
+        refs=[]
+        for r in body.source_refs:
+            if r.kind=='artifact' and r.id in known:
+                if r.sha256 and r.sha256!=known[r.id]['sha256']:raise Conflict('graph_evidence_changed')
+                refs.append({'kind':'artifact','id':r.id,'sha256':known[r.id]['sha256'],'revision':None})
+            else:refs.append(source_reference(self,db,loop,r))
+        for artifact,proposal in proposals:
+            aid=artifact['id']
+            reference={'kind':'artifact','id':aid,'sha256':artifact['sha256'],'revision':None}
+            if not any(r['kind']=='artifact' and r['id']==aid for r in refs):refs.append(reference)
         if old and old['type']!=body.content.kind:raise Conflict('graph_node_type_immutable')
         parent=self.verify_ref(db,loop,body.parent) if body.parent else None
         if parent and parent.kind!='node':raise ValueError('graph_parent_node_required')
@@ -247,6 +277,7 @@ class ResearchGraph:
             read_metrics(self.s.training,experiment,model.unit_ids,loop['metric'],attempts=self.s.training.account.attempts(db,experiment['id']))
             content['parent_model']['experiment']=verified.model_dump(mode='json')
             facts['parent_model_parameters']=units[0]['parameters']
+            if proposals:facts['proposal_refs']=[{'artifact_id':a['id'],'sha256':a['sha256'],'task_id':p.task_id,'proposal_id':p.proposal_id,'revision':p.revision} for a,p in proposals]
         if isinstance(body.content,Decision):
             selected=self.verify_ref(db,loop,body.content.selected)
             if selected.kind!='node' or self.store.node(db,lid,selected.id)['type']!='plan':raise ValueError('graph_decision_requires_plan')
@@ -272,7 +303,15 @@ class ResearchGraph:
             for previous in self.store.objects(db,lid):
                 if previous['origin']=='agent' and canonical_digest({k:previous[k] for k in keys})==identity:
                     return previous
-        return self.store.put(db,lid,'node',value)
+        result=self.store.put(db,lid,'node',value)
+        if proposals:
+            from .research_links import append_artifact_link
+            for artifact,proposal in proposals:
+                append_artifact_link(self.s,db,loop['project_id'],artifact['id'],{
+                    'relation':'informs','sources':[{'kind':'node','loop_id':lid,'id':result['id'],'revision':result['revision']}],
+                    'reason':'研究 Agent 显式使用该方案文件版本作为来源。' if artifact['id'] in explicit else '延续该节点已有的方案来源；节点修订与原报告版本均保留。'},
+                    {'kind':'agent' if artifact['id'] in explicit else 'host_revision','turn_id':tid})
+        return result
 
     def validate_review_controls(self,db,loop,body,content):
         """Check necessary matched receipts, never the truth of a causal interpretation."""
@@ -353,7 +392,10 @@ class ResearchGraph:
         if chosen['id']!=plan.id or chosen['revision']!=plan.revision:raise Conflict('graph_decision_plan_mismatch')
         from .innovation_loop_budget import remaining_seconds
         if choice['content']['expected_seconds']>remaining_seconds(loop):raise Conflict('graph_decision_cost_exceeds_remaining')
-        return {'plan_id':plan.id,'plan_revision':plan.revision,'decision_id':decision.id,'decision_revision':decision.revision}
+        from .research_links import proposal_references
+        refs=proposal_references(self.s,db,loop['project_id'],loop['id'],plan.id,plan.revision)
+        return {'plan_id':plan.id,'plan_revision':plan.revision,'decision_id':decision.id,'decision_revision':decision.revision,
+                **({'proposal_refs':refs} if refs else {})}
 
     def bind_review(self,db,loop,item,body,experiment):
         if loop.get('research_strategy','legacy')!='graph':return

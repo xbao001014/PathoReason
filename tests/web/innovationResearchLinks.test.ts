@@ -71,3 +71,20 @@ test('verified analysis text references retain their source digest and cannot fo
  const references=new Map([['analysis',{sha256:'good',experimentIds:new Set(['exp_run'])}],['changed',{sha256:'old',experimentIds:new Set(['exp_run'])}]]);
  assert.deepEqual(branchContext(snapshot,'plan',[family('analysis'),family('changed')],references).analyses.map(f=>f.id),['analysis']);
 });
+
+test('generation-time source annotations link only their exact report and node version',()=>{
+ const group=proposalGroups([report()],[])[0];
+ const link={id:'link',source_sha256:'good',relation:'informs',reason:'Recorded source',recorded_at:'now',actor:{kind:'agent'},sources:[{kind:'node',loop_id:'loop',id:'plan',revision:1}]};
+ const f=family('report');f.versions[0].artifacts[0].research_links=[link];
+ assert.equal(proposalLinks(group,graph([node('plan')]),[f])[0].reason,'registered_provenance');
+ assert.deepEqual(proposalLinks(group,graph([node('plan','plan',null,{revision:2})]),[f]),[]);
+ link.source_sha256='changed';assert.deepEqual(proposalLinks(group,graph([node('plan')]),[f]),[]);
+});
+
+test('analysis registration follows its recorded experiment plan and preserves independent reports',()=>{
+ const snapshot=graph([node('plan'),node('run','experiment','plan',{facts:{experiment_id:'exp_run',plan_digest:'plan-sha'}})],[edge('plan','run')]);
+ const f=family('analysis');f.versions[0].artifacts[0].research_links=[{id:'link',source_sha256:'good',relation:'analyses',reason:'Actual source',recorded_at:'now',actor:{kind:'stage_handoff'},sources:[{kind:'experiment',id:'exp_run',sha256:'plan-sha'}]}];
+ assert.equal(branchContext(snapshot,'plan',[f]).analyses.length,1);
+ f.versions[0].artifacts[0].research_links[0].sources[0].sha256='older-plan';assert.equal(branchContext(snapshot,'plan',[f]).analyses.length,0);
+ f.versions[0].artifacts[0].research_links[0].relation='independent';assert.equal(branchContext(snapshot,'plan',[f]).analyses.length,0);
+});

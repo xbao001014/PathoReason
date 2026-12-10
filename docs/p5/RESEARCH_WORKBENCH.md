@@ -1,5 +1,30 @@
 # 研究工作台：阶段、修订与证据展示
 
+## 生成时记录研究关联（2026-12-10）
+
+当前入口为“项目 → 八阶段 → 概览／成果文件／修订记录”，实验运行独立位于顶部；05 创新方案概览集中呈现候选、研究图谱及相关实验和分析。下文早期版本的视图与训练接入描述是历史记录，当前行为见 [当前成果](WORKBENCH_OUTCOMES.md)。
+
+发布候选或分析时，通过 `scripts/study_io.py publish --research-context <JSON路径>` 传递以下独立登记信息，不改变原 proposal/1 内容格式：
+
+```json
+{
+  "relation": "analyses",
+  "sources": [
+    {"kind": "experiment", "id": "<实际实验ID>"},
+    {"kind": "node", "loop_id": "<实际loop ID>", "id": "<实际节点ID>", "revision": 1}
+  ],
+  "reason": "本报告分析这些实验与所选方向。"
+}
+```
+
+宿主验证同项目的登记文件、训练方案摘要和确切图节点版本，补齐 sha256。artifact 引用的摘要为文件 SHA，experiment 为 plan_digest，node 为已保存的完整节点版本摘要。relation 可为 describes（报告描述该对象）、informs（旧报告是后续方向的来源）、analyses、references、adapted_from 或 independent。不能确认关系时用 independent、空 sources 和具体原因；已有树的项目发布新候选及规范分析路径 `outputs/analysis/` 下的文件时，需要显式来源或独立原因。来自运行 Agent 的发布加 `--turn-id <当前实际回合>`，平台校验后登记该回合。
+
+研究树 plan 的 `proposal_artifact_ids` 可绑定已发布候选，也可在 source_refs 引用该 proposal artifact。宿主在同一事务中写入节点来源与报告的反向登记，不需要旧目标已把报告收入 checkpoint。修订节点继承并保留其候选来源；实验 propose 自动保存节点/决策版本与 proposal artifact、SHA、task_id、proposal_id、revision。既有冻结训练计划与执行授权保持各自口径。
+
+分析交付的 `stage_handoff.research_context` 使用同一结构。来源在 checkpoint 时固定摘要，settlement 前重新核对，再随阶段交接保存并附到报告；若源版本变化，交付保留待核对状态。已有树的项目交付分析时，应提供这个上下文、明确运行编号，或已发布报告的来源/独立登记。无需把机器编号写进论文正文。
+
+关联存放在既有 artifact 登记的 research_links 中，采用追加记录，每项有来源版本、理由、时间和操作者；重复请求幂等，不能移除旧记录。文件字节、文件 SHA 和原稿保留。人工补关联标为 manual_reconciliation 并记录核查依据；不能把人工补记说成模型当时已完成。无数据库结构迁移。
+
 0.6.12-p5-workbench。正式研究入口采用新工作台；旧项目工作台保留。设计依据见 [设计说明](../history/20261128/p5/RESEARCH_WORKBENCH_REDESIGN.md)，原型见 [离线原型](../history/20261128/p5/RESEARCH_WORKBENCH_PROTOTYPE.html)。
 
 ## 使用

@@ -72,6 +72,7 @@ def project(graph,db,loop):
                 attempts=[{k:a.get(k) for k in ('id','run_id','unit_id','status','error','charged_seconds','plan_digest','scope_digest')} for a in attempts],
                 plan_digest=experiment['plan_digest'],scope_digest=experiment['scope_digest'],needs_review=eid==item['experiment_id'] and item['state']!='reviewed' and experiment['status'] in ('completed','failed','stopped','budget_exhausted','cancelled') and bool(experiment.get('run_id')),
                 budget=experiment.get('budget'),error=experiment.get('error'))
+            if binding:facts['research_binding']=binding
             running=next((a for a in reversed(attempts) if a['status']=='running'),None)
             if running:
                 from .training_progress import telemetry

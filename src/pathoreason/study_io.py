@@ -246,7 +246,7 @@ def _write_composition_reference(root,out,body,bundle):
     body['reference_images']=[str(image_path)]
 
 
-def publish_artifact(service,project_id,relative,title):
+def publish_artifact(service,project_id,relative,title,research_context=None,turn_id=None):
     from .formal_contracts import FormalArtifact,FormalRef
     from .contracts import canonical_digest
     service.store.project(project_id,writable=True)
@@ -256,15 +256,42 @@ def publish_artifact(service,project_id,relative,title):
     path=_checked_path(root,relative);size=path.stat().st_size
     if size>32*1024*1024:raise ValueError('publish_size_limit')
     sha=hashlib.sha256(path.read_bytes()).hexdigest();blob=read_verified_file(root,relative,sha)
+    aid='art_'+canonical_digest([project_id,relative,sha])[:32]
+    from .research_link_contracts import ResearchContext
+    from .research_links import verify_reference,append_artifact_link
+    context=ResearchContext.model_validate(research_context) if research_context is not None else None
+    candidate=False
+    if path.suffix=='.json' and len(blob)<=2*1024*1024:
+        try:candidate=json.loads(blob).get('schema_version')=='pathoreason.innovation-proposal/1'
+        except (ValueError,AttributeError):pass
+    with service.store.connect() as db:
+        actor={'kind':'publication'}
+        if turn_id:
+            turn=db.execute('SELECT project_id,status FROM turns WHERE id=?',(turn_id,)).fetchone()
+            if not turn or turn['project_id']!=project_id or turn['status']!='running':raise Conflict('research_publication_turn_mismatch')
+            actor={'kind':'agent','turn_id':turn_id}
+        graph_exists=db.execute('SELECT 1 FROM innovation_loops WHERE project_id=? LIMIT 1',(project_id,)).fetchone()
+        from .workbench_outcomes import navigation_stage
+        analysis=navigation_stage({'source_ref':{'resource_id':relative}})=='analysis'
+        existing=db.execute('SELECT 1 FROM artifacts WHERE id=? AND project_id=?',(aid,project_id)).fetchone()
+        if context is None and not existing and graph_exists and (candidate or analysis):
+            raise ValueError('research_context_required: publish with pinned sources, or relation=independent and a concrete reason')
+        if context:
+            for ref in context.sources:verify_reference(service,db,project_id,ref)
     import mimetypes
     media=mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
     if path.suffix=='.md':media='text/markdown'
     if path.suffix in ('.tex','.bib'):media='text/plain'
     if media not in {'application/pdf','application/json','text/markdown','text/plain','text/csv','application/zip','image/png','image/jpeg','image/svg+xml'}:raise ValueError('unsupported_artifact_media')
-    aid='art_'+canonical_digest([project_id,relative,sha])[:32];target=service.data/'artifacts'/project_id/(aid+path.suffix)
+    target=service.data/'artifacts'/project_id/(aid+path.suffix)
     target.parent.mkdir(exist_ok=True)
     if target.is_symlink() or target.exists() and hashlib.sha256(target.read_bytes()).hexdigest()!=sha:raise Conflict('artifact_collision')
     if not target.exists():
         with target.open('xb') as output:output.write(blob)
     artifact=FormalArtifact(id=aid,project_id=project_id,title=title,kind='figure' if media.startswith('image/') else 'report',media_type=media,storage_root='pathoreason_artifacts',relative_path=str(target.relative_to(service.data/'artifacts')),sha256=sha,size_bytes=len(blob),source_ref=FormalRef(project_id=project_id,resource_id=relative,revision=sha),run_ref=None,stage_ref=None,verification_scope='bytes_verified',evidence_role='not_assessed')
-    service.store.add_artifact(artifact);return artifact
+    with service.store.connect(True) as db:
+        service.store.check_project(db,project_id,writable=True)
+        db.execute('INSERT OR IGNORE INTO artifacts VALUES(?,?,?)',(artifact.id,project_id,encoded(artifact)))
+        if context:append_artifact_link(service,db,project_id,artifact.id,context,actor)
+        value=json.loads(db.execute('SELECT document FROM artifacts WHERE id=?',(artifact.id,)).fetchone()[0])
+    return FormalArtifact.model_validate(value)
