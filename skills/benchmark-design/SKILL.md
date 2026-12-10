@@ -7,6 +7,8 @@ description: 在研究问题与候选数据明确后，结合方法库及近期�
 
 以当前研究问题、候选队列和预期论文主张为输入。先说明要检验哪种能力，以及数据模态、任务、特征表示、评价单位和预算条件。已做过的数据接入不重做；尚未确认的队列或协议标为拟议，不冒称已冻结。
 
+先依据当前研究任务选择适配器。本文的 `benchmark-plan/1`、`benchmark-plan/2`、MIL 方法库和 bag preflight 用于 MIL 分类；语义分割复用比较公平性、患者分组与来源记录，采用其图像/标注契约和 Dice/IoU，交付版本化研究方案与任务清单，不套用 MIL 专有字段、模型清单或 AUC 检查器。其他适配器未接通时仍可提出方案，保留任务类型和实现缺口。通用检查与任务专有检查分别记录实际覆盖。
+
 用户要求调整验证方法时，先读 [验证协议与对话修订](references/validation-protocols.md)。新方案使用 benchmark-plan/2 明确选择 holdout 或 cross_validation；固定留出法不伪装为一折 CV。只修改验证协议时复用现有候选和来源证据，核查实际划分状态，产生新版本和差异摘要，不必重做检索或数据接入。
 
 ## 日常语言与上下文
@@ -32,6 +34,8 @@ description: 在研究问题与候选数据明确后，结合方法库及近期�
 5. **确定公平比较协议。** 阅读 [选型与比较规则](references/selection-protocol.md)。固定特征下比较聚合器与更换编码器/端到端系统比较分轨。给出同患者划分、数据预算、调参资源、采样/patch 处理、检查点选择、最终测试规则及例外解释。patch 数量、学习率或随机种子变化属于设置/敏感性实验，不计作新基线模型。
 6. **输出可审核方案。** 按 [成果契约](references/deliverables.md) 保存检索记录、方法库快照、候选表、拟议矩阵和实现缺口。用 scripts/check_plan.py 做结构与引用文件检查；这不能替代科学判断。由研究 Agent 自己形成新版本方案并发布，保留旧方案。仅询问尚缺且影响下一步的范围/预算；已授权的方案修订应完成交付，不因未来训练预算未定而停在提议。进入实际训练仍需满足执行器与研究门禁。
 
+以下命令中的 `PATHOREASON_REPOSITORY`、`PATHOREASON_PYTHON`、`PATHOREASON_WORKSPACE` 取自本轮可信部署上下文。
+
 ## 搜索实际用法
 
 - 原生 websearch 已接入 Exa；使用普通研究关键词，避免将患者 ID、队列明细或凭据发送给搜索服务。网络调用遵循当前会话“网络访问”权限（webfetch 与 websearch 同组）。
@@ -40,9 +44,9 @@ description: 在研究问题与候选数据明确后，结合方法库及近期�
 - 优先读取 HTML/XML 正文。原生 webfetch 不能将 PDF 二进制可靠转换为正文；PDF 使用本 Skill 的 scripts/fetch_paper.py，下载限时 60 秒（涵盖响应体）、最多 20 MB，解析限时 30 秒/200 页，保存原 PDF、逐页文本和 SHA 回执。下载/提取成功不等于已阅读。失败保留回执，尝试合法开放版本；不能用反复同 URL 请求耗尽预算。此 helper 使用 bash，仍须遵守当前网络访问权限，网络被 deny 时不得绕路调用。
 
 ```bash
-/home/bxn/projects/PathoReason/.venv/bin/python \
-  /home/bxn/projects/PathoReason/skills/benchmark-design/scripts/fetch_paper.py \
-  --workspace /data/bxn/PathoReason/projects/PROJECT_ID \
+"$PATHOREASON_PYTHON" \
+  "$PATHOREASON_REPOSITORY/skills/benchmark-design/scripts/fetch_paper.py" \
+  --workspace "$PATHOREASON_WORKSPACE" \
   --url 'https://原始来源/论文.pdf' --output plans/sources/paper-vNEW
 ```
 
@@ -55,8 +59,8 @@ description: 在研究问题与候选数据明确后，结合方法库及近期�
 方法库盘点：
 
 ```bash
-/home/bxn/projects/PathoReason/.venv/bin/python \
-  /home/bxn/projects/PathoReason/skills/benchmark-design/scripts/method_inventory.py
+"$PATHOREASON_PYTHON" \
+  "$PATHOREASON_REPOSITORY/skills/benchmark-design/scripts/method_inventory.py"
 ```
 
 命令输出结构化只读盘点。需要保留时由当前 Agent 写入项目 plans/ 的新版本文件。不要运行旧实验或改旧引擎来完成盘点。
