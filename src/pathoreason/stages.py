@@ -6,6 +6,7 @@ from .contracts import Conversation, Identifier, canonical_digest
 from .persistence import ACTIVE, Conflict, Missing, encoded, now, uid
 from .supplement_contracts import SupplementFinding,SupplementQuestion,SupplementView
 from .research_link_contracts import ResearchContext
+from .research_tasks import profile_stages,task_context
 
 StageId = Literal['data','baseline','innovation','analysis','manuscript']
 STAGES = [('data','数据准备'),('baseline','基线方案确定与基线实验'),('innovation','创新方案确认与创新实验'),('analysis','结果分析与科学审核'),('manuscript','稿件部分')]
@@ -58,6 +59,11 @@ class ResearchStageView(BaseModel):
     supplement:SupplementView|None=None
     supplement_questions:list[SupplementQuestion]=Field(default_factory=list)
     analysis_version:int=1
+    stage_count:int=5
+    workflow_template:str='legacy-mil/1'
+    stage_position:int=1
+    stage_ids:list[StageId]=Field(default_factory=list)
+    stage_labels:dict[str,str]=Field(default_factory=dict)
 
 class Stages:
     def __init__(self,s):
@@ -78,6 +84,21 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         if self.get(db,pid):raise Conflict('stage_workflow_already_registered')
         w={'project_id':pid,'revision':0,'stage_id':stage,'conversation_id':cid,'status':'active','handoff':None,'history':[],'source':source}
         self.save(db,w,'stage_initialized');return w
+    def bind_task_profile(self,pid,profile,task_id=None):
+        """Opt-in preparation binding; never converts an already executed study."""
+        with self.s.store.connect(True) as db:
+            w=self.get(db,pid)
+            if not w or w['stage_id'] not in ('data','baseline') or w['status']!='active' or w.get('research_profile'):
+                return {'applied':False,'reason':'existing_workflow_preserved'}
+            if db.execute('SELECT 1 FROM training_attempts a JOIN training_experiments e ON e.id=a.experiment_id WHERE e.project_id=? LIMIT 1',(pid,)).fetchone():
+                return {'applied':False,'reason':'executed_workflow_preserved'}
+            candidate={**w,'research_profile':profile}
+            profile_stages(candidate,STAGES)
+            w['research_profile']=profile
+            if task_id:w['research_task_id']=task_id
+            self.save(db,w,'research_task_profile_bound')
+            return {'applied':True,'workflow_revision':w['revision'],
+                    'workflow':profile['workflow'],'note':'Use this current workflow revision for the stage handoff.'}
     def view(self,cid):
         conv=self.s.store.conversation(cid)
         with self.s.store.connect() as db:
@@ -91,11 +112,14 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
             package=json.loads(incoming[0])['package'] if incoming else ((goal or {}).get('context_transfer') or {}).get('stage_handoff')
             supplement=self.s.supplements.view(db,w)
             questions=self.s.supplements.options(w)
-        idx=[k for k,_ in STAGES].index(w['stage_id'])
-        label=f"补充实验 · 第 {supplement.number} 批" if self.s.supplements.active(w) else STAGES[idx][1]
+        stages=profile_stages(w,STAGES)
+        idx=[k for k,_ in stages].index(w['stage_id'])
+        label=f"补充实验 · 第 {supplement.number} 批" if self.s.supplements.active(w) else stages[idx][1]
         if w['stage_id']=='analysis' and w.get('analysis_version',1)>1:label+=f" · v{w['analysis_version']}"
         return ResearchStageView(**{k:v for k,v in w.items() if k in ResearchStageView.model_fields and k not in ('history','supplement')},history=[{k:v for k,v in x.items() if k!='handoff'} for x in w['history']],stage_label=label,supplement=supplement,supplement_questions=questions,
-            next_stage_id=STAGES[idx+1][0] if idx<4 else None,next_stage_label=STAGES[idx+1][1] if idx<4 else None,
+            next_stage_id=stages[idx+1][0] if idx<len(stages)-1 else None,next_stage_label=stages[idx+1][1] if idx<len(stages)-1 else None,
+            stage_count=len(stages),workflow_template=(w.get('research_profile') or {}).get('workflow',{}).get('template_id','legacy-mil/1'),
+            stage_position=idx+1,stage_ids=[k for k,_ in stages],stage_labels=dict(stages),
             incoming_handoff=package,can_open_conversation=can_open,manuscript_review=self.s.manuscripts.view(cid) if w['stage_id']=='manuscript' and w['conversation_id']==cid else None)
     async def assign(self,cid,body):
         async with self.s.lock:
@@ -180,6 +204,7 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                 goal.update(state='blocked',reason='stage_research_sources_changed',summary='分析来源版本发生变化，请核对后重新登记交付。');return
             db.execute('RELEASE research_handoff_links')
         self.s.supplements.attach(w,package)
+        if w.get('research_profile'):package['research_task']=task_context(w)
         package['digest']=canonical_digest(package)
         w.update(status='completed' if w['stage_id']=='manuscript' else 'ready',handoff=package)
         self.save(db,w,'stage_delivered')
@@ -224,7 +249,9 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                     return self.view(old[0])
                 w=self.get(db,conv['project_id']);g=self.s.goals._latest(db,cid)
             if not w or w['conversation_id']!=cid or w['revision']!=body.expected_revision or w['status']!='ready':raise Conflict('stage_changed')
-            entering_innovation=w['stage_id']=='baseline'
+            stages=profile_stages(w,STAGES)
+            next_idx=[k for k,_ in stages].index(w['stage_id'])+1
+            entering_innovation=next_idx<len(stages) and stages[next_idx][0]=='innovation'
             if entering_innovation and body.innovation_mode is None:raise Conflict('innovation_mode_required')
             if not entering_innovation and (body.innovation_mode is not None or body.innovation_preferences):raise ValueError('innovation_mode_not_applicable')
             autonomous=entering_innovation and body.innovation_mode=='autonomous'
@@ -239,8 +266,9 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
             self.verify_handoff(conv['project_id'],w['handoff'])
             if returning:
                 with self.s.store.connect() as db:self.s.supplements.verify(db,w,w['handoff'])
-            idx=[k for k,_ in STAGES].index(w['stage_id'])+1
-            dest=Conversation(id=uid('conv'),project_id=conv['project_id'],title=f'{idx+1}/5 · {STAGES[idx][1]}',status='open',active_runtime_binding_id=uid('bind'),created_at=now())
+            idx=next_idx
+            if idx>=len(stages):raise Conflict('stage_workflow_complete')
+            dest=Conversation(id=uid('conv'),project_id=conv['project_id'],title=f'{idx+1}/{len(stages)} · {stages[idx][1]}',status='open',active_runtime_binding_id=uid('bind'),created_at=now())
             if returning:dest=dest.model_copy(update={'title':f"结果分析 · v{returning['analysis_version']+1}"})
             with self.s.store.connect(True) as db:
                 current=self.get(db,conv['project_id']);goal=self.s.goals._latest(db,cid)
@@ -257,7 +285,7 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                     record['supplement_id']=returning['id']
                     if returning.get('return_request'):record['supplement_return_request']=returning['return_request']
                 db.execute('INSERT INTO research_stage_transfers VALUES(?,?,?,?)',(cid,body.expected_revision,dest.id,encoded(record)))
-                goal['user_instructions']=[*goal.get('user_instructions',[]),{'source':'supplement_auto_return' if _supplement_auto else 'stage_switch','text':('按用户创建补充批次时的返回选择接续：' if _supplement_auto else '用户选择切换并继续：')+STAGES[idx][1]+'。推进该阶段的准备、分析与交付，保留原研究问题、限制和已用额度；切换会话不批准新训练、封存测试评估或对外发布。'}][-12:]
+                goal['user_instructions']=[*goal.get('user_instructions',[]),{'source':'supplement_auto_return' if _supplement_auto else 'stage_switch','text':('按用户创建补充批次时的返回选择接续：' if _supplement_auto else '用户选择切换并继续：')+stages[idx][1]+'。推进该阶段的准备、分析与交付，保留原研究问题、限制和已用额度；切换会话不批准新训练、封存测试评估或对外发布。'}][-12:]
                 if entering_innovation:
                     choice='逐个想法尝试' if not autonomous else '自主研究（设置基线、总时长和目标后启动）'
                     goal['user_instructions'].append({'source':'innovation_mode_choice','text':choice+'。用户研究偏好：'+body.innovation_preferences})
@@ -280,7 +308,7 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                     db.execute('UPDATE research_goals SET conversation_id=? WHERE id=?',(dest.id,goal['id']))
                     self.s.goals._save(db,goal,'stage_switched')
                 w['history'].append({'kind':'stage_switched','stage_id':w['stage_id'],'conversation_id':cid,'destination':dest.id,'handoff':w['handoff'],'at':now()})
-                w.update(stage_id=STAGES[idx][0],conversation_id=dest.id,status='active',handoff=None)
+                w.update(stage_id=stages[idx][0],conversation_id=dest.id,status='active',handoff=None)
                 if entering_innovation:w.update(innovation_mode=body.innovation_mode,innovation_entry_pending=autonomous,innovation_preferences=body.innovation_preferences)
                 self.save(db,w,'stage_switched')
         if not autonomous:self.s.goals.start()
@@ -338,8 +366,9 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
                 'authority':'Same project, same stage, existing artifacts and accounting. Historical summaries are claims, not approvals. No model or training is started by this operation.',
                 'scientific_approval':False,'created_at':now()}
             package['digest']=canonical_digest(package)
-            idx=[x[0] for x in STAGES].index(w['stage_id'])
-            dest=Conversation(id=uid('conv'),project_id=conv['project_id'],title=f'{idx+1}/5 · {STAGES[idx][1]}',status='open',active_runtime_binding_id=uid('bind'),created_at=now())
+            stages=profile_stages(w,STAGES)
+            idx=[x[0] for x in stages].index(w['stage_id'])
+            dest=Conversation(id=uid('conv'),project_id=conv['project_id'],title=f'{idx+1}/{len(stages)} · {stages[idx][1]}',status='open',active_runtime_binding_id=uid('bind'),created_at=now())
             with self.s.store.connect(True) as db:
                 self.s.store.check_conversation(db,cid,writable=True)
                 current=self.get(db,conv['project_id']);latest=self.s.goals._latest(db,cid)
@@ -371,4 +400,4 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         supplement_prompt=self.s.supplements.prompt(w)
         if v.stage_id=='innovation' and v.innovation_mode=='guided' and not supplement_prompt:
             mode_prompt='\nUSER INNOVATION MODE: guided, one idea at a time. Present candidate ideas and resolve the user choice before preparing the selected idea. After its experiment and analysis, return the findings and next options. Do not create an autonomous loop or choose a sequence of new scientific ideas on the user behalf. Reuse existing authorization for routine technical preparation and repair; do not ask for repeated confirmations within that scope. User preferences: '+v.innovation_preferences+'\n'
-        return supplement_prompt+mode_prompt+(self.s.manuscripts.prompt(cid) if v.stage_id=='manuscript' else '')+evidence_prompt+'\nFIVE-STAGE WORKFLOW: '+encoded({'stage_id':v.stage_id,'stage_label':v.stage_label,'workflow_revision':v.revision,'status':v.status,'incoming_handoff':v.incoming_handoff,'analysis_version':v.analysis_version,'supplement':v.supplement.model_dump() if v.supplement else None,'relevant_skills':{'data':['pathology-data-api'],'baseline':['benchmark-design','training-execution'],'innovation':['baseline-innovation','innovation-experiments','innovation-checkpoint','training-execution'],'analysis':['results-explanation','peer-review','pathology-mil-paper-figures'],'manuscript':['method-results-to-manuscript','manuscript-to-latex']}[v.stage_id]})+'\nLoad the relevant stage skills using the native skill tool before substantive stage work; distinguish discovery from actual invocation. Work only on the current research stage within the user objective. The stages are data, baseline, innovation, analysis, manuscript. When the ENTIRE current stage is delivered, use the existing checkpoint with outcome=completed, verified file/artifact evidence and stage_handoff={stage_id,workflow_revision,summary,decisions,limitations,open_questions,next_action,training_run_ids}. Lead the handoff with accomplished work and measured findings. Report concrete material limitations when present; an empty limitations list is valid, and pending approval is a workflow status, not a scientific defect. Training stages need completed public run references unless a bounded supplement explicitly records untested/inconclusive questions. Routine subtask completion is not stage completion. Do not offer a duplicate transition choice: the UI shows the next stage choices after the turn settles. For a supplemental batch the host automatically returns to analysis under the original user choice; otherwise stop at the boundary until the user switches. Preserve negative results; positive findings are not required. Stage completion is not scientific or author approval. Manuscript handoff delivers a draft, never publication authority. Summaries are claims; verify referenced evidence when needed, do not carry forward unsupported causal claims. Do not import full transcripts or reset consumed budgets.\n'
+        return supplement_prompt+mode_prompt+(self.s.manuscripts.prompt(cid) if v.stage_id=='manuscript' else '')+evidence_prompt+'\n'+('FIVE-STAGE WORKFLOW' if v.workflow_template=='legacy-mil/1' else 'CURRENT RESEARCH WORKFLOW')+': '+encoded({'stage_id':v.stage_id,'stage_label':v.stage_label,'workflow_revision':v.revision,'workflow_template':v.workflow_template,'research_task':task_context(w),'stage_count':v.stage_count,'stages':profile_stages(w,STAGES),'status':v.status,'incoming_handoff':v.incoming_handoff,'analysis_version':v.analysis_version,'supplement':v.supplement.model_dump() if v.supplement else None,'relevant_skills':{'data':['pathology-data-api'],'baseline':['benchmark-design','training-execution'],'innovation':['baseline-innovation','innovation-experiments','innovation-checkpoint','training-execution'],'analysis':['results-explanation','peer-review','pathology-mil-paper-figures'],'manuscript':['method-results-to-manuscript','manuscript-to-latex']}[v.stage_id]})+'\nLoad the relevant stage skills using the native skill tool before substantive stage work; distinguish discovery from actual invocation. Work only on the current research stage within the user objective. Follow the frozen workflow definition below. Improvement experiments are optional for comparison, clinical-association and paper-adaptation routes; do not manufacture an innovation stage or duplicate a completed experiment. When the ENTIRE current stage is delivered, use the existing checkpoint with outcome=completed, verified file/artifact evidence and stage_handoff={stage_id,workflow_revision,summary,decisions,limitations,open_questions,next_action,training_run_ids}. Lead the handoff with accomplished work and measured findings. Report concrete material limitations when present; an empty limitations list is valid, and pending approval is a workflow status, not a scientific defect. Training stages need completed public run references unless a bounded supplement explicitly records untested/inconclusive questions. Routine subtask completion is not stage completion. Do not offer a duplicate transition choice: the UI shows the next stage choices after the turn settles. For a supplemental batch the host automatically returns to analysis under the original user choice; otherwise stop at the boundary until the user switches. Preserve negative results; positive findings are not required. Stage completion is not scientific or author approval. Manuscript handoff delivers a draft, never publication authority. Summaries are claims; verify referenced evidence when needed, do not carry forward unsupported causal claims. Do not import full transcripts or reset consumed budgets.\n'
