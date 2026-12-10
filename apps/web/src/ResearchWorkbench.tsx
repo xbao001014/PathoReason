@@ -35,6 +35,8 @@ export function ResearchWorkbench({pid,projectTitle,studySummary,canDiscuss,onAr
  const [taskId,setTaskId]=useState(''),[tab,setTab]=useState<Tab>('overview'),[stage,setStage]=useState(''),[search,setSearch]=useState(''),[fileScope,setFileScope]=useState('stage'),[scope,setScope]=useState('baseline'),[runsOpen,setRunsOpen]=useState(false);
  const [detail,setDetail]=useState<{title:string;body:ReactNode}|null>(null),[allHistory,setAllHistory]=useState(false),[proposalId,setProposalId]=useState('');
  const dialog=useRef<HTMLDialogElement>(null),returnFocus=useRef<HTMLElement|null>(null),runDialog=useRef<HTMLDialogElement>(null),runReturnFocus=useRef<HTMLElement|null>(null);
+ const navigation=useRef<HTMLDivElement>(null),navigationCard=useRef<HTMLDivElement>(null),stickyMarker=useRef<HTMLSpanElement>(null),stageContext=useRef<HTMLElement>(null),stuck=useRef(false);
+ const [navigationStuck,setNavigationStuck]=useState(false),[navigationHeight,setNavigationHeight]=useState<number>();
  useEffect(()=>{setSnapshot(null);setTaskId('');setTab('overview');setStage('');setFileScope('stage');setSearch('');setDetail(null);setRunsOpen(false);setLoading(true);setError('');},[pid]);
  useEffect(()=>{
   let live=true,pending=false;let controller:AbortController|null=null;
@@ -58,8 +60,47 @@ export function ResearchWorkbench({pid,projectTitle,studySummary,canDiscuss,onAr
  const stageChanges=changes.filter(c=>stageFamilyIds.has(c.family_id));
  const proposalGroups=useMemo(()=>{const map=new Map<string,Proposal[]>();for(const p of task?.innovations||[])map.set(p.proposal_id,[...(map.get(p.proposal_id)||[]),p]);return [...map.values()].map(rows=>({latest:rows.at(-1)!,rows}));},[task]);
  const selectedProposal=proposalGroups.find(p=>p.latest.proposal_id===proposalId)||proposalGroups[0];
+ const navigationReady=Boolean(task&&viewedStage);
+ useEffect(()=>{
+  const card=navigationCard.current,marker=stickyMarker.current,root=navigation.current?.closest<HTMLElement>('.workbench');
+  if(!card||!marker||!root)return;
+  stuck.current=false;setNavigationStuck(false);setNavigationHeight(card.getBoundingClientRect().height);
+  // Keep the expanded footprint so compacting the pinned card never jumps the content.
+  let observer:IntersectionObserver|undefined,topMargin=-1;
+  function observePosition(){
+   const margin=(parseFloat(getComputedStyle(root!).paddingTop)||0)+(parseFloat(getComputedStyle(navigation.current!).top)||0)+2;
+   if(margin===topMargin)return;topMargin=margin;observer?.disconnect();
+   observer=new IntersectionObserver(([entry])=>{
+    const next=!entry.isIntersecting&&entry.boundingClientRect.top<(entry.rootBounds?.top??0);
+    stuck.current=next;setNavigationStuck(next);
+   },{root,rootMargin:`-${margin}px 0px 0px 0px`,threshold:0});
+   observer.observe(marker!);
+  }
+  const resize=new ResizeObserver(()=>{if(!stuck.current)setNavigationHeight(card.getBoundingClientRect().height);observePosition();});
+  resize.observe(card);resize.observe(root);observePosition();
+  return()=>{resize.disconnect();observer?.disconnect();};
+ },[pid,navigationReady]);
+ useEffect(()=>{
+  const list=navigationCard.current?.querySelector<HTMLElement>('.rw-stages');if(!list)return;
+  function revealViewedStage(){
+   const selected=list?.querySelector<HTMLElement>('[aria-current=page]');if(!list||!selected||list.scrollWidth<=list.clientWidth)return;
+   const bounds=list.getBoundingClientRect(),active=selected.getBoundingClientRect();
+   if(active.left<bounds.left+3)list.scrollLeft+=active.left-bounds.left-3;
+   else if(active.right>bounds.right-3)list.scrollLeft+=active.right-bounds.right+3;
+  }
+  const resize=new ResizeObserver(revealViewedStage);resize.observe(list);revealViewedStage();
+  return()=>resize.disconnect();
+ },[navigationReady,navigationStuck,viewedStage?.id,task?.id]);
  function selectTask(id:string){setTaskId(id);setStage('');setTab('overview');setFileScope('stage');setProposalId('');setSearch('');setDetail(null);setRunsOpen(false);setAllHistory(false);}
- function navigateStage(id:string){setStage(id);setTab('overview');setFileScope('stage');setSearch('');setAllHistory(false);}
+ function navigateStage(id:string){
+  setStage(id);setTab('overview');setFileScope('stage');setSearch('');setAllHistory(false);
+  if(stuck.current)requestAnimationFrame(()=>{
+   const root=navigation.current?.closest<HTMLElement>('.workbench'),card=navigationCard.current,context=stageContext.current;
+   if(!root||!card||!context)return;
+   const inset=(parseFloat(getComputedStyle(navigation.current!).top)||0)+(parseFloat(getComputedStyle(root).paddingTop)||0);
+   root.scrollTo({top:root.scrollTop+context.getBoundingClientRect().top-root.getBoundingClientRect().top-card.getBoundingClientRect().height-inset-16,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  });
+ }
  function tabKey(event:KeyboardEvent<HTMLButtonElement>){const index=tabs.findIndex(([id])=>id===tab);const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:-1;if(next<0)return;event.preventDefault();setTab(tabs[next][0]);event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus();}
  function discuss(intent:string,ids:string[]=[]){if(!task)return;const references=ids.length?ids:task.plan?.artifact_id?[task.plan.artifact_id]:[];onDiscuss(`关于研究工作台中的「${task.title}」：${intent}\n请以所附原始材料和当前授权为准；历史展示分组不代表方案已采纳或训练已获批准。`,references);}
  function openVersion(f:Family,v:Version){setDetail({title:f.title+(v.label?' · v'+v.label:''),body:<><p className="rw-muted">{v.association} · 采纳与执行绑定尚未核对</p>{v.summary&&<p>{v.summary}</p>}{v.status_claim&&<p>文件状态声明：<code>{v.status_claim}</code></p>}<DiffTable rows={v.diff}/><div className="rw-buttons">{v.artifacts.map(a=><button key={a.id} onClick={()=>{setDetail(null);onArtifact(a.id);}}>{fmt(a)} · {a.title}</button>)}</div>{v.turn&&<div className="rw-source"><blockquote>{v.turn.user_text}</blockquote><p className="rw-caption">首次可见引用 · {localTime(v.turn.created_at)}</p><button className="outline-button" onClick={()=>{setDetail(null);onTurn(v.turn!);}}>打开来源对话</button></div>}<details><summary>文件身份与归属依据</summary><p>{f.basis}</p>{v.artifacts.map(a=><div key={a.id}><p>{a.path}</p><code>{a.sha256}</code></div>)}</details></>});}
@@ -103,13 +144,17 @@ export function ResearchWorkbench({pid,projectTitle,studySummary,canDiscuss,onAr
    {stageFamilies.length>1&&<section className="rw-card"><header><h3>优先阅读</h3><button className="text-link" onClick={()=>setTab('materials')}>全部文件</button></header>{stageFamilies.filter(f=>f.id!==latest?.id).slice(0,2).map(familyRow)}</section>}
   </>;
  }
- return <section className="workbench rw"><div className="workbench-content rw-content">
+ return <section className="workbench rw rw-workbench"><div className="workbench-content rw-content">
+  <div className="rw-page-header">
   <header className="rw-heading"><div><p className="rw-caption">研究工作台</p><h1>{projectTitle||task.title}</h1>{task.kind!=='project_outcomes'&&<p className="rw-muted">{task.title}</p>}</div><div className="rw-heading-actions"><div className="rw-task-select"><ComposerSelect label="切换研究任务" variant="form" value={task.id} options={data.tasks.map(t=>({value:t.id,label:t.title}))} onChange={selectTask}/></div><button className="outline-button" aria-haspopup="dialog" onClick={()=>setRunsOpen(true)}>实验运行</button></div></header>
   <div className="rw-sync" role="status"><span>{error?'更新中断 · 最后记录':'已同步'} {localTime(data.observed_at)}</span><span>Agent：{data.activity.length?'有 '+data.activity.length+' 个活动回合':'当前无活动回合'}</span><button className="text-link" onClick={()=>setRefresh(x=>x+1)}>刷新</button></div>
   {error&&<ReadState state="error" label="更新中断，已保留最后记录" detail={error} busy={loading} onRetry={()=>setRefresh(x=>x+1)} compact/>}
+  <span ref={stickyMarker} className="rw-sticky-marker" aria-hidden="true"/></div>
+  <div ref={navigation} className={'rw-stage-navigation'+(navigationStuck?' is-stuck':'')} style={{minHeight:navigationHeight}}><div ref={navigationCard} className="rw-navigation-card">
   <div className="rw-progress-summary"><div><span className="rw-caption">研究进度</span><strong>{progressStage?.title||'尚无平台阶段记录'}</strong>{progressStage&&<Badge status={progressStage.status}>{progressStage.label}</Badge>}</div>{progressStage&&progressStage.id!==viewedStage.id&&<button className="text-link" onClick={()=>navigateStage(progressStage.id)}>定位研究进度</button>}</div>
   <nav className="rw-stages" aria-label="研究阶段，选择查看范围">{task.stages.map((s,i)=><button key={s.id} className={viewedStage.id===s.id?'selected':''} aria-current={viewedStage.id===s.id?'page':undefined} aria-label={`${String(i+1).padStart(2,'0')} ${s.title}${viewedStage.id===s.id?'，当前查看':''}${progressStage?.id===s.id?'，研究进度：'+progressStage.label:''}，${s.material_count}份关联文件`} onClick={()=>navigateStage(s.id)}><strong><span className="rw-stage-index">{String(i+1).padStart(2,'0')}</span>{s.title}</strong><small>{s.material_count} 份文件</small>{progressStage?.id===s.id&&<span className={'rw-stage-progress status-text status-'+statusTone(progressStage.status)}>研究进度</span>}</button>)}</nav>
-  <section className="rw-stage-context" aria-labelledby="rw-stage-heading"><div><p className="rw-caption">正在查看</p><h2 id="rw-stage-heading">{String(stageIndex+1).padStart(2,'0')} · {viewedStage.title}</h2></div><span className="rw-caption">{viewedStage.material_count} 份关联文件</span></section>
+  </div></div>
+  <section ref={stageContext} className="rw-stage-context" aria-labelledby="rw-stage-heading"><div><p className="rw-caption">正在查看</p><h2 id="rw-stage-heading">{String(stageIndex+1).padStart(2,'0')} · {viewedStage.title}</h2></div><span className="rw-caption">{viewedStage.material_count} 份关联文件</span></section>
   <div className="rw-tabs" role="tablist" aria-label={viewedStage.title+'阶段内容'}>{tabs.map(([id,label])=><button key={id} id={'rw-tab-'+id} role="tab" aria-selected={tab===id} aria-controls="rw-stage-panel" tabIndex={tab===id?0:-1} className={tab===id?'selected':''} onKeyDown={tabKey} onClick={()=>setTab(id)}>{label}</button>)}</div>
   <div className="rw-panel" id="rw-stage-panel" role="tabpanel" aria-labelledby={'rw-tab-'+tab} tabIndex={0}>
    {tab==='overview'?stageOverview():tab==='history'?<>
