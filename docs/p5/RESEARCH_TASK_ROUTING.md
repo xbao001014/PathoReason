@@ -30,6 +30,8 @@
 
 既有 create 幂等摘要在新可选字段未提交时保持；旧任务使用原模板字节和冻结来源，旧五阶段项目不迁移。新字段存入已有 JSON 记录，无数据库结构迁移。新增契约保存在独立快照目录，不覆盖历史契约。
 
-修改前备份位于 `/data/bxn/PathoReason-dev/acceptance/research-routing-expansion-20261210T074131Z`，源码归档 SHA256 为 `c4ade86fd0a8a5cd27c6f9c2b3f3fedd25d1bcd2aae3f7d2ea1f12ede60610fb`，备份分支 `backup/research-routing-20261210T074131Z`。此后上游有新提交，集成前另保存最新保护记录。仅在开发部署空闲时加载公共改动，稳定交付不变。回退功能代码与前端，保留新研究记录、任务、回执和累计消耗；不用旧数据库覆盖新证据。
+修改前备份位于 `/data/bxn/PathoReason-dev/acceptance/research-routing-expansion-20261210T074131Z`，源码归档 SHA256 为 `c4ade86fd0a8a5cd27c6f9c2b3f3fedd25d1bcd2aae3f7d2ea1f12ede60610fb`，备份分支 `backup/research-routing-20261210T074131Z`。此后上游有新提交，集成前另保存 `pre-integration-20261210T152832Z/working-source.tar.gz`（4,746 个文件及当时未提交改动），SHA256 为 `899af0453276afc2037ed3d70165dc9009fbfa11f1845ba56cc8246532ac4e6c`，分支 `backup/research-routing-integrate-20261210T152832Z`。
 
-工程、目标引擎模型行为和科学研究验证分别记载。当前本地工程测试已覆盖路由、任务物化/检查/冻结、流程绑定、几何与合成 fit/evaluate；服务器集成及真实数据输入的 Agent 行为仍待完成。原始证据保存在上述独立验收目录。
+后端公共改动仅在开发部署空闲时加载；前端可单独静态发布。稳定交付保持原样。回退功能入口时仍须保留新记录的读取能力：`dbc6531` 的流程/契约读取兼容，以及后续动态 `StagePanel.tsx`、研究脉络和工作台阶段投影。不能仅保留后端 reader 后恢复固定五阶段界面。保留研究记录、任务、回执和累计消耗，不用旧数据库覆盖新证据；先核对后来提交和未提交改动再实施具体回退。
+
+工程、目标引擎模型行为和科学研究验证分别记载。服务器已完成相关集成回归及真实数据输入的路由验证；任务准备期间发现的问题、后续修订和仍未开展的科学验证见 [分层验收记录](RESEARCH_TASK_ROUTING_VALIDATION.md)。原始回执保存在上述独立验收目录。
