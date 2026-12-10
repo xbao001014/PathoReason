@@ -99,7 +99,7 @@ class Training:
             ready=self.s.store.turn(raw['prepared_turn_id'])['status'] not in ACTIVE
         from .training_gpu_pilot import pilot_status
         pilot=pilot_status(self,raw)
-        return TrainingView.model_validate({**{k:v for k,v in raw.items() if k in TrainingView.model_fields},'presentation':presentations.get(eid),'approval_ready':ready and (pilot is None or pilot['ready']),'gpu_pilot_status':pilot})
+        return TrainingView.model_validate({**{k:v for k,v in raw.items() if k in TrainingView.model_fields},'presentation':presentations.get(eid),'approval_ready':ready and not raw.get('planning',{}).get('execution_preparation_required') and (pilot is None or pilot['ready']),'gpu_pilot_status':pilot})
     def run_view(self,pid,run_id):
         for v in self.list(pid):
             if v.run_id==run_id:return v
@@ -299,6 +299,7 @@ class Training:
                     previous_inputs = {(f['id'], f['sha256'], f['subject_id'], f['role']):
                                        f['prior_test_exposures'] for f in plan['inputs']}
                 d.update(revision=d['revision']+1,plan=plan,plan_digest=digest(plan),scope_digest=scope_id)
+                if d.get('planning'):d['planning']={**d['planning'],'execution_preparation_required':False}
                 self.account.save(db,d)
             else:
                 eid='exp_'+uuid.uuid4().hex
@@ -347,6 +348,7 @@ class Training:
         conv=self.s.store.conversation(cid,writable=True);self.s.formal.mode(cid);pid=conv['project_id'];actor={'kind':'user','conversation_id':cid}
         if body.action in ('authorize','resume'):
             view=self.view(eid,pid)
+            if view.planning and view.planning.get('execution_preparation_required'):raise Conflict('training_planning_draft_requires_preparation')
             if view.gpu_pilot_status and not view.gpu_pilot_status['ready']:raise Conflict('training_gpu_pilot_required')
             if not view.approval_ready:raise Conflict('training_preparation_turn_active')
             source=self.account.view(eid).get('prepared_turn_id')
@@ -450,6 +452,7 @@ class Training:
             self.account.save(db,d)
             self.account.event(db,eid,'stop_requested',actor=actor)
     def launch(self,eid,pid,actor,revision):
+        if self.account.view(eid,pid).get('planning',{}).get('execution_preparation_required'):raise Conflict('training_planning_draft_requires_preparation')
         if not self.readiness()['available']:raise Conflict('training_backend_unavailable')
         with self.account.db() as db:
             d=self.account.get(db,eid,pid)

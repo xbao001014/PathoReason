@@ -149,6 +149,8 @@ class TrainingAttemptWindow(Strict):
     plan_digest:str
 
 class TrainingView(Strict):
+    planning:dict|None=Field(default=None,exclude_if=lambda value:value is None)
+    research_binding:dict|None=Field(default=None,exclude_if=lambda value:value is None)
     presentation:ExperimentPresentation|None=None
     id:str
     project_id:str

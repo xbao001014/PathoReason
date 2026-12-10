@@ -12,7 +12,7 @@ class ExperimentPresentation(BaseModel):
     stage_id:str|None=None
     stage_label:str='阶段待核对'
     supplement_number:int|None=None
-    stage_source:Literal['workflow_at_creation','conversation_history','pilot_parent','unknown']='unknown'
+    stage_source:Literal['workflow_at_creation','conversation_history','pilot_parent','planning_record','unknown']='unknown'
     parent_experiment_id:str|None=None
     pilot_experiment_id:str|None=None
 
@@ -33,9 +33,9 @@ def project_presentations(db,pid):
     # Read only identity/type/lineage fields; frozen input manifests can be large.
     rows=db.execute("""SELECT id,json_extract(document,'$.conversation_id'),json_extract(document,'$.created_at'),
         CASE WHEN json_type(document,'$.plan.purpose') IS NULL THEN 'formal' ELSE json_extract(document,'$.plan.purpose') END,
-        json_extract(document,'$.plan.gpu_pilot.parent_experiment_id'),json_extract(document,'$.gpu_pilot_requirement.pilot_experiment_id')
+        json_extract(document,'$.plan.gpu_pilot.parent_experiment_id'),json_extract(document,'$.gpu_pilot_requirement.pilot_experiment_id'),json_extract(document,'$.research_binding.scope')
         FROM training_experiments WHERE project_id=?""",(pid,))
-    docs={eid:{'id':eid,'conversation_id':cid,'created_at':at,'plan':{'purpose':purpose,'gpu_pilot':{'parent_experiment_id':parent}},'gpu_pilot_requirement':{'pilot_experiment_id':pilot}} for eid,cid,at,purpose,parent,pilot in rows}
+    docs={eid:{'id':eid,'conversation_id':cid,'created_at':at,'plan':{'purpose':purpose,'gpu_pilot':{'parent_experiment_id':parent}},'gpu_pilot_requirement':{'pilot_experiment_id':pilot},'planning_scope':scope} for eid,cid,at,purpose,parent,pilot,scope in rows}
     snapshots=[];history=[]
     if 'research_stage_events' in tables:
         for raw, in db.execute('SELECT document FROM research_stage_events WHERE project_id=? ORDER BY id',(pid,)):
@@ -45,6 +45,7 @@ def project_presentations(db,pid):
         if row:history.extend(json.loads(row[0]).get('history') or [])
 
     def origin(doc):
+        if doc.get('planning_scope')=='project_planning':return dict(stage_id='innovation',stage_label='创新方案草案',stage_source='planning_record')
         cid=doc.get('conversation_id');created=timestamp(doc.get('created_at'))
         if created is not None:
             for at,w in reversed(snapshots):
