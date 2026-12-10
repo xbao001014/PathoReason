@@ -1,0 +1,82 @@
+{
+  "properties": {
+    "kind": {
+      "enum": [
+        "formal",
+        "gpu_pilot",
+        "unknown"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "stage_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stage Id"
+    },
+    "stage_label": {
+      "default": "\u9636\u6bb5\u5f85\u6838\u5bf9",
+      "title": "Stage Label",
+      "type": "string"
+    },
+    "supplement_number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Supplement Number"
+    },
+    "stage_source": {
+      "default": "unknown",
+      "enum": [
+        "workflow_at_creation",
+        "conversation_history",
+        "pilot_parent",
+        "unknown"
+      ],
+      "title": "Stage Source",
+      "type": "string"
+    },
+    "parent_experiment_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Parent Experiment Id"
+    },
+    "pilot_experiment_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Pilot Experiment Id"
+    }
+  },
+  "required": [
+    "kind"
+  ],
+  "title": "ExperimentPresentation",
+  "type": "object"
+}

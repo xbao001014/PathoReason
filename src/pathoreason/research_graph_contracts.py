@@ -97,9 +97,11 @@ class NodeWrite(Record):
     assessment: Assessment = 'not_assessed'
     limitations: list[str] = Field(default_factory=list,max_length=12)
     disposition: Literal['open','deferred','closed'] = 'open'
+    proposal_artifact_ids: list[Identifier] = Field(default_factory=list,max_length=12,exclude_if=lambda value:not value)
 
     @model_validator(mode='after')
     def constraints(self):
+        if self.proposal_artifact_ids and not isinstance(self.content,Candidate):raise ValueError('graph_proposal_binding_requires_plan')
         if (self.id is None)!=(self.expected_revision==0):raise ValueError('graph_node_identity_revision_required')
         if self.assessment!='not_assessed' and not self.limitations:raise ValueError('graph_assessment_limitations_required')
         if any(not value.strip() or len(value)>2000 for value in self.limitations):raise ValueError('graph_invalid_limitations')

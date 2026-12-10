@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .contracts import Conversation, Identifier, canonical_digest
 from .persistence import ACTIVE, Conflict, Missing, encoded, now, uid
 from .supplement_contracts import SupplementFinding,SupplementQuestion,SupplementView
+from .research_link_contracts import ResearchContext
 
 StageId = Literal['data','baseline','innovation','analysis','manuscript']
 STAGES = [('data','数据准备'),('baseline','基线方案确定与基线实验'),('innovation','创新方案确认与创新实验'),('analysis','结果分析与科学审核'),('manuscript','稿件部分')]
@@ -20,6 +21,7 @@ class StageHandoff(BaseModel):
     next_action:str=Field(min_length=1,max_length=1200)
     training_run_ids:list[Identifier]=Field(default_factory=list,max_length=12)
     supplement_findings:list[SupplementFinding]|None=Field(default=None,max_length=17)
+    research_context:ResearchContext|None=Field(default=None,exclude_if=lambda value:value is None)
     @model_validator(mode='after')
     def bounded(self):
         if any(not s.strip() or len(s)>600 for s in self.decisions+self.limitations+self.open_questions):raise ValueError('stage_handoff_text_invalid')

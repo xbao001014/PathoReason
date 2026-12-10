@@ -1,0 +1,600 @@
+{
+  "$defs": {
+    "Candidate": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "plan",
+          "default": "plan",
+          "title": "Kind",
+          "type": "string"
+        },
+        "baseline_relevance": {
+          "maxLength": 1500,
+          "minLength": 1,
+          "title": "Baseline Relevance",
+          "type": "string"
+        },
+        "differences": {
+          "maxLength": 1500,
+          "minLength": 1,
+          "title": "Differences",
+          "type": "string"
+        },
+        "method_kind": {
+          "enum": [
+            "routine_optimization",
+            "known_mechanism_adaptation",
+            "mechanism_hypothesis"
+          ],
+          "title": "Method Kind",
+          "type": "string"
+        },
+        "parent_model": {
+          "$ref": "#/$defs/ControlBinding"
+        },
+        "changed": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Changed",
+          "type": "array"
+        },
+        "fixed": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Fixed",
+          "type": "array"
+        },
+        "controls": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Controls",
+          "type": "array"
+        },
+        "readouts": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Readouts",
+          "type": "array"
+        },
+        "expected_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 2592000,
+          "title": "Expected Seconds",
+          "type": "number"
+        },
+        "stop_conditions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Stop Conditions",
+          "type": "array"
+        }
+      },
+      "required": [
+        "baseline_relevance",
+        "differences",
+        "method_kind",
+        "parent_model",
+        "changed",
+        "fixed",
+        "controls",
+        "readouts",
+        "expected_seconds",
+        "stop_conditions"
+      ],
+      "title": "Candidate",
+      "type": "object"
+    },
+    "ControlBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "experiment": {
+          "$ref": "#/$defs/GraphRef"
+        },
+        "unit_ids": {
+          "items": {
+            "maxLength": 160,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+            "type": "string"
+          },
+          "maxItems": 1000,
+          "minItems": 1,
+          "title": "Unit Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "experiment",
+        "unit_ids"
+      ],
+      "title": "ControlBinding",
+      "type": "object"
+    },
+    "Decision": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "decision",
+          "default": "decision",
+          "title": "Kind",
+          "type": "string"
+        },
+        "selected": {
+          "$ref": "#/$defs/GraphRef"
+        },
+        "action": {
+          "enum": [
+            "deepen",
+            "add_control",
+            "repair_measurement",
+            "confirm",
+            "backtrack",
+            "explore"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "baseline_relevance": {
+          "maxLength": 1500,
+          "minLength": 1,
+          "title": "Baseline Relevance",
+          "type": "string"
+        },
+        "expected_information": {
+          "maxLength": 1500,
+          "minLength": 1,
+          "title": "Expected Information",
+          "type": "string"
+        },
+        "expected_seconds": {
+          "exclusiveMinimum": 0,
+          "maximum": 2592000,
+          "title": "Expected Seconds",
+          "type": "number"
+        },
+        "deferred": {
+          "items": {
+            "$ref": "#/$defs/DeferredOption"
+          },
+          "maxItems": 12,
+          "title": "Deferred",
+          "type": "array"
+        }
+      },
+      "required": [
+        "selected",
+        "action",
+        "baseline_relevance",
+        "expected_information",
+        "expected_seconds"
+      ],
+      "title": "Decision",
+      "type": "object"
+    },
+    "DeferredOption": {
+      "additionalProperties": false,
+      "properties": {
+        "node": {
+          "$ref": "#/$defs/GraphRef"
+        },
+        "reason": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "node",
+        "reason"
+      ],
+      "title": "DeferredOption",
+      "type": "object"
+    },
+    "GraphRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "node",
+            "round",
+            "experiment",
+            "run",
+            "attempt",
+            "artifact"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "GraphRef",
+      "type": "object"
+    },
+    "Hypothesis": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "hypothesis",
+          "default": "hypothesis",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observation": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Observation",
+          "type": "string"
+        },
+        "explanation": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Explanation",
+          "type": "string"
+        },
+        "competing_explanations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Competing Explanations",
+          "type": "array"
+        },
+        "discriminating_question": {
+          "maxLength": 1200,
+          "minLength": 1,
+          "title": "Discriminating Question",
+          "type": "string"
+        }
+      },
+      "required": [
+        "observation",
+        "explanation",
+        "competing_explanations",
+        "discriminating_question"
+      ],
+      "title": "Hypothesis",
+      "type": "object"
+    },
+    "Knowledge": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "knowledge",
+          "default": "knowledge",
+          "title": "Kind",
+          "type": "string"
+        },
+        "level": {
+          "enum": [
+            "experiment",
+            "branch",
+            "cumulative"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "statement": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "category": {
+          "enum": [
+            "observation",
+            "implementation_issue",
+            "comparison_limit",
+            "mechanism_hypothesis"
+          ],
+          "title": "Category",
+          "type": "string"
+        },
+        "applicability": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Applicability",
+          "type": "string"
+        },
+        "supersedes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GraphRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "level",
+        "statement",
+        "category",
+        "applicability"
+      ],
+      "title": "Knowledge",
+      "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "review",
+          "default": "review",
+          "title": "Kind",
+          "type": "string"
+        },
+        "observations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Observations",
+          "type": "array"
+        },
+        "evidence_validity": {
+          "enum": [
+            "valid",
+            "engineering_failure",
+            "measurement_failure",
+            "comparison_mismatch",
+            "incomplete"
+          ],
+          "title": "Evidence Validity",
+          "type": "string"
+        },
+        "hypothesis_change": {
+          "maxLength": 1500,
+          "minLength": 1,
+          "title": "Hypothesis Change",
+          "type": "string"
+        },
+        "missing_controls": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 12,
+          "title": "Missing Controls",
+          "type": "array"
+        },
+        "next_questions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Next Questions",
+          "type": "array"
+        },
+        "claim_scope": {
+          "default": "configuration",
+          "enum": [
+            "configuration",
+            "method_effect",
+            "mechanism"
+          ],
+          "title": "Claim Scope",
+          "type": "string"
+        },
+        "attribution": {
+          "default": "none",
+          "enum": [
+            "none",
+            "seed_noise",
+            "method_effect",
+            "mechanism"
+          ],
+          "title": "Attribution",
+          "type": "string"
+        },
+        "matched_controls": {
+          "items": {
+            "$ref": "#/$defs/ControlBinding"
+          },
+          "maxItems": 12,
+          "title": "Matched Controls",
+          "type": "array"
+        }
+      },
+      "required": [
+        "observations",
+        "evidence_validity",
+        "hypothesis_change",
+        "next_questions"
+      ],
+      "title": "Review",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "anyOf": [
+        {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Id"
+    },
+    "expected_revision": {
+      "default": 0,
+      "minimum": 0,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "public_summary": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Public Summary",
+      "type": "string"
+    },
+    "parent": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/GraphRef"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "source_refs": {
+      "items": {
+        "$ref": "#/$defs/GraphRef"
+      },
+      "maxItems": 24,
+      "minItems": 1,
+      "title": "Source Refs",
+      "type": "array"
+    },
+    "content": {
+      "discriminator": {
+        "mapping": {
+          "decision": "#/$defs/Decision",
+          "hypothesis": "#/$defs/Hypothesis",
+          "knowledge": "#/$defs/Knowledge",
+          "plan": "#/$defs/Candidate",
+          "review": "#/$defs/Review"
+        },
+        "propertyName": "kind"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Hypothesis"
+        },
+        {
+          "$ref": "#/$defs/Candidate"
+        },
+        {
+          "$ref": "#/$defs/Review"
+        },
+        {
+          "$ref": "#/$defs/Decision"
+        },
+        {
+          "$ref": "#/$defs/Knowledge"
+        }
+      ],
+      "title": "Content"
+    },
+    "assessment": {
+      "default": "not_assessed",
+      "enum": [
+        "not_assessed",
+        "preliminary_support",
+        "not_supported",
+        "indeterminate",
+        "needs_confirmation"
+      ],
+      "title": "Assessment",
+      "type": "string"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Limitations",
+      "type": "array"
+    },
+    "disposition": {
+      "default": "open",
+      "enum": [
+        "open",
+        "deferred",
+        "closed"
+      ],
+      "title": "Disposition",
+      "type": "string"
+    },
+    "proposal_artifact_ids": {
+      "items": {
+        "maxLength": 160,
+        "minLength": 1,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+        "type": "string"
+      },
+      "maxItems": 12,
+      "title": "Proposal Artifact Ids",
+      "type": "array"
+    }
+  },
+  "required": [
+    "title",
+    "public_summary",
+    "source_refs",
+    "content"
+  ],
+  "title": "NodeWrite",
+  "type": "object"
+}

@@ -1,0 +1,173 @@
+{
+  "$defs": {
+    "PaperOrigin": {
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "const": "paper_guided",
+          "default": "paper_guided",
+          "title": "Mode",
+          "type": "string"
+        },
+        "target": {
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Target",
+          "type": "string"
+        },
+        "borrow": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Borrow",
+          "type": "string"
+        },
+        "reference": {
+          "$ref": "#/$defs/PaperReference"
+        }
+      },
+      "required": [
+        "target",
+        "reference"
+      ],
+      "title": "PaperOrigin",
+      "type": "object"
+    },
+    "PaperReference": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "link",
+            "pdf"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "locator": {
+          "default": "",
+          "maxLength": 2000,
+          "title": "Locator",
+          "type": "string"
+        },
+        "filename": {
+          "default": "",
+          "maxLength": 240,
+          "title": "Filename",
+          "type": "string"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "PaperReference",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "pathoreason.paper-guidance/1",
+      "default": "pathoreason.paper-guidance/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "workflow_template": {
+      "const": "paper-preparation/1",
+      "default": "paper-preparation/1",
+      "title": "Workflow Template",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "revision": {
+      "title": "Revision",
+      "type": "integer"
+    },
+    "digest": {
+      "title": "Digest",
+      "type": "string"
+    },
+    "origin": {
+      "$ref": "#/$defs/PaperOrigin"
+    },
+    "phase": {
+      "enum": [
+        "source_needed",
+        "preparing",
+        "awaiting_adoption",
+        "adopted",
+        "revision_requested",
+        "source_changed"
+      ],
+      "title": "Phase",
+      "type": "string"
+    },
+    "documents": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Documents",
+      "type": "array"
+    },
+    "packages": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Packages",
+      "type": "array"
+    },
+    "decisions": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Decisions",
+      "type": "array"
+    },
+    "history": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "History",
+      "type": "array"
+    },
+    "next_action": {
+      "title": "Next Action",
+      "type": "string"
+    },
+    "execution_authority": {
+      "const": false,
+      "default": false,
+      "title": "Execution Authority",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "project_id",
+    "revision",
+    "digest",
+    "origin",
+    "phase",
+    "next_action"
+  ],
+  "title": "PaperView",
+  "type": "object"
+}

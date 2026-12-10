@@ -2,6 +2,8 @@
 from typing import Literal
 from pydantic import BaseModel,ConfigDict
 from . import contracts as c
+from pydantic import Field
+from .research_link_contracts import ResearchLink
 class FormalRef(BaseModel):
     model_config=ConfigDict(extra='forbid',frozen=True)
     schema_version:Literal['pathoreason.formal/1']='pathoreason.formal/1'
@@ -16,6 +18,7 @@ class FormalArtifact(c.ArtifactIndex):
     storage_root:Literal['pathoreason_artifacts']='pathoreason_artifacts'
     source_ref:FormalRef
     run_ref:FormalRef|None
+    research_links:list[ResearchLink]=Field(default_factory=list,exclude_if=lambda value:not value)
 class FormalReference(BaseModel):
     model_config=ConfigDict(extra='forbid',frozen=True)
     kind:Literal['formal']='formal'
