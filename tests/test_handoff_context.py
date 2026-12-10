@@ -2,7 +2,7 @@ from copy import deepcopy
 import json
 import sqlite3
 
-from pathoreason.handoff_context import evidence_index,graph_direction_index
+from pathoreason.handoff_context import evidence_index,graph_direction_index,revision_handoff_context
 from pathoreason.stages import StageHandoff
 
 
@@ -38,6 +38,27 @@ def test_host_closeout_and_empty_concrete_limitations_remain_valid():
     handoff=StageHandoff(stage_id='data',workflow_revision=1,summary='Data delivered',
                          next_action='Use the verified data definition',limitations=[])
     assert handoff.limitations==[]
+
+
+def test_revision_source_keeps_prior_decisions_and_check_provenance_without_mutation():
+    old={'digest':'old','source_stage':'data','source_turn_id':'turn_old',
+         'agent_report':{'summary':'Earlier prepared inputs','decisions':['Use the existing patient split']},
+         'verified_evidence':[{'kind':'artifact','id':'art_inputs','sha256':'a'},
+                              {'kind':'task_check','id':'check_old','sha256':'b'}]}
+    new={**old,'digest':'new','source_turn_id':'turn_new'}
+    workflow={'stage_id':'data','status':'active','history':[
+        {'kind':'revision_requested','stage_id':'data','handoff':old},
+        {'kind':'revision_requested','stage_id':'data','handoff':new},
+        {'kind':'revision_requested','stage_id':'analysis','handoff':old}]}
+    before=deepcopy(workflow)
+    context=revision_handoff_context(workflow)
+    assert context['handoff_digest']=='new' and context['source_turn_id']=='turn_new'
+    assert context['decisions']==['Use the existing patient split']
+    assert context['references']==new['verified_evidence']
+    assert context['scope']=='historical_packet_revalidate_changed_dependencies'
+    assert revision_handoff_context({**workflow,'status':'ready'}) is None
+    assert revision_handoff_context({**workflow,'stage_id':'baseline'}) is None
+    assert workflow==before
 
 
 def test_graph_directions_are_read_only_project_scoped_and_keep_source_versions():

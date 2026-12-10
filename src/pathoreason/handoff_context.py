@@ -2,6 +2,30 @@
 import json
 
 
+def revision_handoff_context(workflow):
+    """Recover the packet being revised, without treating old checks as current."""
+    if workflow.get('status') != 'active':
+        return None
+    for event in reversed(workflow.get('history', [])):
+        if event.get('kind') != 'revision_requested' or event.get('stage_id') != workflow.get('stage_id'):
+            continue
+        package = event.get('handoff')
+        if not isinstance(package, dict) or not package.get('digest'):
+            continue
+        report = package.get('agent_report') or package.get('host_report') or {}
+        return {
+            'handoff_digest': package['digest'],
+            'source_stage': package.get('source_stage', event['stage_id']),
+            'source_turn_id': package.get('source_turn_id'),
+            'summary': report.get('summary', ''),
+            'decisions': report.get('decisions', []),
+            'references': [{key: ref[key] for key in ('kind', 'id', 'path', 'sha256', 'scope') if key in ref}
+                           for ref in package.get('verified_evidence', [])],
+            'scope': 'historical_packet_revalidate_changed_dependencies',
+        }
+    return None
+
+
 def evidence_index(workflow):
     entries=[]
     seen=set()

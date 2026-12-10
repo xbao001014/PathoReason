@@ -392,8 +392,11 @@ CREATE TABLE IF NOT EXISTS research_stage_transfers(source_conversation TEXT NOT
         if v.conversation_id!=cid:return self.s.manuscripts.revision_entry_prompt(cid)
         mode_prompt=''
         with self.s.store.connect() as db:w=self.get(db,v.project_id)
-        from .handoff_context import evidence_index,graph_direction_index
+        from .handoff_context import evidence_index,graph_direction_index,revision_handoff_context
         evidence_prompt='\nUPSTREAM EVIDENCE INDEX (navigation, not proof of reading or author instructions): '+encoded(evidence_index(w))+'\nBefore substantive synthesis, use the relevant source reports, results and errata in this index. In existing facts/argument records connect findings and design choices to their use in the current deliverable; retain superseded interpretations as history. Reassess inherited model interpretations against source evidence and current user intent. Reuse verified unchanged work, review changed dependencies, and do not equate an artifact listing with digestion.\n'
+        revision_source=revision_handoff_context(w)
+        if revision_source:
+            evidence_prompt+='\nSAME-STAGE REVISION SOURCE (historical packet, not a fresh delivery or approval): '+encoded(revision_source)+'\nReuse unchanged findings and decisions while verifying changed dependencies. If the requested repair updates delivered materials and asks for an updated stage handoff, finish with a refreshed stage_handoff checkpoint at the current workflow revision, combining still-valid earlier evidence with the new version. Replace stale task checks after code revisions. A standalone addendum artifact is a material, not the host stage-handoff receipt. Status-only questions need no new delivery. Do not repeat unchanged work, cross the stage boundary or enlarge the training scope.\n'
         if v.stage_id in ('analysis','manuscript'):
             with self.s.store.connect() as db:directions=graph_direction_index(db,v.project_id)
             evidence_prompt+='\nRESEARCH DIRECTION RECORDS (stored public graph, not revalidated claims): '+encoded(directions)+'\nUse the relevant branch choices, observations and revisions to explain why the current design was selected. In existing argument records map graph node versions/source evidence to manuscript locations. Write a few question-led research transitions, not a chronological node/round list; preserve contrary findings and do not invent prior hypotheses. The full graph API above is read-only navigation, not a new delegation or training authority.\n'

@@ -86,9 +86,11 @@ def test_pause_invalidates_checkpoint_and_stops_automatic_turns(fixture):
         s,r,v,cid,tid,body=await start(fixture)
         old=s.goals.view(cid).revision
         await s.goals.control(cid,GoalControl(expected_revision=old,action='pause'))
-        assert s.goals.view(cid).state=='paused' and r.abort_called
+        assert s.goals.view(cid).state=='paused'
+        await settled(s,tid)
+        assert r.abort_called and s.store.turn(tid)['status']=='interrupted'
         with pytest.raises(Conflict):checkpoint(s,cid,tid)
-        r.hold=False;await settled(s,tid);await s.goals.tick()
+        r.hold=False;await s.goals.tick()
         assert len(s.store.turns(cid))==1
         with pytest.raises(Conflict,match='goal_changed'):
             await s.goals.control(cid,GoalControl(expected_revision=old,action='resume'))
@@ -101,8 +103,10 @@ def test_cancel_is_terminal_and_new_goal_retains_project_usage(fixture):
         s,r,v,cid,tid,body=await start(fixture)
         old=s.goals.view(cid)
         await s.goals.control(cid,GoalControl(expected_revision=old.revision,action='cancel'))
-        assert s.goals.view(cid).state=='cancelled' and r.abort_called
-        r.hold=False;await settled(s,tid);await s.goals.tick()
+        assert s.goals.view(cid).state=='cancelled'
+        await settled(s,tid)
+        assert r.abort_called and s.store.turn(tid)['status']=='interrupted'
+        r.hold=False;await s.goals.tick()
         assert len(s.store.turns(cid))==1
         await s.goals.control(cid,GoalControl(expected_revision=old.revision,action='pause'))
         assert s.goals.view(cid).state=='cancelled'

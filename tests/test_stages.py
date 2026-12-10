@@ -105,6 +105,14 @@ def test_user_revision_invalidates_old_switch_without_erasing_handoff(fixture):
         w=s.stages.view(cid)
         result=await s.submit(cid,{**request,'request_key':'revision','text':'Correct the data limitation before switching.'});await accepted(s,result['turn']['id'])
         new=s.stages.view(cid);assert new.status=='active' and new.history[-1]['kind']=='revision_requested'
+        prompt=r.calls[-1][3]
+        marker='SAME-STAGE REVISION SOURCE (historical packet, not a fresh delivery or approval): '
+        context=json.loads(prompt.split(marker,1)[1].split('\n',1)[0])
+        assert context['handoff_digest']==w.handoff['digest']
+        assert context['source_turn_id']==tid
+        assert context['decisions']==w.handoff['agent_report']['decisions']
+        assert context['references']==w.handoff['verified_evidence']
+        assert new.handoff is None and s.goals.view(cid).state=='active'
         with pytest.raises(Conflict,match='stage_changed'):await s.stages.switch(cid,StageSwitch(expected_revision=w.revision))
         await s.close()
     asyncio.run(case())
