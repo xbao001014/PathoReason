@@ -1,0 +1,71 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "expected_revision": {
+      "minimum": 1,
+      "title": "Expected Revision",
+      "type": "integer"
+    },
+    "expected_selection_revision": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Selection Revision"
+    },
+    "provider_id": {
+      "enum": [
+        "deepseek-direct",
+        "dashscope-deepseek",
+        "gzfxyl-unified"
+      ],
+      "title": "Provider Id",
+      "type": "string"
+    },
+    "base_url": {
+      "maxLength": 300,
+      "title": "Base Url",
+      "type": "string"
+    },
+    "model": {
+      "maxLength": 100,
+      "title": "Model",
+      "type": "string"
+    },
+    "api_key": {
+      "anyOf": [
+        {
+          "format": "password",
+          "maxLength": 512,
+          "type": "string",
+          "writeOnly": true
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Api Key"
+    },
+    "set_as_default": {
+      "default": true,
+      "description": "When false, save the shared connection without changing the default provider, model or model preferences.",
+      "title": "Set As Default",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "expected_revision",
+    "provider_id",
+    "base_url",
+    "model"
+  ],
+  "title": "ProviderSettingsUpdate",
+  "type": "object"
+}

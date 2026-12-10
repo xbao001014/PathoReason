@@ -1,6 +1,16 @@
 # 图谱驱动的串行研究策略
 
-仅在宿主自主委托中使用。`strategy=graph` 要求结构化选择；旧委托仍可只读历史图谱。图谱不是新的训练授权、科学审核或模型私有思考记录。
+普通研究对话与宿主自主委托均可使用。普通对话使用项目方案树；`strategy=graph` 的自主委托保留原循环中的结构化选择和执行流程。图谱保存公开研究记录，训练授权和科学审核独立。
+
+## 普通对话：构思与草案
+
+用户要求构思、复用结果或只登记草案时，先调用 innovation `planning_inspect`。该入口返回项目方案树、随本轮提供的报告身份、已有结果支持的父模型/单元/任务 ID，以及旧循环的只读状态。不恢复旧循环、不加时，无需搜索底层数据库或重新冻结训练环境。
+
+把新的 `innovation-proposal/1` 文件按已有成果发布协议登记，以 `adapted_from` 等关系标明真实来源。再用 `graph_update`、`graph_scope=project` 登记假设/计划/选择；计划的 `proposal_artifact_ids` 填入新候选 artifact ID。新项目图为空时可直接以报告或原实验作为 source_refs，不必先创建占位基线或强制凑齐一套节点。父模型使用 inspect 返回的确切 experiment 和 unit_ids；成本是未来设计估计，不是已获训练额度。
+
+调用 `planning_draft`，传入当前 `graph_plan` 和稳定 `idempotency_key`，可选 `graph_decision`。宿主一次登记未授权实验草案、计划版本和候选来源；草案中的执行配置明确是父模型模板，创新实现仍待准备。无需在此阶段填写完整可执行训练清单，也不需要 prepare/pilot/execute。后续真正执行前才完成代码、正常 training prepare 和单独训练审核。该草案没有运行回执或新增结果。
+
+已有结果的简短分析通过成果发布的 `analyses` 关联原实验、候选或计划版本；提及新草案时注明尚未执行。研究设计与选择理由写成连贯说明，机器身份放在登记元数据。普通对话的默认 graph_inspect/graph_update 指向项目方案树；自主委托仍默认指向原循环，显式 graph_scope=project 可选择项目方案树。
 
 ## 恢复与构思
 

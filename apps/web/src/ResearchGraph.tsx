@@ -107,6 +107,7 @@ export function ResearchGraphPanel({cid,loopId,onConversation,onArtifact,embedde
   {snapshot&&<>
    {snapshot.loop_state==='finishing'&&snapshot.loop_reason==='time_exhausted'&&<p role="status">预算已到，当前实验继续完成；不再启动新运行或模型复盘。</p>}
    {snapshot.loop_state==='time_exhausted'&&<p>研究预算已耗尽，已有实验和未完成复盘保留。</p>}
+   {snapshot.strategy==='planning'&&<p>项目方案树 · 方案与草案可独立登记，训练需另行准备和授权。</p>}
    <div className="research-graph-tools">
     <label className="research-search">搜索节点<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="问题、结果或节点名称"/></label>
     <ComposerSelect variant="form" label="节点类型" value={type} options={[{value:'',label:'全部类型'},...Object.entries(kinds).map(([value,label])=>({value,label}))]} onChange={setType}/>

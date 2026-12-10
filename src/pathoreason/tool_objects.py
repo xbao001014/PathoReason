@@ -7,7 +7,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 MAX_TARGETS = 12
 TRAINING_OPERATIONS = {'list': '列出训练实验', 'inspect': '检查训练实验', 'environment': '检查训练环境',
-                       'prepare': '准备训练实验', 'launch': '启动训练实验', 'stop': '停止训练实验', 'retry': '重试训练实验'}
+                       'prepare': '准备训练实验', 'launch': '启动训练实验', 'stop': '停止训练实验', 'retry': '重试训练实验',
+                       'planning_inspect':'查看项目方案与已有证据','planning_draft':'登记未授权实验草案'}
 
 
 def safe_path(value):

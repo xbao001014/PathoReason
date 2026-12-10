@@ -25,7 +25,8 @@ def verify_reference(service, db, pid, reference):
                 digest = plan_digest(json.loads(row[0])['plan'])
     else:
         row = db.execute('SELECT document FROM innovation_loops WHERE id=? AND project_id=?', (ref.loop_id, pid)).fetchone()
-        if not row: raise Missing('research_loop_not_found')
+        from .research_planning import planning_graph_id
+        if not row and ref.loop_id!=planning_graph_id(pid): raise Missing('research_loop_not_found')
         row = db.execute("SELECT document FROM research_graph_versions WHERE loop_id=? AND kind='node' AND id=? AND revision=?", (ref.loop_id, ref.id, ref.revision)).fetchone()
         if not row: raise Missing('research_node_version_not_found')
         value = json.loads(row[0])

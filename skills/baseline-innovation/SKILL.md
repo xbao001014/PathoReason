@@ -5,6 +5,8 @@ description: Propose literature-grounded, falsifiable model innovations around s
 
 # 从优质基线提出创新
 
+用户只要求基于已有结果构思或登记候选/树计划/实验草案时，先调用 innovation `planning_inspect`，按[普通对话的构思与草案](references/research-graph.md)推进。复用现有报告和文献来源，交付带来源的新候选、方案树记录及未授权草案即可；不要为轻量登记重做文献综合、冻结环境或启动研究循环。已有结果分析可一起发布，待验证的创新保持为研究设计。用户要求完整创新研究时再展开下文的证据附件与实验流程。
+
 当前可信上下文包含自主研究委托时，先按 [自主研究循环](../baseline-innovation/references/autonomous-loop.md) 推进：范围内新实验及预实验使用宿主 innovation 工具派发，不逐轮要求用户审批；普通模式保留以下授权规则。
 
 当前委托采用 `strategy=graph` 时，按 [研究图谱与分层记忆](../baseline-innovation/references/research-graph.md) 读取全局证据、保存候选与分支决策，并将具体提案和复盘绑定图谱版本；图谱编辑不计为科研进展。

@@ -95,7 +95,7 @@ def project_progress(service,pid):
             'input_preparation':{k:d['input_preparation'][k] for k in ('unit_id','allowance')} if d.get('input_preparation') else None,
             'attempts':[attempt_view(a,scope) for a in attempts],
             'events':[{k:e[k] for k in ('at','kind','run_id','attempt_id','unit_id','status','error','reason','budget') if k in e} for e in events],
-            'scientific_approval':False})
+            'scientific_approval':False}|({'planning_only':True} if d.get('planning',{}).get('execution_preparation_required') else {}))
     return TrainingProgressView(project_id=pid,observed_at=now(),experiments=experiments)
 
 @contextmanager

@@ -92,7 +92,8 @@ class LoopNextStep(Record):
 class LoopTool(Record):
     turn_id: Identifier
     grant: str = Field(min_length=1, max_length=128)
-    operation: Literal['inspect', 'propose', 'execute', 'review', 'graph_inspect', 'graph_update']
+    operation: Literal['inspect', 'propose', 'execute', 'review', 'graph_inspect', 'graph_update', 'planning_inspect', 'planning_draft']
+    graph_scope: Literal['project','loop'] | None = Field(default=None,exclude_if=lambda value:value is None)
     idempotency_key: Identifier | None = None
     experiment_id: Identifier | None = None
     expected_revision: int | None = Field(default=None, ge=1, description='Current concrete experiment revision from training inspect; not the loop or goal revision.')

@@ -18,6 +18,8 @@ class ResearchGraph:
 
     def loop(self,db,cid,loop_id=None):
         conv=self.s.store.check_conversation(db,cid)
+        from .research_planning import planning_graph_id,planning_context
+        if loop_id==planning_graph_id(conv['project_id']):return planning_context(self.s,db,cid)
         if loop_id:
             row=db.execute('SELECT document FROM innovation_loops WHERE id=? AND project_id=? AND (conversation_id=? OR EXISTS (SELECT 1 FROM innovation_loop_aliases a WHERE a.loop_id=innovation_loops.id AND a.conversation_id=?))',(loop_id,conv['project_id'],cid,cid)).fetchone()
             loop=json.loads(row[0]) if row else None
@@ -40,6 +42,11 @@ class ResearchGraph:
         return hashes
 
     def _metadata(self,db,loop):
+        if loop.get('planning_only'):
+            nodes=self.store.objects(db,loop['id'])
+            latest=next((n['id'] for n in reversed(nodes) if n['origin']=='agent'),None)
+            return dict(loop_id=loop['id'],project_id=loop['project_id'],loop_state='planning',strategy='planning',
+                        baseline_node_id='',current_node_id=latest,scientific_approval=False)
         row=db.execute('''SELECT id FROM research_graph_nodes WHERE loop_id=?
             AND json_extract(document,'$.type')='experiment'
             AND json_extract(document,'$.execution_state') IN ('queued','running','waiting_resource')
@@ -112,7 +119,8 @@ class ResearchGraph:
                     'next_before':versions[49]['revision'] if len(versions)>50 else None,'graph_revision':self.store.revision(db,loop['id'])}
 
     def sync(self,db,loop):
-        project(self,db,loop)
+        if loop.get('planning_only'):self.loops.planning.sync(db,loop)
+        else:project(self,db,loop)
         for node in self.store.objects(db,loop['id']):
             if node['origin']!='agent':continue
             try:
@@ -126,6 +134,7 @@ class ResearchGraph:
             except (Conflict,Missing,ValueError,OSError):state='changed'
             if node['evidence_state']!=state:
                 node['evidence_state']=state;self.store.put(db,loop['id'],'node',node)
+        if loop.get('planning_only'):self.loops.planning.sync(db,loop)
 
     def verify_ref(self,db,loop,ref):
         lid=loop['id'];pid=loop['project_id'];value=None;revision=None
@@ -152,9 +161,9 @@ class ResearchGraph:
                     value={'run_id':ref.id,'experiment_id':eid,'plan_digest':json.loads(row[1])['plan_digest']} if row else None
             else:eid=ref.id
             member=db.execute('SELECT 1 FROM innovation_loop_experiments WHERE experiment_id=? AND loop_id=?',(eid,lid)).fetchone()
-            if not member and eid!=loop['baseline']['experiment_id']:raise Conflict('graph_reference_outside_loop')
+            if not loop.get('planning_only') and not member and eid!=loop['baseline']['experiment_id']:raise Conflict('graph_reference_outside_loop')
             experiment=self.s.training.account.get(db,eid,pid)
-            projected_id=stable_id('baseline',lid) if eid==loop['baseline']['experiment_id'] else stable_id('experiment',eid)
+            projected_id=stable_id('baseline',lid) if not loop.get('planning_only') and eid==loop['baseline']['experiment_id'] else stable_id('experiment',eid)
             try:projected=self.store.node(db,lid,projected_id)
             except Missing:projected=None
             if projected and projected['evidence_state']=='changed':raise Conflict('graph_evidence_changed')
@@ -174,7 +183,7 @@ class ResearchGraph:
             row=db.execute('SELECT document FROM artifacts WHERE id=? AND project_id=?',(ref.id,pid)).fetchone()
             value=json.loads(row[0]) if row else None
             # Historical publication has no loop identity; require an actual goal receipt binding.
-            bound=False
+            bound=bool(loop.get('planning_only'))
             for checkpoint in db.execute('SELECT checkpoint FROM goal_turns WHERE goal_id=? AND checkpoint IS NOT NULL',(loop.get('goal_id'),)):
                 refs=json.loads(checkpoint[0]).get('verified_evidence',[])
                 if any(e.get('kind')=='artifact' and e['id']==ref.id for e in refs):bound=True;break
@@ -274,7 +283,12 @@ class ResearchGraph:
             variants={canonical_digest({k:v for k,v in u['parameters'].items() if k not in ('seed','fold','run')}) for u in units}
             if len(variants)!=1:raise Conflict('graph_parent_model_one_variant_required')
             from .innovation_loops import read_metrics
-            read_metrics(self.s.training,experiment,model.unit_ids,loop['metric'],attempts=self.s.training.account.attempts(db,experiment['id']))
+            if loop.get('planning_only'):
+                from .innovation_baselines import discover_metric,metric_profiles
+                attempts=self.s.training.account.attempts(db,experiment['id'])
+                found=discover_metric(self.s.training,{**experiment,'attempts':attempts},units,metric_profiles(),read_metrics)
+                if not found:raise Conflict('planning_parent_model_completed_metrics_required')
+            else:read_metrics(self.s.training,experiment,model.unit_ids,loop['metric'],attempts=self.s.training.account.attempts(db,experiment['id']))
             content['parent_model']['experiment']=verified.model_dump(mode='json')
             facts['parent_model_parameters']=units[0]['parameters']
             if proposals:facts['proposal_refs']=[{'artifact_id':a['id'],'sha256':a['sha256'],'task_id':p.task_id,'proposal_id':p.proposal_id,'revision':p.revision} for a,p in proposals]
@@ -284,13 +298,14 @@ class ResearchGraph:
             content['selected']=selected.model_dump(mode='json')
             for item in body.content.deferred:self.verify_ref(db,loop,item.node)
             from .innovation_loop_budget import remaining_seconds
-            if body.content.expected_seconds>remaining_seconds(loop):raise Conflict('graph_decision_cost_exceeds_remaining')
+            if not loop.get('planning_only') and body.content.expected_seconds>remaining_seconds(loop):raise Conflict('graph_decision_cost_exceeds_remaining')
         if isinstance(body.content,Knowledge) and body.content.supersedes:
             prior=self.verify_ref(db,loop,body.content.supersedes)
             if prior.kind!='node' or self.store.node(db,lid,prior.id)['type']!='knowledge':raise ValueError('graph_supersedes_requires_knowledge')
             if prior.id==nid:raise Conflict('graph_supersedes_self')
             content['supersedes']=prior.model_dump(mode='json')
         if isinstance(body.content,Review):self.validate_review_controls(db,loop,body,content)
+        if loop.get('planning_only'):facts['planning_only']=True
         value=dict(id=nid,loop_id=lid,project_id=loop['project_id'],type=body.content.kind,title=body.title,
             public_summary=body.public_summary,parent_id=parent.id if parent else None,source_refs=refs,
             execution_state='draft' if body.content.kind in ('hypothesis','plan') else 'registered',evidence_state='verified',assessment=body.assessment,assessment_by=tid,

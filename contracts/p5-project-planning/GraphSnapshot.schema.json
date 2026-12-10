@@ -1,0 +1,428 @@
+{
+  "$defs": {
+    "GraphEdge": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        },
+        "loop_id": {
+          "title": "Loop Id",
+          "type": "string"
+        },
+        "source_id": {
+          "title": "Source Id",
+          "type": "string"
+        },
+        "source_revision": {
+          "title": "Source Revision",
+          "type": "integer"
+        },
+        "target_id": {
+          "title": "Target Id",
+          "type": "string"
+        },
+        "target_revision": {
+          "title": "Target Revision",
+          "type": "integer"
+        },
+        "relation": {
+          "title": "Relation",
+          "type": "string"
+        },
+        "public_summary": {
+          "title": "Public Summary",
+          "type": "string"
+        },
+        "source_refs": {
+          "items": {
+            "$ref": "#/$defs/GraphRef"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "origin": {
+          "enum": [
+            "host_projection",
+            "agent"
+          ],
+          "title": "Origin",
+          "type": "string"
+        },
+        "created_by": {
+          "additionalProperties": true,
+          "title": "Created By",
+          "type": "object"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "loop_id",
+        "source_id",
+        "source_revision",
+        "target_id",
+        "target_revision",
+        "relation",
+        "public_summary",
+        "source_refs",
+        "origin",
+        "created_at"
+      ],
+      "title": "GraphEdge",
+      "type": "object"
+    },
+    "GraphNode": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "loop_id": {
+          "title": "Loop Id",
+          "type": "string"
+        },
+        "project_id": {
+          "title": "Project Id",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "baseline",
+            "hypothesis",
+            "plan",
+            "experiment",
+            "review",
+            "decision",
+            "knowledge"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "integer"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "public_summary": {
+          "title": "Public Summary",
+          "type": "string"
+        },
+        "parent_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parent Id"
+        },
+        "parent_known": {
+          "default": true,
+          "title": "Parent Known",
+          "type": "boolean"
+        },
+        "source_refs": {
+          "items": {
+            "$ref": "#/$defs/GraphRef"
+          },
+          "title": "Source Refs",
+          "type": "array"
+        },
+        "execution_state": {
+          "default": "unknown",
+          "enum": [
+            "draft",
+            "registered",
+            "queued",
+            "running",
+            "waiting_resource",
+            "stopping",
+            "completed",
+            "failed",
+            "stopped",
+            "paused",
+            "cancelled",
+            "budget_exhausted",
+            "needs_reconciliation",
+            "unknown"
+          ],
+          "title": "Execution State",
+          "type": "string"
+        },
+        "evidence_state": {
+          "default": "unverified",
+          "enum": [
+            "unverified",
+            "verified",
+            "missing",
+            "changed",
+            "comparison_mismatch"
+          ],
+          "title": "Evidence State",
+          "type": "string"
+        },
+        "assessment": {
+          "default": "not_assessed",
+          "enum": [
+            "not_assessed",
+            "preliminary_support",
+            "not_supported",
+            "indeterminate",
+            "needs_confirmation"
+          ],
+          "title": "Assessment",
+          "type": "string"
+        },
+        "assessment_by": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assessment By"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Limitations",
+          "type": "array"
+        },
+        "disposition": {
+          "default": "open",
+          "enum": [
+            "open",
+            "deferred",
+            "closed"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        },
+        "content": {
+          "additionalProperties": true,
+          "title": "Content",
+          "type": "object"
+        },
+        "facts": {
+          "additionalProperties": true,
+          "title": "Facts",
+          "type": "object"
+        },
+        "created_by": {
+          "additionalProperties": true,
+          "title": "Created By",
+          "type": "object"
+        },
+        "created_at": {
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "title": "Updated At",
+          "type": "string"
+        },
+        "origin": {
+          "enum": [
+            "host_projection",
+            "agent"
+          ],
+          "title": "Origin",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "loop_id",
+        "project_id",
+        "type",
+        "revision",
+        "title",
+        "public_summary",
+        "created_by",
+        "created_at",
+        "updated_at",
+        "origin"
+      ],
+      "title": "GraphNode",
+      "type": "object"
+    },
+    "GraphRef": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "node",
+            "round",
+            "experiment",
+            "run",
+            "attempt",
+            "artifact"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Revision"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sha256"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "GraphRef",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "pathoreason.research-graph/1",
+      "default": "pathoreason.research-graph/1",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "loop_id": {
+      "title": "Loop Id",
+      "type": "string"
+    },
+    "project_id": {
+      "title": "Project Id",
+      "type": "string"
+    },
+    "graph_revision": {
+      "title": "Graph Revision",
+      "type": "integer"
+    },
+    "loop_state": {
+      "title": "Loop State",
+      "type": "string"
+    },
+    "loop_reason": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Loop Reason"
+    },
+    "strategy": {
+      "default": "legacy",
+      "title": "Strategy",
+      "type": "string"
+    },
+    "baseline_node_id": {
+      "title": "Baseline Node Id",
+      "type": "string"
+    },
+    "current_node_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Current Node Id"
+    },
+    "best_node_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Best Node Id"
+    },
+    "nodes": {
+      "items": {
+        "$ref": "#/$defs/GraphNode"
+      },
+      "title": "Nodes",
+      "type": "array"
+    },
+    "edges": {
+      "items": {
+        "$ref": "#/$defs/GraphEdge"
+      },
+      "title": "Edges",
+      "type": "array"
+    },
+    "scientific_approval": {
+      "const": false,
+      "default": false,
+      "title": "Scientific Approval",
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "loop_id",
+    "project_id",
+    "graph_revision",
+    "loop_state",
+    "baseline_node_id",
+    "nodes",
+    "edges"
+  ],
+  "title": "GraphSnapshot",
+  "type": "object"
+}

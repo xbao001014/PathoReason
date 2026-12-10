@@ -39,6 +39,8 @@
 
 研究图谱与分层研究策略：见 [设计](p5/INNOVATION_RESEARCH_GRAPH.md) 和 [实施与验收](p5/INNOVATION_RESEARCH_GRAPH_IMPLEMENTATION.md)。
 
+普通对话的候选、项目方案树及未授权实验草案：见 [项目方案登记](p5/PROJECT_PLANNING.md)。
+
 项目流程与图谱导航：见 [研究脉络展示](p5/RESEARCH_MAP_UI.md)。
 
 加载、读取失败与重试反馈：见 [读取状态与重试展示](p5/READ_STATES_UI.md)。

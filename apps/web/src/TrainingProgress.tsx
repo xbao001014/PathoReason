@@ -10,7 +10,7 @@ type Attempt={id:string;unit_id:string;phase:string;run_id:string;status:string;
 type Unit={id:string;label:string;phase:string;parameters:Record<string,unknown>;status:string;attempt_id:string|null;attempt_count:number;retry_count:number;window_attempt_count?:number};
 type Budget={max_wall_seconds:number;max_gpu_seconds:number;max_unit_seconds:number;max_attempts_per_unit:number};
 type Experiment={presentation?:ExperimentPresentation|null;id:string;conversation_id:string;revision:number;status:string;run_id:string|null;authorized:boolean;error:string|null;budget:Budget|null;used_wall_seconds:number;used_gpu_seconds:number;scientific_approval:false;controller_alive:boolean;plan:{purpose?:string|null;title:string;task_id:string;snapshot_id:string;environment_id:string;protocol:string;evaluation:string;gpu_uuid:string|null;memory_gib:number};units:Unit[];attempts:Attempt[];events:{at:number;kind:string;status?:string;error?:string;reason?:string}[];counts:Record<'fit'|'evaluate',{total:number;completed:number}>;current:{unit_id:string;attempt_id:string;last_epoch:number|null;metrics:Record<string,number>}|null};
-type Snapshot={schema_version:string;project_id:string;observed_at:string;experiments:Experiment[]};
+type Snapshot={schema_version:string;project_id:string;observed_at:string;experiments:(Experiment&{planning_only?:boolean})[]};
 type Point={epoch:number;metrics:Record<string,number>};
 type Telemetry={project_id:string;experiment_id:string;attempt_id:string;observed_at:string;last_epoch:number|null;points:Point[];sources:string[];notices:string[];log:string;log_bytes:number;log_truncated:boolean};
 const labels:Record<string,string>={draft:'待确认方案与预算',ready:'待启动',pending:'未开始',queued:'排队中',running:'运行中',waiting_resource:'等待资源',stopping:'正在停止',stopped:'已停止',failed:'失败',budget_exhausted:'预算耗尽',needs_reconciliation:'待核对执行结果',unknown:'结果未知',interrupted:'执行中断',completed:'已完成',cancelled:'已取消'};
@@ -82,6 +82,7 @@ export function TrainingProgress({pid,taskId,initialExperimentId='',compact=fals
  return <div className="tp" aria-label="实时实验进度">
   {selection}
   <section className="rw-card tp-overview"><header><div><p className="rw-caption">{taskId?'本任务已登记实验':'项目已登记实验'} · 每 4 秒更新</p><h2>{experimentTitle(e)}</h2></div><Status status={e.status}/></header>
+   {e.planning_only&&<p role="status">规划草案 · 创新实现与执行矩阵待准备，当前展示父模型执行模板；训练需单独授权。</p>}
    <ExperimentIdentity item={e} items={scopeExperiments} onChoose={id=>{setStageFilter('all');setKindFilter('all');chooseExperiment(id);}}/>
    {experimentKind(e)==='gpu_pilot'&&<p className="rw-caption">预实验用于资源性能测量，正式实验另行执行。</p>}
    <div className="tp-total"><div><h3>矩阵完成进度</h3><strong>{done} / {total} <small>个单元 · {percent}%</small></strong></div><progress aria-label="矩阵完成进度" max={Math.max(1,total)} value={done}/><p className="rw-caption">按当前执行范围的已完成单元计数；不是单个训练的 epoch 进度或时间估算。</p></div>

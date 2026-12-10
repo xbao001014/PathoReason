@@ -58,6 +58,7 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
  const executionChanged=Boolean(draft&&((device||null)!==draft.plan.gpu_uuid||verification!==draft.plan.input_verification));
  const reviewAgain=(exhausted||executionChanged)&&!active&&current?.status!=='draft';
  const unknown=current?.attempts.some(a=>a.status==='unknown');
+ const planningOnly=Boolean(current?.planning?.execution_preparation_required);
  const completedUnits=current?.plan.units.filter(u=>current.attempts.some(a=>a.unit_id===u.id&&a.status==='completed'&&a.scope_digest===current.scope_digest)).length||0;
  const evaluationOnly=Boolean(current?.plan.units.some(u=>u.phase==='evaluate')&&current.plan.units.filter(u=>u.phase==='fit').every(u=>current.attempts.some(a=>a.unit_id===u.id&&a.status==='completed'&&a.scope_digest===current.scope_digest)));
  const reviewedRecovery=current?.events.find(e=>e.kind==='holdout_retry_reviewed'||e.kind==='holdout_retry_consumed');
@@ -74,6 +75,7 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
   {draft&&current&&<div className="training-summary-meta"><span>{gpuPilot?`${fit} 个性能测量单元`:`${fit} 个训练 · ${evaluate} 个评估`}</span></div>}
   </div>
   {draft&&current&&<>
+   {planningOnly&&<p className="training-note" role="status">规划草案已登记，执行配置仍是父模型模板。请先在研究对话中完成实现并准备执行方案，再单独审核训练。</p>}
    <GpuPilotNotice view={current}/>
    <div className="training-live-progress"><div><strong>矩阵已完成 {completedUnits} / {current.plan.units.length} 个单元</strong><span>当前执行范围</span></div><progress aria-label="训练矩阵完成进度" value={completedUnits} max={current.plan.units.length}/>{executingUnit?<p>当前执行：{executingUnit.label}</p>:current.status==='waiting_resource'?<p>正在等待计算资源，尚未进入下一个训练单元。</p>:current.status==='running'?<p>执行器已启动，正在准备或切换单元。</p>:null}{current.attempts.length>0&&<button type="button" className="text-link" onClick={()=>onSectionChange('history')}>查看执行记录</button>}</div>
    <div className="training-module" hidden={section!=='plan'}>
@@ -91,7 +93,7 @@ export function TrainingPanel({cid,readOnly,onStatus,section,onSectionChange}:{c
      <p className="training-note">{verification==='sha256_cached'?'首次全量校验后复用 SHA-256；每个单元前后核对文件身份、大小及修改时间，变动则重新校验。适用于数据稳定且文件系统元数据可信的存储。':verification==='sha256_per_run'?'每次启动时对用到的文件完整校验一次，同次运行的后续单元复核文件变更。':'每个单元执行前后都完整读取文件计算 SHA-256，大量文件时会增加等待。'}</p>
      {executionChanged&&<p className="training-notice">设备或校验方式将随本次审核生效；历史记录保留，新执行范围会重新运行矩阵。</p>}
     </fieldset>
-    <fieldset disabled={busy||readOnly||stale}><legend>{gpuPilot?'GPU 性能预实验的独立预算':'本实验训练预算'}</legend>{!active&&draft.status!=='draft'&&<p className="training-note">修改后点击“保存预算并继续训练”，一次提交并启动；“仅保存预算”不会启动训练。</p>}<p className="training-note">执行与 GPU 时长按实验累计；重试次数按人工审核轮次计算。</p>
+    <fieldset disabled={busy||readOnly||stale||planningOnly}><legend>{gpuPilot?'GPU 性能预实验的独立预算':'本实验训练预算'}</legend>{!active&&draft.status!=='draft'&&<p className="training-note">修改后点击“保存预算并继续训练”，一次提交并启动；“仅保存预算”不会启动训练。</p>}<p className="training-note">执行与 GPU 时长按实验累计；重试次数按人工审核轮次计算。</p>
      <div className="training-fields"><label>累计执行时长（小时）<input type="number" min="0.0001" step="any" value={wall} onChange={e=>{setNotice('');setWall(e.target.value);}}/><span>已用 {hours(current.used_wall_seconds)} 小时</span></label><label>累计 GPU 时长（GPU·小时）<input type="number" min="0" step="any" value={gpu} disabled={!device} onChange={e=>{setNotice('');setGpu(e.target.value);}}/><span>已用 {hours(current.used_gpu_seconds)} GPU·小时</span></label><label>单元最长执行时间（小时）<input type="number" min="0.0001" step="any" value={unit} onChange={e=>{setNotice('');setUnit(e.target.value);}}/></label><label>每轮每单元最多重试次数<input type="number" min="0" max="9" step="1" value={retries} onChange={e=>{setNotice('');setRetries(e.target.value);}}/><span>另含首次执行；重新审核后从零计次</span></label></div>
     </fieldset>
     <p className="training-note">本次审核内，单元最高已用 {maxWindowAttempts} / {current.budget?.max_attempts_per_unit??Number(retries)+1} 次；历史累计 {current.attempts.length} 次尝试。</p>

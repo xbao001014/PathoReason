@@ -14,7 +14,8 @@ export function recordedProposalLinks(group:ProposalGroup,families:ResearchFamil
 }
 
 export function proposalGroups(reports:InnovationProposal[],families:ResearchFamily[]):ProposalGroup[]{
- const order=new Map(families.flatMap(f=>f.versions.flatMap(v=>v.artifacts.map(a=>[a.id,v.order] as const))));
+ const order=new Map<string,number>();
+ for(const family of families)for(const version of family.versions)if(version.order!=null)for(const artifact of version.artifacts)order.set(artifact.id,Math.max(order.get(artifact.id)??-Infinity,version.order));
  const groups=new Map<string,InnovationProposal[]>();
  for(const report of reports){const key=JSON.stringify([report.task_id||'',report.proposal_id]);const rows=groups.get(key)||[];if(!rows.some(p=>p.artifact_id===report.artifact_id))rows.push(report);groups.set(key,rows);}
  return [...groups].map(([key,rows])=>{rows.sort((a,b)=>{const x=order.get(a.artifact_id),y=order.get(b.artifact_id);return x!=null&&y!=null?x-y:0;});return {key,rows,latest:rows[rows.length-1]};});
@@ -63,10 +64,14 @@ export function branchContext(snapshot:GraphSnapshot,nodeId:string,families:Rese
  if(!experiments.length){let current=map.get(nodeId);const seen=new Set<string>();while(current?.parent_id&&!seen.has(current.id)){seen.add(current.id);const parent=map.get(current.parent_id);if(!parent||!focus.upstream.has(parent.id))break;if(parent.type==='experiment'){experiments=[parent];break;}current=parent;}}
  const experimentIds=new Set(experiments.map(nodeExperimentId).filter((id):id is string=>Boolean(id)));
  const artifactRefs=new Map(branch.flatMap(n=>n.source_refs.filter(r=>r.kind==='artifact').map(r=>[r.id,r.sha256] as const)));
+ const proposalRefs=new Map<string,string>();
+ for(const node of branch)if(Array.isArray(node.facts.proposal_refs))for(const ref of node.facts.proposal_refs){
+  if(ref&&typeof ref==='object'&&typeof ref.artifact_id==='string'&&typeof ref.sha256==='string')proposalRefs.set(ref.artifact_id,ref.sha256);
+ }
  const analyses=families.filter(f=>f.stage_id==='analysis').flatMap(f=>{
   const versions=f.versions.flatMap(v=>{const artifacts=v.artifacts.filter(a=>artifactRefs.has(a.id)&&(!artifactRefs.get(a.id)||artifactRefs.get(a.id)===a.sha256));
    if(artifacts.length)return [{...v,artifacts}];
-   const cited=v.artifacts.filter(a=>{const ref=references.get(a.id);return ref?.sha256===a.sha256&&[...ref.experimentIds].some(id=>experimentIds.has(id))||(a.research_links||[]).some(l=>l.source_sha256===a.sha256&&l.relation==='analyses'&&l.sources.some(r=>r.kind==='experiment'&&experiments.some(n=>nodeExperimentId(n)===r.id&&(!r.sha256||r.sha256===n.facts.plan_digest))||r.kind==='node'&&r.loop_id===snapshot.loop_id&&branch.some(n=>n.id===r.id&&n.revision===r.revision)));});
+   const cited=v.artifacts.filter(a=>{const ref=references.get(a.id);return ref?.sha256===a.sha256&&[...ref.experimentIds].some(id=>experimentIds.has(id))||(a.research_links||[]).some(l=>l.source_sha256===a.sha256&&l.relation==='analyses'&&l.sources.some(r=>r.kind==='experiment'&&experiments.some(n=>nodeExperimentId(n)===r.id&&(!r.sha256||r.sha256===n.facts.plan_digest))||r.kind==='node'&&r.loop_id===snapshot.loop_id&&branch.some(n=>n.id===r.id&&n.revision===r.revision)||r.kind==='artifact'&&Boolean(r.sha256)&&proposalRefs.get(r.id)===r.sha256));});
    if(cited.length)return [{...v,artifacts:cited}];
    return [...experimentReferences(v.summary)].some(id=>experimentIds.has(id))?[v]:[];
   });

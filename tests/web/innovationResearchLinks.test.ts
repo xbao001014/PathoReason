@@ -88,3 +88,18 @@ test('analysis registration follows its recorded experiment plan and preserves i
  f.versions[0].artifacts[0].research_links[0].sources[0].sha256='older-plan';assert.equal(branchContext(snapshot,'plan',[f]).analyses.length,0);
  f.versions[0].artifacts[0].research_links[0].relation='independent';assert.equal(branchContext(snapshot,'plan',[f]).analyses.length,0);
 });
+
+test('duplicate unclassified material does not erase recorded proposal revision order',()=>{
+ const families=[family('new',{versions:[{label:'v2',summary:'',order:20,artifacts:[{id:'new',title:'new',sha256:'good',media_type:'application/json'}]}]}),family('old'),family('duplicate',{versions:[{label:'unclassified',summary:'',artifacts:[{id:'new',title:'new',sha256:'good',media_type:'application/json'}]}]})];
+ const group=proposalGroups([report({artifact_id:'new',decision:'selected'}),report({artifact_id:'old'})],families)[0];
+ assert.equal(group.latest.artifact_id,'new');assert.equal(group.latest.decision,'selected');assert.equal(group.rows.length,2);
+});
+
+test('analysis may cite the exact candidate pinned by this branch without joining shared evidence or sibling candidates',()=>{
+ const snapshot=graph([node('plan','plan',null,{source_refs:[{kind:'artifact',id:'shared',sha256:'shared-sha'}],facts:{proposal_refs:[{artifact_id:'proposal',sha256:'proposal-sha'}]}}),node('sibling','plan',null,{facts:{proposal_refs:[{artifact_id:'other',sha256:'other-sha'}]}})]);
+ const analysis=(id:string,source:string,sha256:string,relation='analyses',subject='good')=>{
+  const f=family(id);f.versions[0].artifacts[0].research_links=[{id:'link-'+id,source_sha256:subject,relation,reason:'Recorded source',recorded_at:'now',actor:{kind:'agent'},sources:[{kind:'artifact',id:source,sha256}]}];return f;
+ };
+ const families=[analysis('matching','proposal','proposal-sha'),analysis('wrong-version','proposal','old-sha'),analysis('shared-only','shared','shared-sha'),analysis('sibling-only','other','other-sha'),analysis('independent','proposal','proposal-sha','independent'),analysis('changed-analysis','proposal','proposal-sha','analyses','old')];
+ assert.deepEqual(branchContext(snapshot,'plan',families).analyses.map(f=>f.id),['matching']);
+});

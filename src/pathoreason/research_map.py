@@ -45,11 +45,18 @@ class MapLoop(BaseModel):
     baseline_mean: float
 
 
+class PlanningGraphView(BaseModel):
+    id: str
+    conversation_id: str
+    title: str = '项目方案树'
+
+
 class ResearchMapView(BaseModel):
     schema_version: Literal['pathoreason.research-map/1'] = 'pathoreason.research-map/1'
     project_id: str
     stages: list[MapStage]
     loops: list[MapLoop]
+    planning_graph: PlanningGraphView | None = Field(default=None,exclude_if=lambda value:value is None)
     notices: list[str] = Field(default_factory=list)
     execution_authority: Literal[False] = False
 
@@ -73,6 +80,14 @@ def project_map(service, pid):
         loops = [json.loads(r[0]) for r in db.execute(
             'SELECT document FROM innovation_loops WHERE project_id=? ORDER BY rowid DESC', (pid,))]
     result=build_map(pid, snapshot, conversations, workflow, loops)
+    from .research_planning import planning_graph_id
+    with service.store.connect() as db:
+        row=db.execute('SELECT 1 FROM research_graph_nodes WHERE loop_id=? LIMIT 1',(planning_graph_id(pid),)).fetchone()
+        if row and conversations:
+            # A viewer conversation grants access, never ownership or execution authority.
+            creators=[r[0] for r in db.execute("SELECT t.conversation_id FROM research_graph_nodes n JOIN turns t ON t.id=json_extract(n.document,'$.created_by.turn_id') WHERE n.loop_id=? ORDER BY n.rowid DESC",(planning_graph_id(pid),))]
+            cid=next((c for c in creators if c in conversations),next(iter(conversations)))
+            result.planning_graph=PlanningGraphView(id=planning_graph_id(pid),conversation_id=cid)
     paper=service.paper.view(pid)
     if paper and not workflow:
         current=next((p for p in paper.packages if p['current']),None)

@@ -72,6 +72,8 @@ class InnovationLoops:
         self.ledger = LoopStore(service.store)
         from .research_graph import ResearchGraph
         self.graph = ResearchGraph(service,self)
+        from .research_planning import ProjectPlanning
+        self.planning = ProjectPlanning(service,self.graph)
 
     def current(self, cid):
         with self.s.store.connect() as db:
@@ -101,6 +103,8 @@ class InnovationLoops:
             self.ledger.save(db,doc,'conversation_removed')
 
     def purge_project(self,db,pid):
+        from .research_planning import planning_graph_id
+        self.graph.store.purge(db,planning_graph_id(pid))
         for row in db.execute('SELECT document FROM innovation_loops WHERE project_id=?',(pid,)).fetchall():
             doc=json.loads(row[0]);lid=doc['id']
             self.graph.store.purge(db,lid)
@@ -440,6 +444,13 @@ causal scientific validity. Current loop state and remaining time override earli
         row = self.s.training._authority(body)
         with self.s.store.connect() as db:
             doc = self.for_turn(db, row['id'])
+        if body.operation=='planning_inspect' or (body.operation=='inspect' and not doc):return self.planning.inspect(row)
+        if body.operation=='planning_draft':return self.planning.draft(row,body)
+        if body.operation in ('graph_inspect','graph_update') and (body.graph_scope=='project' or (not doc and body.graph_scope!='loop')):
+            if body.operation=='graph_inspect':
+                from .research_planning import planning_graph_id
+                return self.graph.snapshot(row['conversation_id'],loop_id=planning_graph_id(row['project_id'])).model_dump(mode='json')
+            return self.planning.mutate(row,body.idempotency_key,body.graph)
         if not doc:
             raise Conflict('innovation_loop_delegation_required')
         if body.operation=='graph_inspect':
