@@ -43,7 +43,7 @@ export function ResearchWorkbench({pid,innovationFocus,projectTitle,studySummary
  useEffect(()=>{setSnapshot(null);setTaskId('');setTab('overview');setStage('');setFileScope('stage');setSearch('');setDetail(null);setRunsOpen(false);setLoading(true);setError('');},[pid]);
  useEffect(()=>{
   let live=true,pending=false;let controller:AbortController|null=null;
-  async function poll(){if(pending||document.hidden)return;pending=true;setLoading(true);controller=new AbortController();const timeout=setTimeout(()=>controller?.abort(),20000);
+  async function poll(){if(pending||document.hidden)return;pending=true;setLoading(true);controller=new AbortController();const timeout=setTimeout(()=>controller?.abort(),60000);
    try{const r=await fetch('/api/v2/research-projects/'+encodeURIComponent(pid)+'/research-workbench',{signal:controller.signal});if(!r.ok)throw new Error('研究状态读取失败，请稍后重试');const data:Snapshot=await r.json();if(!live)return;if(data.project_id!==pid||data.schema_version!=='pathoreason.research-workbench/1')throw new Error('研究状态身份不匹配');setSnapshot(data);setError('');}
    catch(e){if(live)setError((e as Error).name==='AbortError'?'更新超时，当前显示最后记录':(e as Error).message);}
    finally{clearTimeout(timeout);pending=false;if(live)setLoading(false);}

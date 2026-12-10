@@ -34,7 +34,7 @@ export function InnovationResearchOverview({pid,focus,groups,selectedReportKey,o
  },[families,analysisMaterials]);
  useEffect(()=>{
   let live=true,pending=false;let controller:AbortController|undefined;
-  async function update(){if(pending||document.hidden)return;pending=true;setReading(true);controller=new AbortController();const timeout=setTimeout(()=>controller?.abort(),20000);const epoch=readSnapshots.epoch;
+  async function update(){if(pending||document.hidden)return;pending=true;setReading(true);controller=new AbortController();const timeout=setTimeout(()=>controller?.abort(),60000);const epoch=readSnapshots.epoch;
    try{const response=await fetch('/api/v2/research-projects/'+encodeURIComponent(pid)+'/research-map',{signal:controller.signal,cache:'no-store'});if(!response.ok){if([403,404,410].includes(response.status)&&live)setMap(null);throw Error('研究记录读取失败，请重试。');}const value:ResearchMapView=await response.json();if(value.project_id!==pid||value.schema_version!=='pathoreason.research-map/1')throw Error('研究记录身份不匹配');if(live&&epoch===readSnapshots.epoch){setMap(value);setError('');readSnapshots.set('research-map:'+pid,value,epoch);}}
    catch(e){if(live)setError((e as Error).name==='AbortError'?'读取超时，已保留最后记录。':(e as Error).message);}
    finally{clearTimeout(timeout);pending=false;if(live)setReading(false);}
@@ -55,7 +55,7 @@ export function InnovationResearchOverview({pid,focus,groups,selectedReportKey,o
  useEffect(()=>{
   setReportRuns([]);setRunsError('');if(!reportExperimentKey){setRunsReading(false);return;}
   let live=true,pending=false;let controller:AbortController|undefined;const wanted=new Set(reportExperimentKey.split(','));
-  async function update(){if(pending||document.hidden)return;pending=true;setRunsReading(true);controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),20000);
+  async function update(){if(pending||document.hidden)return;pending=true;setRunsReading(true);controller=new AbortController();const timer=setTimeout(()=>controller?.abort(),60000);
    try{const r=await fetch('/api/v2/research-projects/'+encodeURIComponent(pid)+'/training-progress',{signal:controller.signal,cache:'no-store'});if(!r.ok)throw Error('所引用实验读取失败');const value:{project_id:string;schema_version:string;experiments:ReportRun[]}=await r.json();if(value.project_id!==pid||value.schema_version!=='pathoreason.training-progress/1')throw Error('实验项目身份不匹配');if(live){setReportRuns(value.experiments.filter(e=>wanted.has(e.id)));setRunsError('');}}
    catch(e){if(live)setRunsError((e as Error).name==='AbortError'?'实验记录读取超时':(e as Error).message);}
    finally{clearTimeout(timer);pending=false;if(live)setRunsReading(false);}
