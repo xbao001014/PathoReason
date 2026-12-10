@@ -14,11 +14,11 @@ description: 从病理数据接口按病种获取患者、标本、切片及标�
 - 列出本次需要的端点及范围。完整数据集必须说明哪些端点已覆盖、哪些不适用或未授权；不能把一个成功 GET、完整患者列表或 PageSize=1000 称为全部信息。
 - 从疾病字典确认精确身份，再取病种相关主列表。按唯一患者查询富集；可生成一个批量查询计划，由一个脚本执行分页循环，避免每一页或每个患者都占一个模型步骤。
 
-可复用 helper（仅负责传输与来源，不计算研究结论）：
+可复用 helper（仅负责传输与来源，不计算研究结论）。以下 `PATHOREASON_PYTHON` 与 `PATHOREASON_REPOSITORY` 取自当前可信 `deployment_context_json`，不沿用另一部署路径。已有本地文件可直接查验；无需为读取本地数据重新请求接口。
 
 ```bash
-/home/bxn/projects/PathoReason/.venv/bin/python \
-  /home/bxn/projects/PathoReason/skills/pathology-data-api/scripts/fetch_pages.py \
+"$PATHOREASON_PYTHON" \
+  "$PATHOREASON_REPOSITORY/skills/pathology-data-api/scripts/fetch_pages.py" \
   --project PROJECT_ID --plan plans/data-queries-v1.json --output inputs/source-vNEW
 ```
 

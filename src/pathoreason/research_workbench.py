@@ -20,6 +20,7 @@ from .contracts import canonical_digest
 from .persistence import now
 from .workbench_outcomes import project_outcomes, navigation_stage
 from .baseline_results import project_baseline_results
+from .research_tasks import profile_stages
 
 STAGES = [('data','数据与任务'),('plan','研究方案'),('readiness','执行准备'),
           ('baseline','基线实验'),('innovation','创新方案'),('innovation_runs','创新实验'),
@@ -28,6 +29,14 @@ STAGE_IDS = {s for s,_ in STAGES}
 ACTIVE = {'running','queued','interrupt_requested','recovery_required'}
 MAX_FILE = 2 * 1024 * 1024
 MAX_BYTES = 16 * 1024 * 1024
+
+
+def display_stages(workflow):
+    if not (workflow or {}).get('research_profile'):return STAGES
+    active={sid for sid,_ in profile_stages(workflow,[])}
+    parents={'data':'data','plan':'baseline','readiness':'baseline','baseline':'baseline',
+             'innovation':'innovation','innovation_runs':'innovation','analysis':'analysis','delivery':'manuscript'}
+    return [(sid,title) for sid,title in STAGES if parents[sid] in active]
 
 
 class WorkbenchLink(BaseModel):
@@ -379,16 +388,19 @@ def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=
     activity=[{'id':t['id'],'conversation_id':t['conversation_id'],'status':t['status'],'created_at':t['created_at'],
                'user_text':short(t['user_text'],240)} for t in turns if t['status'] in ACTIVE]
     for tid,task in tasks.items():
+        profile=next((c.get('research_profile') for c in code_tasks if c['id']==tid),None)
+        active_stages=display_stages({'research_profile':profile} if profile else research)
+        active_ids={sid for sid,_ in active_stages}
         mine=[f for f in families.values() if f['task_id']==tid]
         mine.sort(key=lambda f:f['latest_order'],reverse=True)
         plans=[(aid,plan_summary(docs[aid])) for aid in family_plans.get(tid,[])]
         task['plan']={**plans[-1][1],'artifact_id':plans[-1][0]} if plans else None
         task['family_ids']=[x['id'] for x in mine]
         task['latest_order']=max([x['latest_order'] for x in mine],default=-1)
-        task['focus_stage']=next((x['stage_id'] for x in mine if x['stage_id'] in STAGE_IDS),'data')
+        task['focus_stage']=next((x['stage_id'] for x in mine if x['stage_id'] in active_ids),'data')
         task['stages']=[{'id':sid,'title':title,'status':'unknown',
             'material_count':sum(f['stage_id']==sid for f in mine),
-            'label':'已有关联材料' if any(f['stage_id']==sid for f in mine) else '尚无关联证据'} for sid,title in STAGES]
+            'label':'已有关联材料' if any(f['stage_id']==sid for f in mine) else '尚无关联证据'} for sid,title in active_stages]
         task['innovations']=innovations[tid]
         task['reported_results']=[];task['exposures']=[]
         # Only the latest version of each report series, never sum superseded reports.
@@ -409,7 +421,7 @@ def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=
             'family_ids':list(families),'latest_order':len(artifacts),'focus_stage':outcomes['stage_id'],
             'stages':[{'id':sid,'title':title,'status':outcomes['status'] if sid==outcomes['stage_id'] else 'unknown',
                 'material_count':sum(len(v['artifacts']) for f in families.values() if f['stage_id']==sid for v in f['versions']),
-                'label':outcomes['status_label'] if sid==outcomes['stage_id'] else '尚无关联材料' if legacy and not any(f['stage_id']==sid for f in families.values()) else '关联材料'} for sid,title in STAGES],
+                'label':outcomes['status_label'] if sid==outcomes['stage_id'] else '尚无关联材料' if legacy and not any(f['stage_id']==sid for f in families.values()) else '关联材料'} for sid,title in display_stages(research)],
             'innovations':[p for t in task_list for p in t['innovations']],
             'reported_results':[p for t in task_list for p in t['reported_results']],
             'exposures':[p for t in task_list for p in t['exposures']],'execution_state':'unknown'}

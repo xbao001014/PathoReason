@@ -6,6 +6,7 @@ import json
 from typing import Literal
 from pydantic import BaseModel, Field
 from .stages import STAGES
+from .research_tasks import profile_stages
 from .research_workbench import project_snapshot
 from .innovation_loop_budget import used_seconds, remaining_seconds
 
@@ -102,7 +103,7 @@ def project_map(service, pid):
 
 
 def build_map(pid, snapshot, conversations, workflow, loops):
-    stages = {sid: MapStage(id=sid, title=title) for sid, title in STAGES}
+    stages = {sid: MapStage(id=sid, title=title) for sid, title in profile_stages(workflow,STAGES)}
     def conversation(stage, cid, turn_id=None):
         c = conversations.get(cid)
         if not c or c.get('project_id') != pid: return
@@ -145,5 +146,5 @@ def build_map(pid, snapshot, conversations, workflow, loops):
         entries.append(MapLoop(id=loop['id'], conversation_id=cid, title=conversations[cid]['title'],
             state=loop['state'], reason=loop.get('reason'), created_at=loop.get('created_at'),
             used_seconds=used_seconds(loop), remaining_seconds=remaining_seconds(loop), baseline_mean=loop['baseline']['metric']['mean']))
-        conversation(stages['innovation'], cid)
+        if 'innovation' in stages:conversation(stages['innovation'], cid)
     return ResearchMapView(project_id=pid, stages=list(stages.values()), loops=entries, notices=snapshot.get('notices', []))

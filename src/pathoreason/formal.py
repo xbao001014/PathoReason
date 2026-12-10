@@ -1,6 +1,6 @@
 """P5 real-study entry. Native execution remains explicit, project-bound and reviewable."""
 from __future__ import annotations
-import hashlib,json,shutil
+import hashlib,json,shutil,sys
 from pathlib import Path
 from datetime import datetime
 from typing import Literal
@@ -199,6 +199,7 @@ class Formal:
         project=project if project is not None else self.s.store.project(pid)
         project_context={k:project[k] for k in ['id','title','objective','revision']}
         deployment_context={'repository':str(ROOT),'data_root':str(self.s.data),
+            'python':sys.executable,'workspace':record['workspace'],
             'api_base':f"http://127.0.0.1:{self.s.config['api_port']}" if self.s.config.get('api_port') else None}
         source_display_ref=ROOT/'skills/baseline-comparison-writing/references/source-to-display-review.md'
         source_display_version=hashlib.sha256(source_display_ref.read_bytes()).hexdigest()

@@ -10,6 +10,8 @@
 
 普通旧项目继续只读解释或独立合成验证。正式研究使用新项目预算，不重置服务器原 12/12 验收账本。本机 Codex 仍只用于本机开发；不能用它代替服务器验收。
 
+以下示例中的 `PATHOREASON_REPOSITORY`、`PATHOREASON_PYTHON`、`PATHOREASON_WORKSPACE` 分别取自本轮 `deployment_context_json` 的 repository、python、workspace。使用当前部署的工具；依赖不足时在本项目独立环境准备，不按旧示例借用另一部署的虚拟环境。已有本地数据直接查验文件，查询数据接口时再加载对应接口 Skill。
+
 ## 模型与操作授权
 
 模型额度分别记录应用回合、Agent 工作时间与总历时；当前新回合按已有计时协议扣除记录到的工具/等待时间，历史口径不回写。每回合可有多个模型步骤，不等同于供应商调用次数或货币额度。默认表单值是可修改建议，提交后生效。训练/GPU、图像额度和供应商费用分别核对，不随 Agent 额度自动扩张。
@@ -27,7 +29,7 @@ config/p5/data-source.json 与 study_io.py data 保留历史 Limit 协议，不�
 在已授权的正式项目范围内，按真实疾病字典身份编写 plans/data-queries-vNEW.json，再运行：
 
 ```bash
-/home/bxn/projects/PathoReason/.venv/bin/python /home/bxn/projects/PathoReason/skills/pathology-data-api/scripts/fetch_pages.py --project PROJECT_ID --plan plans/data-queries-vNEW.json --output inputs/source-vNEW
+"$PATHOREASON_PYTHON" "$PATHOREASON_REPOSITORY/skills/pathology-data-api/scripts/fetch_pages.py" --project PROJECT_ID --plan plans/data-queries-vNEW.json --output inputs/source-vNEW
 ```
 
 查询计划、分页完成和中断核对规则见 helper 参考。FilePath/FeaturePath 可能为空；
@@ -39,15 +41,15 @@ config/p5/data-source.json 与 study_io.py data 保留历史 Limit 协议，不�
 
 13 个原 Skill 连同脚本、参考材料、模板和许可证迁入 `.agents/skills/`；现有结果解读 Skill 留在 `skills/results-explanation`。OpenCode 显式注册两目录。原始逐文件摘要在 `config/p5/skill-migration.json`；`config/pathology_figure_skills.json` 是新 checkout 的明确修订，原 manifest 另存，未改旧实验指纹。
 
-按原研究顺序使用：数据与任务定义 → 基线 → 机制/消融 → 统计与解释 → 稿件编写/审核 → 图件与排版交付。ARS 保留 WORKFLOW.md 的阶段与作者门禁，将运行时工具映射到 OpenCode。科学示意图入口只采用 Seedream；历史 OpenRouter/Gemini 示例不是当前调用配置。Skill 可加载不证明其全部可选依赖已安装或真实研究流程已验收。
+按当前冻结研究流程选用模块：数据与任务定义、方法准备、比较/改进实验、统计解释和稿件交付。方法比较等路线不强制增加创新阶段；旧项目保留原流程。ARS 保留 WORKFLOW.md 的阶段与作者门禁，将运行时工具映射到 OpenCode。科学示意图入口只采用 Seedream；历史 OpenRouter/Gemini 示例不是当前调用配置。Skill 可加载不证明其全部可选依赖已安装或真实研究流程已验收。
 
-可复用引擎仍在 `/home/bxn/projects/auto-research`，只读使用。新项目生成自己的 `compute.json`，存储目录全部指向 `/data/bxn/PathoReason/studies/PROJECT_ID/`；默认 GPU 仅继承服务器配置作为候选，不等于获得使用授权。实际训练前核对设备 UUID/空闲状态、冻结研究协议和明确预算，使用原执行器的正常准备/门禁路径。
+可复用引擎仍在 `/home/bxn/projects/auto-research`，只读使用。新项目生成自己的 `compute.json`，存储目录全部指向 `本轮实际 workspace`；默认 GPU 仅继承服务器配置作为候选，不等于获得使用授权。实际训练前核对设备 UUID/空闲状态、冻结研究协议和明确预算，使用原执行器的正常准备/门禁路径。
 
 调用旧引擎 Python 时显式设置：
 
 ```bash
 export PYTHONDONTWRITEBYTECODE=1
-export AUTORESEARCH_COMPUTE_CONFIG=/data/bxn/PathoReason/projects/PROJECT_ID/compute.json
+export AUTORESEARCH_COMPUTE_CONFIG="$PATHOREASON_WORKSPACE/compute.json"
 ```
 
 `compute.json` 初始 `real_training_authorized=false`。后续窗口在具体协议获确认后按原流程准备新研究；不恢复已停止实验，不修改旧特征或冻结证据。稿件运行根要指向新 checkout 中迁移后的 Skill 和私有 Seedream 配置，不能因旧路径存在就继续写入旧实验。
@@ -59,7 +61,7 @@ export AUTORESEARCH_COMPUTE_CONFIG=/data/bxn/PathoReason/projects/PROJECT_ID/com
 在工作区保存请求 JSON，字段只有 `prompt`、`sources`（工作区内方法/实现证据的相对路径）、可选 `reference_images`。不能将患者原始材料提交到图像服务。确认一次图像请求后：
 
 ```bash
-/home/bxn/projects/PathoReason/.venv/bin/python /home/bxn/projects/PathoReason/scripts/study_io.py image --project PROJECT_ID --request figures/request-v1.json --output figures/method-v1
+"$PATHOREASON_PYTHON" "$PATHOREASON_REPOSITORY/scripts/study_io.py" image --project PROJECT_ID --request figures/request-v1.json --output figures/method-v1
 ```
 
 适配器单次生成、无自动重试、独占新目录；保存请求绑定、候选原图与回执。DeepSeek 的文字描述不等于看过图片，实际视觉复核与作者审核独立进行。概念图不得代替真实组织图像、注意力图或测量结果。
@@ -69,7 +71,7 @@ export AUTORESEARCH_COMPUTE_CONFIG=/data/bxn/PathoReason/projects/PROJECT_ID/com
 完成输出后显式登记，保留源文件原字节：
 
 ```bash
-/home/bxn/projects/PathoReason/.venv/bin/python /home/bxn/projects/PathoReason/scripts/study_io.py publish --project PROJECT_ID --file outputs/report.md --title '研究报告'
+"$PATHOREASON_PYTHON" "$PATHOREASON_REPOSITORY/scripts/study_io.py" publish --project PROJECT_ID --file outputs/report.md --title '研究报告'
 ```
 
 只接受 outputs/、figures/、manuscript/ 中的结果文件，默认不公开 inputs/ 的患者记录。复制为不可变成果文件并生成引用 ID；同路径内容变化创建新成果，不覆盖旧版本。正式成果使用独立 formal_study 来源类型，不伪装成合成 MIL。生成/登记不构成科学审核通过。
@@ -78,14 +80,14 @@ export AUTORESEARCH_COMPUTE_CONFIG=/data/bxn/PathoReason/projects/PROJECT_ID/com
 
 ## 排版工具与依赖
 
-本项目独立工具路径在 `.tools/manuscript-path.json`；服务启动时自动加载。手工命令可执行 `export PATH="/home/bxn/projects/PathoReason/.tools/manuscript/.TinyTeX/bin/x86_64-linux:/home/bxn/projects/PathoReason/.tools/manuscript/pandoc-3.13/bin:$PATH"`。latexmk/Pandoc 无研究数据编译已通过；可选 WSI、PDF 渲染与图结构依赖的未安装项见 ENTRY_VALIDATION.md，按实际研究路径补齐。
+本项目独立工具路径在 `.tools/manuscript-path.json`；服务启动时自动加载。手工命令可执行 `export PATH="$PATHOREASON_REPOSITORY/.tools/manuscript/.TinyTeX/bin/x86_64-linux:$PATHOREASON_REPOSITORY/.tools/manuscript/pandoc-3.13/bin:$PATH"`。latexmk/Pandoc 无研究数据编译已通过；可选 WSI、PDF 渲染与图结构依赖的未安装项见 ENTRY_VALIDATION.md，按实际研究路径补齐。
 
 运行接口参照 [OpenCode 权限](https://opencode.ai/docs/permissions/)、[Skill](https://opencode.ai/docs/skills/) 和 [Server](https://opencode.ai/docs/server/)，本次以已安装版本原生 /doc 为准；图像协议参照 [火山方舟图像 API](https://docs.volcengine.com/docs/ark/image-generation-api?lang=en)。这些文档不构成本项目真实调用已经通过的证据。
 
 
 ## FXio 玻片读取（2026-10-31）
 
-服务器已安装 FXio 0.1.2。读取接口记录中核验后的实际切片路径时，使用 `/home/bxn/projects/PathoReason/.venv/bin/python`，Python 入口为 `from wsi import open_wsi`。真实 ZYP/MRXS 的元信息、区域和缩略图读取已验证；其他格式和可选功能需分别核验。调用、依赖恢复与安装证据见 [FXio 环境说明](FXIO.md)。元信息清单写入当前项目 inputs/，图件和报告分别写入 figures/、outputs/，原切片只读。
+2026-10-31 的验收曾使用 FXio 0.1.2（`from wsi import open_wsi`）读取真实 ZYP/MRXS 元信息、区域和缩略图。新研究先检查当前部署或任务环境的 WSI 后端及其格式支持；历史安装记录不代表当前可用。调用、依赖恢复与安装证据见 [FXio 环境说明](FXIO.md)。元信息清单写入当前项目 inputs/，图件和报告分别写入 figures/、outputs/，原切片只读。
 
 ## 数据查询页面（2026-11-06）
 

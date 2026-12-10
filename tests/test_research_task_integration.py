@@ -42,6 +42,12 @@ def test_current_turn_routes_task_and_binds_optional_improvement_workflow(fixtur
         assert task['workflow_binding']['workflow_revision']==stage.revision
         assert 'CURRENT RESEARCH WORKFLOW' in s.stages.prompt(cid)
         assert task['id'] in s.stages.prompt(cid) and q['selection_reason'] in s.stages.prompt(cid)
+        from pathoreason.research_map import project_map
+        from pathoreason.research_workbench import project_snapshot
+        assert [x.id for x in project_map(s,v.project_id).stages]==stage.stage_ids
+        projection=project_snapshot(s,v.project_id)
+        for item in projection['tasks']:
+            assert not {'innovation','innovation_runs'} & {x['id'] for x in item['stages']}
         assert not s.stages.bind_task_profile(v.project_id,task['research_profile'])['applied']
         assert s.stages.view(cid).revision==stage.revision
         runtime.hold=False;await settled(s,tid)
