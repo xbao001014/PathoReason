@@ -200,6 +200,7 @@ class Formal:
         project_context={k:project[k] for k in ['id','title','objective','revision']}
         deployment_context={'repository':str(ROOT),'data_root':str(self.s.data),
             'python':sys.executable,'workspace':record['workspace'],
+            'scratch_root':str(Path(record['workspace'])/'.scratch'),
             'api_base':f"http://127.0.0.1:{self.s.config['api_port']}" if self.s.config.get('api_port') else None}
         source_display_ref=ROOT/'skills/baseline-comparison-writing/references/source-to-display-review.md'
         source_display_version=hashlib.sha256(source_display_ref.read_bytes()).hexdigest()
@@ -215,6 +216,8 @@ Project: {pid}. Workspace: {record['workspace']}.
 {json.dumps(deployment_context,ensure_ascii=False)}
 </deployment_context_json>
 Use this deployment for platform HTTP calls and artifact registration. Addresses in historical documentation may belong to another deployment. scripts/study_io.py already reads the current checkout's settings; do not guess ports or copy a stable deployment's address. Use read/glob/grep for ordinary file inspection; combine necessary tabular checks into a small number of reviewable scripts. New projects and independent task repositories reuse verified source slides/features by read-only path references; they do not require copies of unchanged tensors or dataset directories. Write necessary transformations as versioned derivatives under the current project's registered workspace/storage and retain their source provenance.
+
+Temporary JSON, helper request bodies and command receipts use deployment_context_json.scratch_root. Create a unique subdirectory there for each operation (tempfile.mkdtemp or mktemp -d), and set TMPDIR/TMP/TEMP to that directory when invoking tools that create temporary files. Reuse the returned path for the matching read and retain it in the receipt; global /tmp and /tmp/opencode filenames are shared by concurrent project sessions.
 
 ## Project context
 
