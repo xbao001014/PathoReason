@@ -3,6 +3,7 @@ import io
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 MAX_PDF = 20 * 1024 * 1024
 MAX_TEXT = 1024 * 1024
@@ -13,7 +14,7 @@ def extract_pdf(raw):
     if len(raw) > MAX_PDF:
         raise ValueError('paper_pdf_too_large')
     try:
-        result = subprocess.run([sys.executable, '-m', 'pathoreason.paper_extract'],
+        result = subprocess.run([sys.executable, '-I', '-B', str(Path(__file__).resolve())],
             input=raw, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20)
     except subprocess.TimeoutExpired:
         return {'status':'extraction_failed','pages':[], 'page_count':None, 'truncated':False}

@@ -99,3 +99,19 @@
 验证日志、数据库备份和进程核对回执：`/data/bxn/PathoReason-dev/acceptance/client-sync-20261126/`。工程回归结果以其中 `pytest.log` 为准；首页、静态资源、项目列表及 CESC 成果接口已通过现有转发进行只读 HTTP 检查。
 
 最终相关工程回归：56 通过、1 跳过；前端 TypeScript/Vite 构建通过。无新增模型行为或科学验收。
+
+
+## 2026-12-11 development delivery
+
+Release source follows the committed PathoReason branch; deployment config, credentials, native identities and delivery data stay isolated. No development projects are imported. The pre-release delivery database, files and native databases are backed up, then the new schema is rehearsed on a database copy. Existing rows and registered artifact SHA values are checked after startup.
+
+`historical_project_notices` is an optional deployment-only map from pre-existing project IDs to explicit compatibility notices. It annotates the project list, conversation and workbench/map projections without changing historical workflow, training, approvals, budgets or scientific evidence. Missing typed task/graph history is marked unavailable; no history is fabricated or retroactively executed. Newly created projects do not inherit the marker.
+
+The backup helper now recognizes `budget_exhausted` as a terminal training-attempt state. Running and unknown attempts continue to block backup. Rollback uses the retained source/build and config backup, never replaces the live database with an older snapshot. Browser acceptance results and the delivery tag are recorded in the release receipt after deployment.
+
+
+### 2026-12-11 candidate verification
+
+The original full run recorded 1443 passing tests, six skips and 18 failures. PDF extraction depended on application PYTHONPATH in its child process; it now runs the exact extractor file with Python isolation. Digest and reasoning mocks were stale after task/provider routing; their expectations were updated while preserving the legacy creation digest. Segmentation fixtures require the adapter-pinned shapely 2.2.0, installed only in the development validation environment. The production fast-cache reserve remains unchanged; final tests used a fresh /dev/shm temporary directory instead of assuming more than 64 GiB free on the root filesystem.
+
+Final affected regression: 121 passed, one environmental skip. TypeScript/Vite build passed. A consistent copy of delivery data accepted 19 new tables while all rows in its 61 existing tables stayed byte-equivalent; the five visible historical projects rendered workbench/map projections with scoped notices. This proves engineering compatibility, not a new scientific or model-behavior acceptance. Actual delivery UI acceptance is recorded separately after deployment. Candidate tag: v2026.12.11-client.1.

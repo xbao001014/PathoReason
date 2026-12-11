@@ -56,7 +56,7 @@ export function ProjectSpace(props:Props){
      <div className="project-group-controls">
       <div className="project-heading">
        <button className="project-conversations-toggle" aria-label={(expanded?'折叠':'展开')+'项目会话：'+p.title} aria-expanded={expanded} aria-controls={selected?'project-sessions-'+p.id:undefined} onClick={()=>selected?props.onToggle():props.onSelectProject(p)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>
-       <button className={'project-row '+(selected?'selected':'')} aria-current={selected?'true':undefined} onClick={()=>props.onSelectProject(p)}><OverflowTitle text={p.title}/>{p.research_mode==='paper_guided'&&<small>论文驱动</small>}{p.deletion_state?<small className="status-text status-warning">待清理</small>:p.status==='archived'?<small>已归档</small>:null}</button>
+       <button className={'project-row '+(selected?'selected':'')} aria-current={selected?'true':undefined} onClick={()=>props.onSelectProject(p)}><OverflowTitle text={p.title}/>{p.compatibility_notice&&<small className="status-text status-warning" title={p.compatibility_notice}>历史版本 · 部分功能不支持</small>}{p.research_mode==='paper_guided'&&<small>论文驱动</small>}{p.deletion_state?<small className="status-text status-warning">待清理</small>:p.status==='archived'?<small>已归档</small>:null}</button>
        <button className="project-manage" aria-label={'管理项目：'+p.title} aria-haspopup="dialog" onClick={()=>props.onManageProject(p)}>⋯</button>
       </div>
       {expanded&&<div className="project-session-tools">

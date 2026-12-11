@@ -1,0 +1,338 @@
+{
+  "$defs": {
+    "AdaptationItem": {
+      "additionalProperties": false,
+      "properties": {
+        "fact_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Fact Id",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "retain",
+            "adjust",
+            "not_applicable",
+            "pending"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "new_design": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "New Design",
+          "type": "string"
+        },
+        "reason": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "fact_id",
+        "decision",
+        "new_design",
+        "reason"
+      ],
+      "title": "AdaptationItem",
+      "type": "object"
+    },
+    "PaperAdaptation": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "pathoreason.paper-adaptation/1",
+          "default": "pathoreason.paper-adaptation/1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "goal": {
+          "default": "transfer",
+          "enum": [
+            "transfer",
+            "reproduction"
+          ],
+          "title": "Goal",
+          "type": "string"
+        },
+        "objective": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "Objective",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/AdaptationItem"
+          },
+          "maxItems": 100,
+          "minItems": 13,
+          "title": "Items",
+          "type": "array"
+        },
+        "data_gaps": {
+          "items": {
+            "$ref": "#/$defs/PaperGap"
+          },
+          "maxItems": 30,
+          "title": "Data Gaps",
+          "type": "array"
+        },
+        "minimum_validation": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "title": "Minimum Validation",
+          "type": "array"
+        },
+        "costs": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "Costs",
+          "type": "string"
+        },
+        "supported_conclusions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "title": "Supported Conclusions",
+          "type": "array"
+        },
+        "unsupported_steps": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Unsupported Steps",
+          "type": "array"
+        },
+        "comparability_limits": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "Comparability Limits",
+          "type": "string"
+        }
+      },
+      "required": [
+        "objective",
+        "items",
+        "minimum_validation",
+        "costs",
+        "supported_conclusions",
+        "comparability_limits"
+      ],
+      "title": "PaperAdaptation",
+      "type": "object"
+    },
+    "PaperCitation": {
+      "additionalProperties": false,
+      "properties": {
+        "document_id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Document Id",
+          "type": "string"
+        },
+        "page": {
+          "maximum": 300,
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "section": {
+          "default": "",
+          "maxLength": 200,
+          "title": "Section",
+          "type": "string"
+        },
+        "figure_table": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Figure Table",
+          "type": "string"
+        },
+        "quote": {
+          "maxLength": 1200,
+          "minLength": 8,
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "document_id",
+        "page",
+        "quote"
+      ],
+      "title": "PaperCitation",
+      "type": "object"
+    },
+    "PaperFact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 160,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "aspect": {
+          "enum": [
+            "question",
+            "cohort",
+            "eligibility",
+            "unit",
+            "modalities",
+            "endpoint",
+            "steps",
+            "methods",
+            "comparators",
+            "split",
+            "validation",
+            "interpretation",
+            "limitations"
+          ],
+          "title": "Aspect",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "reported",
+            "unknown",
+            "conflicting"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "statement": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "Statement",
+          "type": "string"
+        },
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/PaperCitation"
+          },
+          "maxItems": 8,
+          "title": "Citations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "aspect",
+        "status",
+        "statement"
+      ],
+      "title": "PaperFact",
+      "type": "object"
+    },
+    "PaperGap": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "maxLength": 1600,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "blocking": {
+          "title": "Blocking",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "description",
+        "blocking"
+      ],
+      "title": "PaperGap",
+      "type": "object"
+    },
+    "PaperPattern": {
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {
+          "const": "pathoreason.paper-pattern/1",
+          "default": "pathoreason.paper-pattern/1",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "core_question": {
+          "maxLength": 2400,
+          "minLength": 1,
+          "title": "Core Question",
+          "type": "string"
+        },
+        "reading_coverage": {
+          "enum": [
+            "full_text",
+            "abstract_only",
+            "partial",
+            "unreadable"
+          ],
+          "title": "Reading Coverage",
+          "type": "string"
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/PaperFact"
+          },
+          "maxItems": 100,
+          "minItems": 13,
+          "title": "Facts",
+          "type": "array"
+        },
+        "limitations": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "title",
+        "core_question",
+        "reading_coverage",
+        "facts",
+        "limitations"
+      ],
+      "title": "PaperPattern",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "pattern": {
+      "$ref": "#/$defs/PaperPattern"
+    },
+    "adaptation": {
+      "$ref": "#/$defs/PaperAdaptation"
+    }
+  },
+  "required": [
+    "pattern",
+    "adaptation"
+  ],
+  "title": "PaperPackage",
+  "type": "object"
+}

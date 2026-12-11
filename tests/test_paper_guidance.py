@@ -80,7 +80,7 @@ def test_ordinary_creation_keeps_the_old_digest_and_stages(fixture):
     s,_,_,_=fixture;s.config['execution_environment']='bxn-server'
     body=StudyCreate(request_key='ordinary',title='Ordinary',objective='Ordinary objective',budget={'max_turns':1,'max_wall_seconds':60})
     v=s.formal.create(body)
-    payload=body.model_dump(mode='json');payload.pop('origin');payload['budget'].pop('max_turn_wall_seconds')
+    payload=body.model_dump(mode='json');payload.pop('origin');payload.pop('task_routing');payload['budget'].pop('max_turn_wall_seconds')
     with s.store.connect() as db:
         assert db.execute('SELECT input_digest FROM formal_studies WHERE project_id=?',(v.project_id,)).fetchone()[0]==canonical_digest(payload)
         assert s.stages.get(db,v.project_id)['stage_id']=='data'

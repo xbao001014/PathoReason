@@ -35,7 +35,7 @@ def test_default_and_formal_snapshot(fixture):
 def test_unsupported_and_invalid_effort_rejected_before_dispatch(fixture,monkeypatch):
  s,conv,request,r=fixture
  with pytest.raises(ValidationError):TurnInput(**{**request,'reasoning_effort':'medium'})
- monkeypatch.setattr(s,'reasoning_options',lambda:[])
+ monkeypatch.setattr(s,'reasoning_options',lambda provider=None:[])
  with pytest.raises(ValueError,match='reasoning_effort_not_supported'):asyncio.run(s.submit(conv['id'],{**request,'reasoning_effort':'max'}))
  assert not r.calls and not s.store.turns(conv['id'])
 
@@ -45,7 +45,7 @@ def test_legacy_null_effort_and_pending_recovery(fixture,monkeypatch):
   # Capture a newly queued turn, then resume with current options changed.
   monkeypatch.setattr(s,'schedule',lambda tid:None)
   result=await s.submit(conv['id'],{**request,'reasoning_effort':'max'})
-  monkeypatch.setattr(s,'reasoning_options',lambda:[])
+  monkeypatch.setattr(s,'reasoning_options',lambda provider=None:[])
   await s.run(result['turn']['id'])
   assert r.last_effort=='max'
   # Old configurations did not contain effort; do not invent history.

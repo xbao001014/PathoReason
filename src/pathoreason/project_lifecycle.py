@@ -10,6 +10,7 @@ from .training_account import boot_id,identity
 
 class ManagedProject(c.ResearchProject):
     research_mode:Literal['standard','paper_guided']='standard'
+    compatibility_notice:str|None=Field(default=None,exclude_if=lambda value:value is None)
     deletion_state:Literal['deleting','failed']|None=None
     open_conversations:int=0
     archived_conversations:int=0
@@ -52,7 +53,7 @@ class ProjectLifecycle:
             p=json.loads(row['document'])
             if row['state']=='deleted' or (p['status']=='archived' and not include_archived and not row['state']):continue
             n=counts.get(p['id'],{'open':0,'archived':0})
-            result.append(ManagedProject(**p,deletion_state=row['state'],open_conversations=n['open'],archived_conversations=n['archived'],research_mode='paper_guided' if p['id'] in paper_ids else 'standard'))
+            result.append(ManagedProject(**p,compatibility_notice=self.s.config.get('historical_project_notices',{}).get(p['id']),deletion_state=row['state'],open_conversations=n['open'],archived_conversations=n['archived'],research_mode='paper_guided' if p['id'] in paper_ids else 'standard'))
         return result
 
     def view(self,pid):

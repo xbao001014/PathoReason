@@ -184,3 +184,14 @@ def test_formal_budget_partition_survives_deletion(fixture):
             assert [dict(x) for x in s.store.budget_rows(db,pid)]==formal_before
             doc=json.loads(db.execute('SELECT document FROM formal_studies WHERE project_id=?',(pid,)).fetchone()[0]);assert 'objective' not in doc and 'workspace' not in doc
     asyncio.run(run())
+
+
+def test_historical_notice_is_deployment_scoped_and_does_not_rewrite_records(fixture):
+    s,c,_,_=fixture;pid=c['project_id']
+    before=s.store.project(pid)
+    assert s.projects.list(True)[0].compatibility_notice is None
+    s.config['historical_project_notices']={pid:'Historical workflow: task history unavailable in this version'}
+    assert s.projects.list(True)[0].compatibility_notice==s.config['historical_project_notices'][pid]
+    assert s.store.project(pid)==before
+    fresh=s.store.create_project('New project','No migration')
+    assert next(p for p in s.projects.list(True) if p.id==fresh['id']).compatibility_notice is None

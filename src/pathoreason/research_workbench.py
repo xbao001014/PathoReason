@@ -236,10 +236,10 @@ def project_snapshot(service,pid):
             if isinstance(value,dict):docs[a['id']]=value
         except (ValueError,OSError,KeyError,TypeError,RecursionError):
             errors.append(a['id']+'：来源读取或摘要核验失败，未用于推断状态')
-    return build_projection(pid,artifacts,docs,turns,code_tasks,snapshots,errors,**platform)
+    return build_projection(pid,artifacts,docs,turns,code_tasks,snapshots,errors,compatibility_notice=getattr(service,'config',{}).get('historical_project_notices',{}).get(pid),**platform)
 
 
-def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=(),*,research=None,manuscript=None,visible_conversations=None,training_records=None):
+def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=(),*,research=None,manuscript=None,visible_conversations=None,training_records=None,compatibility_notice=None):
     outcomes,platform_stages,platform_notices=project_outcomes(pid,artifacts,research,manuscript,visible_conversations)
     legacy=False
     if outcomes is None:
@@ -273,6 +273,7 @@ def build_projection(pid,artifacts,docs,turns,code_tasks=(),snapshots=(),errors=
     common='shared';tasks[common]={'id':common,'title':'共享与待归类材料','kind':'unassigned','basis':'归属未确认',
                                  'parent_task_id':None,'code_revision':None,'snapshots':[]}
     explicit={};warnings=[*errors,*platform_notices]
+    if compatibility_notice:warnings.insert(0,compatibility_notice)
     for a in artifacts:
         aid=a['id'];doc=docs.get(aid,{})
         if doc.get('schema_version')!='pathoreason.workbench-manifest/1':continue
