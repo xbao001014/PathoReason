@@ -36,3 +36,33 @@
 .conversation-name-row{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--spacing-12);flex-wrap:wrap;margin-bottom:var(--spacing-16)}
 .conversation-name-row .conversation-name{margin:0;flex:1;min-width:120px}
 .conversation-name-row>button{padding:var(--spacing-8) var(--spacing-12);border:1px solid var(--color-hairline);border-radius:var(--radius-buttons);font-size:var(--text-body);color:var(--color-ink);background:var(--color-paper)}
+
+/* Keep creation scrolling inside the rounded frame; the title stays in place. */
+.creation-dialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:calc(100dvh - var(--spacing-16)*2);box-sizing:border-box}
+.creation-dialog>header{flex:none;gap:var(--spacing-16)}
+.creation-dialog>header h2{min-width:0;overflow-wrap:anywhere}
+.creation-dialog>header .icon-button{flex:none}
+.creation-dialog>.dialog-body{flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;margin:var(--spacing-8);padding:calc(var(--card-padding) - var(--spacing-8));border-radius:calc(var(--radius-cards) - var(--spacing-8));scrollbar-width:thin;scrollbar-color:var(--color-control-border) transparent}
+.creation-dialog>.dialog-body::-webkit-scrollbar{width:8px;height:8px}
+.creation-dialog>.dialog-body::-webkit-scrollbar-track,.creation-dialog>.dialog-body::-webkit-scrollbar-corner{background:transparent}
+.creation-dialog>.dialog-body::-webkit-scrollbar-thumb{background:var(--color-control-border);border:2px solid transparent;background-clip:padding-box;border-radius:var(--radius-buttons)}
+.creation-dialog>.dialog-body::-webkit-scrollbar-thumb:hover{background-color:var(--color-text-muted)}
+.creation-dialog>.dialog-body::-webkit-scrollbar-button{display:none}
+.creation-dialog .creation-source{display:grid;gap:var(--spacing-12);margin:0;padding:0;border:0;min-width:0}
+.creation-dialog .creation-source-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--spacing-12);font-size:var(--text-body);color:var(--color-ink)}
+.creation-dialog .creation-source-options{display:flex;gap:var(--spacing-4);padding:var(--spacing-4);border-radius:var(--radius-buttons);background:var(--color-canvas)}
+.creation-dialog .creation-source-options button{min-height:36px;padding:var(--spacing-4) var(--spacing-16);border:1px solid transparent;border-radius:var(--radius-buttons);background:transparent;color:var(--color-text-secondary);font-size:var(--text-body);line-height:1.5}
+.creation-dialog .creation-source-options button[aria-pressed=true]{background:var(--color-paper);border-color:var(--color-hairline);color:var(--color-ink)}
+.creation-dialog .creation-source-options button:not(:disabled):hover{color:var(--color-ink)}
+.creation-dialog .creation-pdf-control{position:relative;display:flex;flex-direction:row;align-items:center;gap:var(--spacing-12);min-width:0;margin:0;padding:var(--spacing-16);border:1px solid var(--color-control-border);border-radius:var(--radius-inputs);background:var(--color-surface-alt);cursor:pointer}
+.creation-dialog .creation-pdf-control input[type=file]{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;cursor:pointer}
+.creation-dialog .creation-pdf-control>svg{width:24px;height:24px;flex:none;color:var(--color-text-secondary)}
+.creation-dialog .creation-pdf-details{display:grid;gap:var(--spacing-4);min-width:0;flex:1}
+.creation-dialog .creation-pdf-name{overflow-wrap:anywhere;font-size:var(--text-body);color:var(--color-ink)}
+.creation-dialog .creation-pdf-meta{font-size:var(--text-caption);color:var(--color-text-secondary)}
+.creation-dialog .creation-pdf-action{flex:none;padding:var(--spacing-4) var(--spacing-12);border:1px solid var(--color-hairline);border-radius:var(--radius-buttons);background:var(--color-paper);font-size:var(--text-body);color:var(--color-ink)}
+.creation-dialog .creation-pdf-control:has(input:not(:disabled)):hover{border-color:var(--color-text-muted)}
+.creation-dialog .creation-pdf-control:has(input:disabled),.creation-dialog .creation-pdf-control input:disabled{cursor:default}
+.creation-dialog .creation-source-options button:focus-visible,.creation-dialog .creation-pdf-control:focus-within{outline:2px solid var(--color-ink);outline-offset:2px}
+@supports selector(::-webkit-scrollbar){.creation-dialog>.dialog-body{scrollbar-width:auto;scrollbar-color:auto}}
+@media(forced-colors:active){.creation-dialog>.dialog-body{scrollbar-color:auto}.creation-dialog .creation-source-options button[aria-pressed=true]{outline:1px solid Highlight;outline-offset:-3px}}
